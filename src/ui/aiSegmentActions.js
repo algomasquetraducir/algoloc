@@ -14,7 +14,7 @@ import {
 import { sendChat, getProvider, resolveProviderClass } from '../core/ai/providers/registry.js';
 import { buildContextPack } from '../core/ai/contextPack.js';
 import { buildTranslationPrompt, buildAssistPrompt } from '../core/ai/promptBuilder.js';
-import { validateAiCandidate, isRetryableAiValidationIssues } from '../core/ai/aiValidate.js';
+import { validateAiCandidate, isRetryableAiValidationIssues, buildValidationRetryHint } from '../core/ai/aiValidate.js';
 import { restoreInlineTokensLoose } from '../core/ai/placeholders.js';
 import { getInstructionPreset } from '../core/ai/instructionPresets.js';
 import {
@@ -256,11 +256,25 @@ export async function runSegmentAi(options) {
             });
         }
     } else {
+        let lastRetryHint = '';
         for (let attempt = 1; attempt <= MAX_TRANSLATE_ATTEMPTS; attempt++) {
+            const promptForAttempt =
+                attempt === 1 || !lastRetryHint
+                    ? built
+                    : buildTranslationPrompt({
+                          pack: gathered.pack,
+                          sourceLang: gathered.sourceLang,
+                          targetLang: gathered.targetLang,
+                          mode,
+                          alternativesCount: 3,
+                          profile: gathered.profile,
+                          requireGlossaryTerms: gathered.requireGlossaryTerms,
+                          retryHint: lastRetryHint
+                      });
             let responseText = '';
             try {
                 const response = await sendChat(providerId, creds, {
-                    messages: built.messages,
+                    messages: promptForAttempt.messages,
                     model: creds.model,
                     temperature: 0.2,
                     signal: options.signal
@@ -273,7 +287,7 @@ export async function runSegmentAi(options) {
             const validated = validateAiCandidate({
                 source,
                 candidate: responseText,
-                placeholderMap: built.placeholderMap,
+                placeholderMap: promptForAttempt.placeholderMap,
                 profile: gathered.profile
             });
             candidates = [
@@ -287,6 +301,8 @@ export async function runSegmentAi(options) {
             if (validated.ok) break;
             if (!isRetryableAiValidationIssues(validated.issues)) break;
             if (attempt >= MAX_TRANSLATE_ATTEMPTS) break;
+
+            lastRetryHint = buildValidationRetryHint(promptForAttempt.placeholderMap, validated.issues);
 
             try {
                 options.onSoftRetry?.({ attempt, maxAttempts: MAX_TRANSLATE_ATTEMPTS });

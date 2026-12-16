@@ -311,14 +311,16 @@ function renderShortcutsUI() {
 
     shortcutsEditor.innerHTML = '';
 
-    if (isMacPlatform()) {
+    const isTouchOnly = Boolean(window.matchMedia?.('(hover: none) and (pointer: coarse)').matches);
+
+    if (isMacPlatform() && !isTouchOnly) {
         const platformBadge = document.createElement('p');
         platformBadge.className = 'shortcuts-platform-hint';
         platformBadge.textContent = t('shortcuts_platform_mac_hint');
         shortcutsEditor.appendChild(platformBadge);
     }
 
-    if (window.matchMedia?.('(hover: none) and (pointer: coarse)').matches) {
+    if (isTouchOnly) {
         const touchHint = document.createElement('p');
         touchHint.className = 'shortcuts-platform-hint';
         touchHint.textContent = t('shortcuts_touch_hint');

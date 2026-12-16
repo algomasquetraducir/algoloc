@@ -12,10 +12,14 @@ import {
 } from '../aiSettings.js';
 import { getProvider, resolveProviderClass, sendChat } from './providers/registry.js';
 import { buildContextPack } from './contextPack.js';
-import { buildTranslationPrompt } from './promptBuilder.js';
-import { validateAiCandidate } from './aiValidate.js';
+import { buildTranslationPrompt, buildBatchTranslationPrompt } from './promptBuilder.js';
+import { validateAiCandidate, buildValidationRetryHint } from './aiValidate.js';
 import { getInstructionPreset } from './instructionPresets.js';
-import { createAiRunId, hashForAiMeta } from './segmentTranslate.js';
+import {
+    createAiRunId,
+    hashForAiMeta,
+    parseBatchTranslationResponse
+} from './segmentTranslate.js';
 import { listExactInlineTokens } from './exactInlineTokens.js';
 import { getEditorTagProfile } from '../inlineTokens.js';
 import { fetchAllTmEntries, rankTmMatches } from '../tmStore.js';
@@ -59,6 +63,11 @@ import { publishStagedAiJobItems, discardUnfinishedAiJobItems } from './aiJobPub
 
 /** Max consecutive attempts per item (includes rate-limit waits + soft retries). */
 const MAX_ITEM_ATTEMPTS = 8;
+/** Cap validation retries so tag/empty flukes fail cleanly after helpful hints. */
+const MAX_VALIDATION_ATTEMPTS = 3;
+/** Max segments & combined source characters per batch pre-translation call. */
+const BATCH_MAX_ITEMS = 6;
+const BATCH_MAX_CHARS = 2400;
 /** Default wait when provider rate-limits without Retry-After. */
 const DEFAULT_RATE_LIMIT_WAIT_MS = 20000;
 /** Cap auto-wait so the UI does not freeze for minutes. */
@@ -353,6 +362,9 @@ async function runJobLoop(jobId) {
     runAbort?.abort();
     runAbort = new AbortController();
     const signal = runAbort.signal;
+    batchAttemptedIds = new Set();
+    retryHintsByItemId = new Map();
+    validationFailuresByItemId = new Map();
 
     await requestWakeLock();
     dispatchAiJobLock({ type: 'AI_JOB_START', jobId, phase: 'running' });
@@ -369,9 +381,85 @@ async function runJobLoop(jobId) {
             const pending = await listAiJobItemsByStatus(jobId, 'pending');
             if (!pending.length) break;
 
-            const item = pending.sort(
-                (a, b) => a.blockId - b.blockId || a.sentenceIndex - b.sentenceIndex
-            )[0];
+            pending.sort((a, b) => a.blockId - b.blockId || a.sentenceIndex - b.sentenceIndex);
+
+            const batchEligible = pending.filter(
+                (i) => !batchAttemptedIds.has(i.id) && (i.attempts || 0) === 0
+            );
+            if (batchEligible.length >= 2) {
+                const batchItems = await selectBatchItems(batchEligible);
+                if (batchItems.length >= 2) {
+                    const batchResult = await processAiBatch(jobId, batchItems, signal);
+                    if (batchResult.aborted || pauseRequested || signal.aborted) {
+                        await handlePauseExit(jobId);
+                        return;
+                    }
+                    if (batchResult.rateLimited) {
+                        const waitMs = Math.min(
+                            Math.max(Number(batchResult.retryAfterMs) || DEFAULT_RATE_LIMIT_WAIT_MS, 3000),
+                            MAX_RATE_LIMIT_WAIT_MS
+                        );
+                        const jobDuringWait = await getAiJob(jobId);
+                        dispatchAiJobLock({
+                            type: 'AI_JOB_PROGRESS',
+                            done: jobDuringWait?.done || 0,
+                            total: jobDuringWait?.total || 0,
+                            phase: 'waiting',
+                            waitUntil: Date.now() + waitMs
+                        });
+                        try {
+                            await sleepMs(waitMs, signal);
+                        } catch {
+                            await handlePauseExit(jobId);
+                            return;
+                        }
+                        if (pauseRequested || signal.aborted) {
+                            await handlePauseExit(jobId);
+                            return;
+                        }
+                        dispatchAiJobLock({
+                            type: 'AI_JOB_PROGRESS',
+                            phase: 'running',
+                            waitUntil: null
+                        });
+                        continue;
+                    }
+                    if (batchResult.blocked) {
+                        await updateAiJob(jobId, {
+                            status: 'blocked',
+                            blockedReasonCode: batchResult.errorCode || 'auth'
+                        });
+                        dispatchAiJobLock({
+                            type: 'AI_JOB_BLOCK',
+                            reasonCode: batchResult.errorCode || 'auth',
+                            phase: 'blocked'
+                        });
+                        await releaseWakeLock();
+                        return;
+                    }
+                    if (batchResult.stagedCount > 0) {
+                        await flushStagedToEditor(jobId);
+                        try {
+                            const { setAiLocalModelUnloaded, getAiLocalModelUnloaded } = await import(
+                                '../aiSettings.js'
+                            );
+                            if (getAiLocalModelUnloaded()) setAiLocalModelUnloaded(false);
+                        } catch {
+                            /* settings optional in tests */
+                        }
+                        const job = await getAiJob(jobId);
+                        dispatchAiJobLock({
+                            type: 'AI_JOB_PROGRESS',
+                            done: job?.done || 0,
+                            total: job?.total || 0,
+                            phase: 'running'
+                        });
+                    }
+                    continue;
+                }
+            }
+
+            const item = pending[0];
 
             const nextAttempts = (item.attempts || 0) + 1;
             if (nextAttempts > MAX_ITEM_ATTEMPTS) {
@@ -641,6 +729,209 @@ async function stageNonAiItems(jobId) {
 
 /** @type {Map<string, string>} */
 let runnerDedupeMap = new Map();
+/** @type {Set<number>} */
+let batchAttemptedIds = new Set();
+/** @type {Map<number, string>} */
+let retryHintsByItemId = new Map();
+/** @type {Map<number, number>} */
+let validationFailuresByItemId = new Map();
+
+/**
+ * Selects up to BATCH_MAX_ITEMS adjacent pending items within BATCH_MAX_CHARS.
+ * @param {import('./aiJobStore.js').AiJobItemRecord[]} candidates
+ */
+async function selectBatchItems(candidates) {
+    const selected = [];
+    let chars = 0;
+    for (const item of candidates) {
+        if (selected.length >= BATCH_MAX_ITEMS) break;
+        const seg = await getDb().segments.get(item.segmentId);
+        const len = String(seg?.source || '').length;
+        if (selected.length > 0 && chars + len > BATCH_MAX_CHARS) break;
+        selected.push(item);
+        chars += len;
+    }
+    return selected;
+}
+
+/**
+ * Translates a small batch of segments in one AI call, validating each result independently.
+ * Any missing or invalid items fall back to single-segment mode on the next loop pass.
+ * @param {number} jobId
+ * @param {import('./aiJobStore.js').AiJobItemRecord[]} batchItems
+ * @param {AbortSignal} signal
+ */
+async function processAiBatch(jobId, batchItems, signal) {
+    const job = await getAiJob(jobId);
+    if (!job || batchItems.length < 2) return { stagedCount: 0 };
+
+    const profile = getEditorTagProfile();
+    const [segments, tmEntries, glossaryEntries] = await Promise.all([
+        fetchProjectSegments(job.projectId),
+        fetchAllTmEntries(),
+        fetchAllGlossaryEntries()
+    ]);
+    const glossaryFiltered = filterGlossaryEntriesByLangPair(glossaryEntries, {
+        sourceLang: job.sourceLang,
+        targetLang: job.targetLang
+    });
+
+    const entries = [];
+    const glossaryMap = new Map();
+    const tmMap = new Map();
+    for (const item of batchItems) {
+        batchAttemptedIds.add(item.id);
+        const seg = await getDb().segments.get(item.segmentId);
+        if (!seg) continue;
+        const source = String(seg.source ?? '');
+        const neighborsCtx = buildSegmentNeighbors(segments, seg.blockId, seg.sentenceIndex);
+        entries.push({ item, seg, source, neighborsCtx });
+
+        const { found } = findTermsInSource(glossaryFiltered, source, {
+            sourceLang: job.sourceLang
+        });
+        for (const g of found) {
+            if (!glossaryMap.has(g.term)) {
+                glossaryMap.set(g.term, { term: g.term, target: g.target || '' });
+            }
+        }
+        const ranked = rankTmMatches(
+            tmEntries,
+            source,
+            { sourceLang: job.sourceLang, targetLang: job.targetLang },
+            { tagProfile: profile, context: neighborsCtx }
+        ).slice(0, 2);
+        for (const m of ranked) {
+            if (!tmMap.has(m.source)) {
+                tmMap.set(m.source, { source: m.source, target: m.target, score: m.score });
+            }
+        }
+    }
+
+    if (entries.length < 2) return { stagedCount: 0 };
+
+    for (const entry of entries) {
+        await updateAiJobItem(entry.item.id, { status: 'in_flight', attempts: 1 });
+    }
+
+    const snap = job.settingsSnapshot || {};
+    const preset = getInstructionPreset(snap.stylePreset);
+    const built = buildBatchTranslationPrompt({
+        items: entries.map((e) => ({ id: String(e.item.id), source: e.source })),
+        sourceLang: job.sourceLang,
+        targetLang: job.targetLang,
+        profile,
+        presetInstruction: preset ? t(preset.instructionKey) : '',
+        projectInstructions: snap.projectInstructions || '',
+        glossaryHits: [...glossaryMap.values()].slice(0, 12),
+        tmMatches: [...tmMap.values()].slice(0, 4)
+    });
+
+    const started = Date.now();
+    let responseText = '';
+    try {
+        const response = await sendChat(job.provider, getAiCredentials(job.provider), {
+            messages: built.messages,
+            model: job.model,
+            temperature: 0.2,
+            signal
+        });
+        responseText = String(response?.text ?? '');
+    } catch (err) {
+        const aborted = err?.name === 'AbortError' || signal.aborted;
+        const code = err?.code || 'unknown';
+        const resetStatus = {
+            status: 'pending',
+            attempts: 0,
+            errorCode: aborted ? null : code
+        };
+        for (const entry of entries) {
+            await updateAiJobItem(entry.item.id, resetStatus);
+            if (aborted || code === 'rate_limit') {
+                batchAttemptedIds.delete(entry.item.id);
+            }
+        }
+        if (aborted) return { aborted: true, stagedCount: 0 };
+        if (code === 'rate_limit') {
+            return {
+                rateLimited: true,
+                retryAfterMs: err?.retryAfterMs || DEFAULT_RATE_LIMIT_WAIT_MS,
+                stagedCount: 0
+            };
+        }
+        if (code === 'auth' || code === 'billing') {
+            return { blocked: true, errorCode: code, stagedCount: 0 };
+        }
+        return { stagedCount: 0 };
+    }
+
+    const parsed = parseBatchTranslationResponse(
+        responseText,
+        entries.map((e) => String(e.item.id))
+    );
+
+    let stagedCount = 0;
+    for (const entry of entries) {
+        const { item, seg, source, neighborsCtx } = entry;
+        const rawCandidate = parsed?.get(String(item.id));
+        if (typeof rawCandidate !== 'string') {
+            await updateAiJobItem(item.id, {
+                status: 'pending',
+                attempts: 0,
+                errorCode: 'batch_miss'
+            });
+            continue;
+        }
+
+        const itemMap = built.itemMaps.get(String(item.id));
+        const validated = validateAiCandidate({
+            source,
+            candidate: rawCandidate,
+            placeholderMap: itemMap,
+            profile
+        });
+        if (!validated.ok) {
+            const hint = buildValidationRetryHint(itemMap, validated.issues);
+            if (hint) retryHintsByItemId.set(item.id, hint);
+            await updateAiJobItem(item.id, {
+                status: 'pending',
+                attempts: 0,
+                errorCode: validated.issues[0]?.code || 'validation'
+            });
+            continue;
+        }
+
+        const warnings = validated.issues.filter((i) => i.severity === 'warning').map((i) => i.code);
+        await updateAiJobItem(item.id, {
+            status: 'staged',
+            stagedTarget: validated.text,
+            origin: 'ai',
+            warnings
+        });
+        const tokenSignature = listExactInlineTokens(source, profile).join('\0');
+        const dedupeKey = buildDedupeKey({
+            source,
+            tokenSignature,
+            contextLabel: seg.contextLabel || '',
+            prevSource: neighborsCtx.prevSource,
+            nextSource: neighborsCtx.nextSource
+        });
+        runnerDedupeMap.set(dedupeKey, validated.text);
+        stagedCount += 1;
+    }
+
+    const duration = Date.now() - started;
+    if (duration > 0 && stagedCount > 0) {
+        const perItem = Math.max(1, Math.round(duration / stagedCount));
+        for (let i = 0; i < stagedCount; i++) {
+            recentDurationsMs.push(perItem);
+            if (recentDurationsMs.length > 20) recentDurationsMs.shift();
+        }
+    }
+
+    await syncJobCountsFromItems(jobId);
+    return { stagedCount };
+}
 
 /**
  * @param {number} jobId
@@ -707,7 +998,8 @@ async function processAiItem(jobId, item, signal) {
         targetLang: job.targetLang,
         mode: 'translate',
         profile,
-        requireGlossaryTerms: Boolean(snap.requireGlossaryTerms)
+        requireGlossaryTerms: Boolean(snap.requireGlossaryTerms),
+        retryHint: retryHintsByItemId.get(item.id) || ''
     });
 
     let responseText = '';
@@ -757,7 +1049,22 @@ async function processAiItem(jobId, item, signal) {
 
     if (!validated.ok) {
         const code = validated.issues[0]?.code || 'validation';
-        // Empty / echo / tag glitches are often one-shot model flukes — soft-retry.
+        const valFails = (validationFailuresByItemId.get(item.id) || 0) + 1;
+        validationFailuresByItemId.set(item.id, valFails);
+        if (valFails >= MAX_VALIDATION_ATTEMPTS) {
+            retryHintsByItemId.delete(item.id);
+            validationFailuresByItemId.delete(item.id);
+            await updateAiJobItem(item.id, {
+                status: 'failed',
+                errorCode: code,
+                warnings: validated.issues.map((i) => i.code)
+            });
+            await bumpJobCounts(jobId, { failed: 1, done: 1 });
+            return { ok: false, errorCode: code };
+        }
+        const hint = buildValidationRetryHint(built.placeholderMap, validated.issues);
+        if (hint) retryHintsByItemId.set(item.id, hint);
+        // Empty / echo / tag glitches get bounded soft-retries with explicit guidance.
         await updateAiJobItem(item.id, {
             status: 'pending',
             errorCode: code,
@@ -765,6 +1072,9 @@ async function processAiItem(jobId, item, signal) {
         });
         return { ok: false, retryable: true, errorCode: code };
     }
+
+    retryHintsByItemId.delete(item.id);
+    validationFailuresByItemId.delete(item.id);
 
     const warnings = validated.issues.filter((i) => i.severity === 'warning').map((i) => i.code);
     await updateAiJobItem(item.id, {

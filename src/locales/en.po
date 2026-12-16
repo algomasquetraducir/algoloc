@@ -118,8 +118,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v1.0.0"
-msgstr "v1.0.0"
+msgid "v1.0.1"
+msgstr "v1.0.1"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -1143,8 +1143,8 @@ msgstr "AI connection or account issue. Fix it, then Resume. Finished segments a
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message. Keep {n}.
 msgctxt "ai_job_rate_limit_waiting"
-msgid "Retrying in {n}s."
-msgstr "Retrying in {n}s."
+msgid "Free use rate limited. Retrying in {n} s."
+msgstr "Free use rate limited. Retrying in {n} s."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: helper text.
 msgctxt "ai_job_slowdown_hint"

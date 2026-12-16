@@ -137,6 +137,54 @@ export function hashForAiMeta(text) {
 }
 
 /**
+ * Parses a batch pre-translation JSON object response into an id -> translation map.
+ * Supports `{ "id": "..." }` objects (preferred) and same-length JSON arrays as fallback.
+ * @param {string} raw
+ * @param {string[]} expectedIds
+ * @returns {Map<string, string>|null}
+ */
+export function parseBatchTranslationResponse(raw, expectedIds) {
+    const text = String(raw ?? '').trim();
+    const ids = Array.isArray(expectedIds) ? expectedIds.map((id) => String(id)) : [];
+    if (!text || !ids.length) return null;
+
+    const unfenced = text
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+    for (const candidate of [unfenced, text]) {
+        const start = candidate.indexOf('{');
+        const end = candidate.lastIndexOf('}');
+        if (start >= 0 && end > start) {
+            try {
+                const parsed = JSON.parse(candidate.slice(start, end + 1));
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    const out = new Map();
+                    for (const id of ids) {
+                        if (typeof parsed[id] === 'string') {
+                            out.set(id, parsed[id]);
+                        }
+                    }
+                    if (out.size > 0) return out;
+                }
+            } catch {
+                /* fall through to array fallback */
+            }
+        }
+    }
+
+    const fromArray = tryParseJsonArray(unfenced) || tryParseJsonArray(text);
+    if (fromArray && fromArray.length === ids.length && fromArray.every((v) => typeof v === 'string')) {
+        const out = new Map();
+        ids.forEach((id, idx) => out.set(id, fromArray[idx]));
+        return out;
+    }
+
+    return null;
+}
+
+/**
  * @returns {string}
  */
 export function createAiRunId() {

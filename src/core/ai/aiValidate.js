@@ -32,6 +32,18 @@ import { DEFAULT_TAG_PROFILE } from '../tags/tagProfiles.js';
  */
 
 /**
+ * Unwraps a single outer markdown code fence when an AI model wraps its whole draft.
+ * @param {string} raw
+ * @returns {string}
+ */
+export function stripOuterCodeFence(raw) {
+    const text = String(raw ?? '');
+    const trimmed = text.trim();
+    const match = trimmed.match(/^```(?:[a-z0-9_-]+)?\r?\n([\s\S]*?)\r?\n```$/i);
+    return match ? match[1] : text;
+}
+
+/**
  * Validates a model candidate before it may become an AI draft.
  * @param {AiValidateInput} input
  * @returns {AiValidateResult}
@@ -41,22 +53,30 @@ export function validateAiCandidate(input) {
     const issues = [];
     const profile = input.profile || DEFAULT_TAG_PROFILE;
     const source = String(input.source ?? '');
-    let text = String(input.candidate ?? '');
+    let text = stripOuterCodeFence(String(input.candidate ?? ''));
 
     if (input.placeholderMap && input.placeholderMap.size) {
-        const restored = restoreInlineTokens(text, input.placeholderMap);
-        if (!restored.ok) {
-            for (const err of restored.errors) {
-                issues.push({ code: 'placeholder', severity: 'error', detail: err });
+        const hasMaskedPlaceholders = /\u27E6LVTAG\d+\u27E7/.test(text);
+        const literalTagsAlreadyMatch =
+            !hasMaskedPlaceholders &&
+            exactInlineTokensMatch(source, text, profile) &&
+            validateTagIntegrity(text, profile).valid;
+
+        if (!literalTagsAlreadyMatch) {
+            const restored = restoreInlineTokens(text, input.placeholderMap);
+            if (!restored.ok) {
+                for (const err of restored.errors) {
+                    issues.push({ code: 'placeholder', severity: 'error', detail: err });
+                }
+                return {
+                    ok: false,
+                    publishable: false,
+                    text,
+                    issues
+                };
             }
-            return {
-                ok: false,
-                publishable: false,
-                text,
-                issues
-            };
+            text = restored.text;
         }
-        text = restored.text;
     }
 
     const sanity = runAiSanityChecks({ source, candidate: text, ...ratioOpts(input) });
@@ -108,6 +128,30 @@ export function isRetryableAiValidationIssues(issues) {
     if (!errors.length) return false;
     const allowed = new Set(RETRYABLE_AI_VALIDATE_CODES);
     return errors.every((i) => allowed.has(i.code));
+}
+
+/**
+ * Builds a concise trusted retry instruction after a failed validation attempt.
+ * @param {Map<string, string>|null|undefined} placeholderMap
+ * @param {AiValidateIssue[]|null|undefined} issues
+ * @returns {string}
+ */
+export function buildValidationRetryHint(placeholderMap, issues) {
+    const errors = Array.isArray(issues) ? issues.filter((i) => i.severity === 'error') : [];
+    if (!errors.length) return '';
+    const hasTagIssue = errors.some((i) =>
+        ['placeholder', 'exact_tokens', 'tag_integrity'].includes(i.code)
+    );
+    const expected = placeholderMap
+        ? [...placeholderMap.keys()].filter((k) => k.startsWith('\u27E6'))
+        : [];
+    if (hasTagIssue && expected.length) {
+        return `Your previous draft broke inline placeholders. Keep these exact placeholders unchanged and in order: ${expected.join(', ')}.`;
+    }
+    if (errors.some((i) => i.code === 'empty')) {
+        return 'Your previous draft was empty. Return the translated text only.';
+    }
+    return '';
 }
 
 /**

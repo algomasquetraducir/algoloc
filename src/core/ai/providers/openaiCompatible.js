@@ -32,7 +32,7 @@ export function openAiModelOmitsTemperature(modelId) {
 
 /**
  * Builds the Chat Completions JSON body (exported for unit tests).
- * @param {{ model: string, messages: Array<{ role: string, content: string }>, temperature?: number, omitTemperature?: boolean }} input
+ * @param {{ model: string, messages: Array<{ role: string, content: string }>, temperature?: number, omitTemperature?: boolean, reasoning?: Record<string, unknown>, omitReasoning?: boolean }} input
  * @returns {Record<string, unknown>}
  */
 export function buildOpenAiChatCompletionsBody(input) {
@@ -48,6 +48,9 @@ export function buildOpenAiChatCompletionsBody(input) {
     };
     if (!input.omitTemperature && !openAiModelOmitsTemperature(model)) {
         body.temperature = input.temperature ?? 0.2;
+    }
+    if (!input.omitReasoning && input.reasoning && typeof input.reasoning === 'object') {
+        body.reasoning = input.reasoning;
     }
     return body;
 }
@@ -89,7 +92,9 @@ export async function sendOpenAiCompatibleChat(creds, request) {
                 model,
                 messages: request.messages || [],
                 temperature: request.temperature,
-                omitTemperature: Boolean(request.omitTemperature)
+                omitTemperature: Boolean(request.omitTemperature),
+                reasoning: request.reasoning,
+                omitReasoning: Boolean(request.omitReasoning)
             })
         )
     });

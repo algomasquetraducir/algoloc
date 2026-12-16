@@ -605,12 +605,14 @@ console.log('\naiProviders — OpenRouter + PKCE');
     assert(okProbe.ok === true && okProbe.models.includes('openrouter/free'), 'openrouter probe validates key and lists models');
 
     let chatSeenHeaders = null;
+    let chatSeenBody = null;
     const chatRes = await sendOpenRouterChat(
         { apiKey: 'sk-or-good', model: 'openrouter/free' },
         {
             messages: [{ role: 'user', content: 'Hi' }],
             fetchImpl: async (_url, init) => {
                 chatSeenHeaders = init.headers;
+                chatSeenBody = JSON.parse(init.body);
                 return jsonResponse({
                     model: 'openrouter/free',
                     choices: [{ message: { content: 'Hola' }, finish_reason: 'stop' }]
@@ -620,6 +622,37 @@ console.log('\naiProviders — OpenRouter + PKCE');
     );
     assert(chatRes.text === 'Hola', 'openrouter chat returns text');
     assert(chatSeenHeaders?.['X-Title'] === 'AlgoLoc', 'openrouter chat sends X-Title');
+    assert(
+        chatSeenBody?.reasoning?.effort === 'none',
+        'openrouter disables hidden reasoning by default'
+    );
+
+    const openRouterPayloads = [];
+    const fallbackRes = await sendOpenRouterChat(
+        { apiKey: 'sk-or-good', model: 'meta-llama/llama-4-scout:free' },
+        {
+            messages: [{ role: 'user', content: 'Hi' }],
+            fetchImpl: async (_url, init) => {
+                const body = JSON.parse(init.body);
+                openRouterPayloads.push(body);
+                if (openRouterPayloads.length === 1) {
+                    return jsonResponse({ error: { message: 'Unsupported reasoning parameter' } }, 400);
+                }
+                return jsonResponse({
+                    model: 'meta-llama/llama-4-scout:free',
+                    choices: [{ message: { content: 'Hola' }, finish_reason: 'stop' }]
+                });
+            }
+        }
+    );
+    assert(fallbackRes.text === 'Hola', 'openrouter 400 retry succeeds');
+    assert(
+        openRouterPayloads.length === 2 &&
+            openRouterPayloads[0].reasoning?.effort === 'none' &&
+            !('reasoning' in openRouterPayloads[1]) &&
+            !('temperature' in openRouterPayloads[1]),
+        'openrouter 400 fallback omits reasoning and temperature'
+    );
 
     assert(canUseOpenRouterOAuth('https://algoloc.algomasquetraducir.com/') === true, 'https supports PKCE');
     assert(canUseOpenRouterOAuth('http://127.0.0.1:5183/') === true, 'localhost http supports PKCE');

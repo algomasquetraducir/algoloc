@@ -147,6 +147,7 @@ export async function sendOpenRouterChat(creds, request) {
     const nextRequest = {
         ...request,
         providerId: 'openrouter',
+        ...(request.omitReasoning ? {} : { reasoning: request.reasoning ?? { effort: 'none' } }),
         extraHeaders: {
             ...openRouterAttributionHeaders(),
             ...(request.extraHeaders || {})
@@ -157,14 +158,14 @@ export async function sendOpenRouterChat(creds, request) {
         return await sendOpenAiCompatibleChat(effectiveCreds, nextRequest);
     } catch (error) {
         const err = /** @type {import('./errors.js').AiError} */ (error);
-        const canRetryWithoutTemp =
+        const canRetryWithoutOverrides =
             err?.httpStatus === 400 &&
-            err?.code === 'model' &&
-            nextRequest.omitTemperature !== true;
-        if (!canRetryWithoutTemp) throw error;
+            (nextRequest.omitTemperature !== true || nextRequest.omitReasoning !== true);
+        if (!canRetryWithoutOverrides) throw error;
         return sendOpenAiCompatibleChat(effectiveCreds, {
             ...nextRequest,
-            omitTemperature: true
+            omitTemperature: true,
+            omitReasoning: true
         });
     }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.1 · December 16, 2026
+
+- Fixed Windows/Linux AltGr typing (`@`, `#`, `€`), mobile shortcut layout, touch panel dividers, and shortcut validation resilience (thanks to @manuelsanchez2 in #1)
+- Hidden Mac-only shortcut hint on touch-first phones and tablets
+- Disabled hidden reasoning on OpenRouter (with automatic fallback) and added batch pre-translation (up to 6 segments per request with automatic single-segment fallback)
+- Improved AI tag preservation with self-correcting tag retries, fence cleanup, faster failure caps, and clearer "Free use rate limited" wait status
+- Added GitHub Actions CI and an automated AI + tags test matrix
+
 ## v1.0.0 · December 16, 2026
 
 - Local-first browser CAT tool with light and dark modes (28 file formats and .algoloc project bundles)
