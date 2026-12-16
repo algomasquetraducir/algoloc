@@ -1,0 +1,148 @@
+name: Release & Deploy
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build_and_test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-bundle
+          path: dist
+          include-hidden-files: true
+          retention-days: 1
+
+  github_release:
+    needs: build_and_test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-bundle
+          path: dist
+      - name: Prepare release asset and notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -f dist/index.html
+          cp dist/index.html "algoloc-${TAG}-offline.html"
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          tag = os.environ["TAG"]
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = re.compile(
+              rf"^## {re.escape(tag)}\b[^\n]*\n(.*?)(?=^## |\Z)",
+              re.MULTILINE | re.DOTALL,
+          )
+          match = pattern.search(changelog)
+          body = match.group(1).strip() if match else f"- Release {tag}"
+          notes = (
+              f"## What's new in {tag}\n\n"
+              f"{body}\n\n"
+              "## Standalone offline version\n\n"
+              f"Download `algoloc-{tag}-offline.html` below and open it directly in any modern browser "
+              "to work completely offline with no internet connection or installation required.\n"
+          )
+          Path("release_notes.md").write_text(notes, encoding="utf-8")
+          PY
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ASSET="algoloc-${TAG}-offline.html"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" --title "AlgoLoc $TAG" --notes-file release_notes.md
+          fi
+
+  deploy_live:
+    needs: build_and_test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-bundle
+          path: dist
+      - name: Upload dist bundle via strict Explicit FTPS
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          test -f dist/index.html
+          test -f dist/version.json
+
+          if [ -z "${FTP_SERVER:-}" ] || [ -z "${FTP_USERNAME:-}" ] || [ -z "${FTP_PASSWORD:-}" ]; then
+            echo "Missing required FTP secrets." >&2
+            exit 1
+          fi
+
+          CURL_CFG="$(mktemp)"
+          chmod 600 "$CURL_CFG"
+          trap 'rm -f "$CURL_CFG"' EXIT
+
+          SERVER="$(python3 - <<'PY' "$CURL_CFG"
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          cfg_path = Path(sys.argv[1])
+          server = os.environ["FTP_SERVER"].strip()
+          server = re.sub(r"^(?:ftps?|sftp)://", "", server, flags=re.IGNORECASE).rstrip("/")
+          user = os.environ["FTP_USERNAME"].replace("\\", "\\\\").replace('"', '\\"')
+          password = os.environ["FTP_PASSWORD"].replace("\\", "\\\\").replace('"', '\\"')
+          cfg_path.write_text(f'user = "{user}:{password}"\n', encoding="utf-8")
+          print(server)
+          PY
+          )"
+
+          if [ -z "$SERVER" ]; then
+            echo "FTP_SERVER resolved to an empty host." >&2
+            exit 1
+          fi
+
+          for file in favicon.svg .htaccess index.html version.json; do
+            if [ -f "dist/$file" ]; then
+              echo "Uploading $file..."
+              curl --ssl-reqd --tlsv1.2 --ftp-pasv --fail --show-error --silent \
+                --config "$CURL_CFG" \
+                -T "dist/$file" \
+                "ftp://${SERVER}/${file}"
+            fi
+          done
