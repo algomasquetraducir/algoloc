@@ -3679,6 +3679,11 @@ msgctxt "shortcuts_touch_hint"
 msgid "Shortcuts need a physical keyboard. On a touch screen, use the buttons on each segment."
 msgstr "Los atajos necesitan un teclado físico. En una pantalla táctil, usa los botones de cada segmento."
 
+#. Keyboard shortcuts modal: error when the recorded shortcut has no modifier key.
+msgctxt "shortcuts_needs_modifier"
+msgid "Add Ctrl, Alt or ⌘ to the shortcut. A key on its own would fire while you type."
+msgstr "Añade Ctrl, Alt o ⌘ al atajo. Una tecla sola se activaría mientras escribes."
+
 #. Keyboard shortcuts modal: helper text.
 msgctxt "shortcuts_recording_hint"
 msgid "Press the new key combination. Escape to cancel."

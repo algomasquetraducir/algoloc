@@ -90,7 +90,8 @@ export const shortcutSectionKeys = {
 /** Category display order in the shortcuts panel. */
 export const shortcutCategoryOrder = ['navigation', 'validation', 'segment', 'tm_glossary', 'editor'];
 
-const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta']);
+const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']);
+const UNUSABLE_KEYS = new Set(['Unidentified', 'Process', 'Dead']);
 const TEXT_EDIT_KEYS = new Set(['c', 'v', 'x', 'z', 'a']);
 
 /**
@@ -267,7 +268,7 @@ export function isGlobalShortcutEvent(event) {
  * @returns {ShortcutBinding|null}
  */
 export function bindingFromKeyboardEvent(event) {
-    if (MODIFIER_KEYS.has(event.key)) return null;
+    if (!event.key || MODIFIER_KEYS.has(event.key) || UNUSABLE_KEYS.has(event.key)) return null;
 
     return {
         ctrlKey: event.ctrlKey,
@@ -276,6 +277,16 @@ export function bindingFromKeyboardEvent(event) {
         shiftKey: event.shiftKey,
         key: event.key.length === 1 ? event.key.toLowerCase() : event.key
     };
+}
+
+/**
+ * A key on its own would fire while typing, so only function keys may skip the modifier.
+ * @param {ShortcutBinding} binding
+ * @returns {boolean}
+ */
+export function bindingNeedsModifier(binding) {
+    if (binding.ctrlKey || binding.metaKey || binding.altKey || binding.eitherModifier) return false;
+    return !/^F\d{1,2}$/.test(binding.key);
 }
 
 /**
