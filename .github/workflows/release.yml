@@ -116,33 +116,42 @@ jobs:
           chmod 600 "$CURL_CFG"
           trap 'rm -f "$CURL_CFG"' EXIT
 
-          SERVER="$(python3 - <<'PY' "$CURL_CFG"
+          SERVER_IP="$(python3 - <<'PY' "$CURL_CFG"
           import os
           import re
+          import socket
           import sys
           from pathlib import Path
 
           cfg_path = Path(sys.argv[1])
           server = os.environ["FTP_SERVER"].strip()
           server = re.sub(r"^(?:ftps?|sftp)://", "", server, flags=re.IGNORECASE).rstrip("/")
+          if not server:
+            raise SystemExit("FTP_SERVER resolved to an empty host.")
+          server_ip = socket.getaddrinfo(server, 21, socket.AF_INET)[0][4][0]
           user = os.environ["FTP_USERNAME"].replace("\\", "\\\\").replace('"', '\\"')
           password = os.environ["FTP_PASSWORD"].replace("\\", "\\\\").replace('"', '\\"')
           cfg_path.write_text(f'user = "{user}:{password}"\n', encoding="utf-8")
-          print(server)
+          print(server_ip)
           PY
           )"
 
-          if [ -z "$SERVER" ]; then
-            echo "FTP_SERVER resolved to an empty host." >&2
+          if [ -z "$SERVER_IP" ]; then
+            echo "FTP_SERVER resolved to an empty IP." >&2
             exit 1
           fi
+
+          # Dinahosting presents a valid GlobalSign wildcard cert for *.espacioseguro.com.
+          # Resolving that SAN directly to FTP_SERVER's IP keeps strict TLS + CA verification on.
+          TLS_HOST="dinahosting.espacioseguro.com"
 
           for file in favicon.svg .htaccess index.html version.json; do
             if [ -f "dist/$file" ]; then
               echo "Uploading $file..."
               curl --ssl-reqd --tlsv1.2 --ftp-pasv --fail --show-error --silent \
+                --resolve "${TLS_HOST}:21:${SERVER_IP}" \
                 --config "$CURL_CFG" \
                 -T "dist/$file" \
-                "ftp://${SERVER}/${file}"
+                "ftp://${TLS_HOST}/${file}"
             fi
           done
