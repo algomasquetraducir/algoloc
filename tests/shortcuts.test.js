@@ -223,5 +223,25 @@ assert(
     'Ctrl+Alt+2 still inserts TM match 2'
 );
 
+console.log('\nmergeShortcutConfig with bad input');
+assertEqual(
+    JSON.stringify(mergeShortcutConfig('{not json')),
+    JSON.stringify(defaultShortcutConfig),
+    'corrupt JSON falls back to defaults'
+);
+assertEqual(
+    mergeShortcutConfig(JSON.stringify({ validateAndNext: null })).validateAndNext.key,
+    'Enter',
+    'entry without a key keeps the default'
+);
+assertEqual(
+    formatShortcut(
+        mergeShortcutConfig(JSON.stringify({ focusEditorFilter: { altKey: true, key: 'f' } })).focusEditorFilter,
+        { platform: 'win' }
+    ),
+    'Alt + F',
+    'keeps a custom filter shortcut on F'
+);
+
 console.log(`\n${passed}/${total} passed${failed ? `, ${failed} failed` : ''}\n`);
 if (failed > 0) process.exit(1);

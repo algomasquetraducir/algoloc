@@ -359,18 +359,27 @@ export function mergeShortcutConfig(savedJson) {
 
     if (!savedJson) return finalConfig;
 
-    const savedConfig = JSON.parse(savedJson);
+    let savedConfig;
+    try {
+        savedConfig = JSON.parse(savedJson);
+    } catch {
+        return finalConfig;
+    }
+    if (!savedConfig || typeof savedConfig !== 'object') return finalConfig;
+
     if (savedConfig.toggleSegmentNote && !savedConfig.toggleSegmentComment) {
         savedConfig.toggleSegmentComment = savedConfig.toggleSegmentNote;
     }
 
     Object.keys(savedConfig).forEach((action) => {
-        if (Object.prototype.hasOwnProperty.call(defaultShortcutConfig, action)) {
-            finalConfig[action] = savedConfig[action];
+        const binding = savedConfig[action];
+        if (Object.prototype.hasOwnProperty.call(defaultShortcutConfig, action) && typeof binding?.key === 'string') {
+            finalConfig[action] = binding;
         }
     });
 
-    if (finalConfig.focusEditorFilter?.key?.toLowerCase() === 'f') {
+    const filterBinding = finalConfig.focusEditorFilter;
+    if (filterBinding.key.toLowerCase() === 'f' && !filterBinding.altKey && !filterBinding.shiftKey) {
         finalConfig.focusEditorFilter = { ...defaultShortcutConfig.focusEditorFilter };
     }
 
