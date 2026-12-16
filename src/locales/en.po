@@ -118,8 +118,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v1.0.1"
-msgstr "v1.0.1"
+msgid "v1.0.2"
+msgstr "v1.0.2"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -5354,4 +5354,9 @@ msgstr "Questions, suggestions, bug reports, or want to contribute a language tr
 msgctxt "workspace_about_feedback_or"
 msgid "or reach out on"
 msgstr "or reach out on"
+
+#. About modal: standalone offline HTML download note before GitHub Releases link.
+msgctxt "workspace_about_offline"
+msgid "Need to work completely offline? Download the standalone HTML file from"
+msgstr "Need to work completely offline? Download the standalone HTML file from"
 

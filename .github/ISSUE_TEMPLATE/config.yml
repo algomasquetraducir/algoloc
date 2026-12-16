@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions & feedback (LinkedIn)
+    url: https://www.linkedin.com/in/pmstrad/
+    about: Reach out directly if you prefer not to use GitHub Issues.
+  - name: Algo más que traducir newsletter
+    url: https://algomasquetraducir.substack.com/
+    about: Follow AlgoLoc updates, localization articles, and community notes.

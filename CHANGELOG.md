@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.2 · December 16, 2026
+
+- Fixed narrow laptop and tablet layout clipping in the glossary and TM panel headers, and stacked the side panel below the editor on viewports under 780 px
+- Added a standalone offline HTML download link in About and the README pointing to GitHub Releases
+- Added friendly GitHub issue templates for bug reports and UI translation contributions
+
 ## v1.0.1 · December 16, 2026
 
 - Fixed Windows/Linux AltGr typing (`@`, `#`, `€`), mobile shortcut layout, touch panel dividers, and shortcut validation resilience (thanks to @manuelsanchez2 in #1)

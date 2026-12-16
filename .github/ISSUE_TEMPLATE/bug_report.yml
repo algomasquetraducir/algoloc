@@ -1,0 +1,38 @@
+name: Bug report
+description: Report something broken or confusing in AlgoLoc (no coding terms needed)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Plain descriptions are more than enough.
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: Describe what you tried to do and what happened instead.
+      placeholder: For example, "I clicked Manage in the Glossary panel and..."
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Which file format or mode were you using?
+      options:
+        - HTML / XLIFF / PO / JSON / Markdown / TXT / Subtitles
+        - Excel (.xlsx) / CSV / TSV
+        - Screenshot review (LQA)
+        - Translation memory / Glossary
+        - Local AI (LM Studio / Ollama) or Cloud AI
+        - Interface / Settings / Shortcuts
+        - Other
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and device (optional)
+      placeholder: For example, Chrome on Windows, Safari on Mac, or Firefox
+  - type: markdown
+    attributes:
+      value: |
+        If you can attach a screenshot or a small anonymized sample file that reproduces the issue, drag and drop it below. Please do not upload confidential client files.

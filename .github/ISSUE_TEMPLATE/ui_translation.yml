@@ -1,0 +1,31 @@
+name: Contribute a UI translation
+description: Help translate AlgoLoc's interface into a new language or improve an existing one
+title: "[Translation]: "
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AlgoLoc's interface strings live in standard gettext `.po` files under `src/locales/` (`en.po` and `es.po`), so you can translate them directly inside AlgoLoc or with any `.po` editor.
+        Keep `{placeholders}` unchanged and test your file live in AlgoLoc via **Settings > Language > Import custom `.po`**.
+  - type: input
+    id: language
+    attributes:
+      label: Language (and locale code, if known)
+      placeholder: For example, French (fr) or Portuguese (Brazil, pt-BR)
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Notes or attached .po file
+      description: Drag and drop your translated `.po` file here (renamed to `.txt` if GitHub rejects `.po`, or zipped), or share suggestions for an existing translation.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Quick checks
+      options:
+        - label: I tested the translation live in AlgoLoc (Settings > Language)
+        - label: Noticeable placeholders like `{count}` or `{name}` were left intact

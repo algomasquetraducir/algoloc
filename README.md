@@ -2,7 +2,7 @@
 
 AlgoLoc is a free, open-source CAT tool that runs directly in your browser, with no installs and no account required.
 
-Try it online at **[algoloc.algomasquetraducir.com](https://algoloc.algomasquetraducir.com)**.
+Try it online at **[algoloc.algomasquetraducir.com](https://algoloc.algomasquetraducir.com)**, or download the standalone offline HTML build (`algoloc-v*-offline.html`) from **[GitHub Releases](https://github.com/algomasquetraducir/algoloc/releases/latest)** to open and use AlgoLoc locally with no internet connection.
 
 ## Why AlgoLoc
 
