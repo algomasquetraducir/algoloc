@@ -2183,6 +2183,11 @@ msgctxt "ai_wizard_guide_local_lead_offline_web"
 msgid "AlgoLoc can’t reach local AI on this computer yet."
 msgstr "AlgoLoc can’t reach local AI on this computer yet."
 
+#. AI setup wizard: shown instead of the install steps on phones and tablets.
+msgctxt "ai_wizard_guide_local_handheld"
+msgid "Local AI runs on a computer, not on a phone or tablet. Open AlgoLoc on your computer to set it up, or go back and choose “In the cloud”."
+msgstr "Local AI runs on a computer, not on a phone or tablet. Open AlgoLoc on your computer to set it up, or go back and choose “In the cloud”."
+
 #. AI setup wizard: label or message.
 msgctxt "ai_wizard_guide_local_web_why"
 msgid "AlgoLoc uses a free helper app called Ollama to run AI on this machine. Because AlgoLoc is open in your browser, Ollama needs permission to connect."

@@ -104,6 +104,27 @@ export function isMacPlatform(platform) {
 }
 
 /**
+ * iPhone, iPod and iPad. Safari on iPad reports "MacIntel", so touch points tell it apart from a Mac.
+ * @param {{ platform?: string, maxTouchPoints?: number }} [nav]
+ * @returns {boolean}
+ */
+export function isAppleTouchDevice(nav = typeof navigator !== 'undefined' ? navigator : undefined) {
+    if (!nav) return false;
+    if (/iPhone|iPad|iPod/i.test(nav.platform || '')) return true;
+    return /Mac/i.test(nav.platform || '') && (nav.maxTouchPoints || 0) > 1;
+}
+
+/**
+ * Phones and tablets, where desktop-only steps (terminal, local apps) do not apply.
+ * @param {{ platform?: string, maxTouchPoints?: number, userAgent?: string }} [nav]
+ * @returns {boolean}
+ */
+export function isHandheldDevice(nav = typeof navigator !== 'undefined' ? navigator : undefined) {
+    if (!nav) return false;
+    return isAppleTouchDevice(nav) || /Android/i.test(nav.userAgent || '');
+}
+
+/**
  * Resolves the locale key for a shortcut action label.
  * @param {string} action
  * @returns {string}

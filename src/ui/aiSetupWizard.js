@@ -67,7 +67,7 @@ import {
 } from '../core/ai/connectionDoctor.js';
 import { setInlineNotice } from './inlineNotice.js';
 import { createDecorativeCharacterImg, buildTipCharacterBlock } from './brandCharacters.js';
-import { isMacPlatform } from '../core/shortcutRegistry.js';
+import { isMacPlatform, isHandheldDevice } from '../core/shortcutRegistry.js';
 import { createListPicker } from './listPicker.js';
 
 const INFO_ICON_SVG =
@@ -916,6 +916,17 @@ function applyPath(state, path) {
     state.showGetKey = false;
 }
 
+/** Local AI cannot run on a phone or tablet, so the install steps are replaced by a short note. */
+function buildHandheldLocalNote() {
+    const wrap = el('div', 'brand-tip-block ai-wizard-host-tip ai-wizard-host-tip--dense');
+    const group = el('div', 'brand-tip-group brand-tip-group--horizontal');
+    const bubble = el('div', 'brand-tip-bubble ai-wizard-guide-bubble');
+    bubble.appendChild(el('p', 'ai-wizard-guide-lead', t('ai_wizard_guide_local_handheld')));
+    group.appendChild(bubble);
+    wrap.appendChild(group);
+    return wrap;
+}
+
 /** @param {ReturnType<typeof createInitialState>} state */
 function buildStep2(state) {
     const wrap = el('div', 'ai-wizard-step');
@@ -925,6 +936,11 @@ function buildStep2(state) {
     const form = el('div', 'ai-wizard-form');
 
     if (state.path === 'local') {
+        if (isHandheldDevice()) {
+            form.appendChild(buildHandheldLocalNote());
+            wrap.appendChild(form);
+            return wrap;
+        }
         if (!provider || (provider.id !== 'lmstudio' && provider.id !== 'ollama')) {
             state.providerId = listLocalProviders()[0]?.id || 'lmstudio';
         }
