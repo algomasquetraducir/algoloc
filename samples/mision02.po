@@ -1,0 +1,188 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+
+#: 01.png
+msgid "Another day, and still no sign of this so-called <color=purple>Western Hero</color>."
+msgstr ""
+
+#: 02.png
+msgid "Training used to be fun, but all we do now is memorize boring prophecies."
+msgstr ""
+
+#: 03.png
+msgid "<color=red>Demon</color> army this and magic <color=cyan>scroll</color> that, nothing's happened in centuries, so why are we still hiding?"
+msgstr ""
+
+#: 04.png
+msgid "I wish I could just leave this place and go explore the world!"
+msgstr ""
+
+#: 05.png
+msgid "Gather around everyone, history lesson is about to begin!"
+msgstr ""
+
+#: 06.png
+msgid "Oh great, another lecture..."
+msgstr ""
+
+#: 07.png
+msgid "I guess I should at least show up this time."
+msgstr ""
+
+#: 08.png
+msgid "Right on time to try the new course. Show us your <color=cyan>Cloudstep</color> technique! Jump, hit, jump!"
+msgstr ""
+
+#: 09.png
+msgid "Well, look who decided to grace us with their presence."
+msgstr ""
+
+#: 10.png
+msgid "..."
+msgstr ""
+
+#: 11.png
+msgid "Have you done your reading?"
+msgstr ""
+
+#: 12.png
+msgid "..."
+msgstr ""
+
+#: 13.png
+msgid "Ever the rebel."
+msgstr ""
+
+#: 14.png
+msgid "What's the point? All we do is rot in this hideout anyway!"
+msgstr ""
+
+#: 15.png
+msgid "I see that the importance of our ancestors' wisdom is lost on you, but let me assure you that the threat of the <color=red>demon</color> army is very real, and should they--"
+msgstr ""
+
+#: 16.png
+msgid "!!!"
+msgstr ""
+
+#: 17.png
+msgid "They have returned!!!"
+msgstr ""
+
+#: 18.png
+msgid "This is all wrong, the <color=purple>Western Hero</color> was supposed to save us..."
+msgstr ""
+
+#: 19.png
+msgid "Watch out!"
+msgstr ""
+
+#: 20.png
+msgid "Don't go....you.....you are not.....ready..."
+msgstr ""
+
+#: 21.png
+msgid "Burn it all! Bring the humans to their knees!"
+msgstr ""
+
+#: 22.png
+msgid "Not so fast, big boy."
+msgstr ""
+
+#: 23.png
+msgid "Oh, and who might you be?"
+msgstr ""
+
+#: 24.png
+msgid "..."
+msgstr ""
+
+#: 25.png
+msgid "Are you really all they've got?"
+msgstr ""
+
+#: 26.png
+msgid "..."
+msgstr ""
+
+#: 27.png
+msgid "Pathetic! Prepare to die!!!"
+msgstr ""
+
+#: 28.png
+msgid "That sound... IMPOSSIBLE!"
+msgstr ""
+
+#: 29.png
+msgid "It seems luck is with you this day..."
+msgstr ""
+
+#: 30.png
+msgid "<color=red>BARMA'THAZËL!</color>"
+msgstr ""
+
+#: 31.png
+msgid "Yes, my <color=red>King</color>?"
+msgstr ""
+
+#: 32.png
+msgid "Keep an eye on this worm!"
+msgstr ""
+
+#: 33.png
+msgid "Certainly, my <color=red>King</color>."
+msgstr ""
+
+#: 34.png
+msgid "Count your blessings, <color=purple>Ninja</color>! My minions will make short work of you in the <color=orange>Autumn Hills</color>."
+msgstr ""
+
+#: 35.png
+msgid "Are you... ?"
+msgstr ""
+
+#: 36.png
+msgid "The \"<color=purple>Western Hero</color>\"? Something like that."
+msgstr ""
+
+#: 37.png
+msgid "To be honest, I got here way too late."
+msgstr ""
+
+#: 38.png
+msgid "As you look like the most capable around here, I have a task of the utmost importance for you."
+msgstr ""
+
+#: 39.png
+msgid "Take this <color=cyan>scroll</color>, and carry it across the island."
+msgstr ""
+
+#: 40.png
+msgid "You need to reach <color=orange>Glacial Peak</color>'s summit, where <color=purple>three sages</color> will be waiting for you."
+msgstr ""
+
+#: 41.png
+msgid "But who are you? And why is this <color=cyan>scroll</color> important?"
+msgstr ""
+
+#: 42.png
+msgid "You'll find answers along the way."
+msgstr ""
+
+#: 43.png
+msgid "Head for the village gate now, the shroud of night will be your only protection to make it through the <color=orange>Autumn Hills</color>."
+msgstr ""
+
+#: 44.png
+msgid "Godspeed, <color=purple>Messenger</color>!"
+msgstr ""
+
+#: 45.png
+msgid "You got the <color=cyan>Scroll</color>!"
+msgstr ""
+
+#: 46.png
+msgid "You have been chosen to be <color=purple>The Messenger</color>, tasked with carrying the <color=cyan>scroll</color> across your cursed world."
+msgstr ""

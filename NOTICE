@@ -1,0 +1,11 @@
+AlgoLoc continúa y amplía el trabajo iniciado en Locversia (Traduversia Tools), herramienta a la que contribuyó Rafael López Sánchez (https://httrans.org).
+
+AlgoLoc continues and expands the work begun in Locversia (Traduversia Tools), with contributions from Rafael López Sánchez (https://httrans.org).
+
+Third-party work included in the app:
+
+- Dexie 4.0.11. Apache License 2.0. Local project database.
+- diff 5.2.2. BSD 3-Clause License. Text comparison.
+- JSZip 3.10.1. MIT or GPL-3.0-or-later. AlgoLoc uses the MIT option. Office files and zip projects.
+
+Figtree and Fraunces are under the SIL Open Font License 1.1. Self-hosted .woff2 files and their license notices ship with the app in src/assets/fonts/OFL-Figtree.txt and src/assets/fonts/OFL-Fraunces.txt.

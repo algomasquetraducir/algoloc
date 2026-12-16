@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:m="urn:memsource:1.0">
+  <file source-language="en-US" target-language="fr-FR" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>Welcome to Phrase</source>
+        <target>Bienvenue dans Phrase</target>
+      </trans-unit>
+      <trans-unit id="2">
+        <source>Dashboard</source>
+        <target>Tableau de bord</target>
+      </trans-unit>
+      <trans-unit id="3">
+        <source>Projects</source>
+        <target>Projets</target>
+      </trans-unit>
+      <trans-unit id="4">
+        <source>Jobs</source>
+        <target>Tâches</target>
+      </trans-unit>
+      <trans-unit id="5">
+        <source>Settings</source>
+        <target>Paramètres</target>
+      </trans-unit>
+      <trans-unit id="6">
+        <source>Account</source>
+        <target>Compte</target>
+      </trans-unit>
+      <trans-unit id="7">
+        <source>Notifications</source>
+        <target>Notifications</target>
+      </trans-unit>
+      <trans-unit id="8">
+        <source>Sign out</source>
+        <target>Déconnexion</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

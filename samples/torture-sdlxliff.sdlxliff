@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:sdl="http://sdl.com/FileTypes/SdlXliff/1.0">
+  <file source-language="en-US" target-language="de-DE" datatype="plaintext">
+    <body>
+      <trans-unit id="torture-nested">
+        <source>Start <g id="1" ctype="bold">bold <ph id="2" ctype="x-html" equiv-text="*"/> nested</g> and <x id="3"/> end.</source>
+        <target>Start <g id="1" ctype="bold">fett <ph id="2" ctype="x-html" equiv-text="*"/> nested</g> and <x id="3"/> end.</target>
+      </trans-unit>
+      <trans-unit id="torture-bpt">
+        <source>Pair <bpt id="4" ctype="bold" rid="4"/>word<ept id="4"/> here.</source>
+        <target>Paar <bpt id="4" ctype="bold" rid="4"/>Wort<ept id="4"/> hier.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

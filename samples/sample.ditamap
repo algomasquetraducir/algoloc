@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE map PUBLIC "-//OASIS//DTD DITA Map//EN" "map.dtd">
+<map id="locversia_handbook" xml:lang="en-US"
+     xmlns="http://dita.oasis-open.org/architecture/2005/">
+  <title>AlgoLoc User Handbook</title>
+  <topicref navtitle="Introduction" href="intro.dita"/>
+  <topicref navtitle="Getting Started" href="getting_started.dita"/>
+  <topicref navtitle="Supported File Formats" href="formats.dita">
+    <topicref navtitle="Office Documents" href="formats_office.dita"/>
+    <topicref navtitle="Localization Formats" href="formats_loc.dita"/>
+  </topicref>
+  <topicref navtitle="Translation Memory" href="tm.dita"/>
+  <topicref navtitle="Glossaries" href="glossary.dita"/>
+</map>

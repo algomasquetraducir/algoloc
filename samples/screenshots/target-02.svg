@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <rect width="640" height="400" fill="#f7f6f1"/>
+  <rect x="48" y="40" width="544" height="320" rx="12" fill="#ffffff" stroke="#e2e0d6"/>
+  <text x="72" y="88" fill="#161513" font-family="Figtree, sans-serif" font-size="22" font-weight="600">Exportar proyecto</text>
+  <text x="72" y="138" fill="#5c5a53" font-family="Figtree, sans-serif" font-size="16">Tus archivos nunca salen de este ordenador.</text>
+  <rect x="72" y="180" width="150" height="40" rx="8" fill="#6e4a86"/>
+  <text x="147" y="206" fill="#ffffff" font-family="Figtree, sans-serif" font-size="15" font-weight="600" text-anchor="middle">Guardar .algoloc</text>
+  <rect x="238" y="180" width="140" height="40" rx="8" fill="#ffffff" stroke="#e2e0d6"/>
+  <text x="308" y="206" fill="#161513" font-family="Figtree, sans-serif" font-size="15" font-weight="600" text-anchor="middle">Exportar archivo traducido</text>
+</svg>

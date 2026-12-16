@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tmx version="1.4">
+  <header creationtool="ThirdParty" creationtoolversion="1.0" datatype="plaintext" segtype="sentence" srclang="en-US" o-tmf="External" adminlang="en-US"></header>
+  <body>
+    <tu>
+      <prop type="x-TM-previous-original">Previous segment</prop>
+      <prop type="x-TM-next-original">Next segment</prop>
+      <tuv xml:lang="en-US"><seg>Open file</seg></tuv>
+      <tuv xml:lang="es-ES"><seg>Abrir archivo</seg></tuv>
+    </tu>
+  </body>
+</tmx>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:sdl="http://sdl.com/FileTypes/SdlXliff/1.0">
+  <file source-language="en-US" target-language="de-DE" datatype="plaintext">
+    <body>
+      <trans-unit id="tags-deep-g">
+        <source>Root <g id="1" ctype="bold">L1 <g id="2" ctype="italic">L2 <ph id="3" ctype="x-html" equiv-text="*"/> mid</g> tail</g> end.</source>
+        <target>Wurzel <g id="1" ctype="bold">E1 <g id="2" ctype="italic">E2 <ph id="3" ctype="x-html" equiv-text="*"/> mitte</g> rest</g> aus.</target>
+      </trans-unit>
+      <trans-unit id="tags-bpt-stack">
+        <source><bpt id="4" ctype="bold" rid="4"/>A<bpt id="5" ctype="italic" rid="5"/>B<ept id="5"/><ept id="4"/> done.</source>
+        <target><bpt id="4" ctype="bold" rid="4"/>A<bpt id="5" ctype="italic" rid="5"/>B<ept id="5"/><ept id="4"/> fertig.</target>
+      </trans-unit>
+      <trans-unit id="tags-mixed">
+        <source>Open <g id="6" ctype="x-html">chip <x id="7"/> break</g> close.</source>
+        <target>Offen <g id="6" ctype="x-html">Chip <x id="7"/> Bruch</g> zu.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

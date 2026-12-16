@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AlgoLoc rule: first two <tuv> elements are source then target by document order (not by matching header srclang). -->
+<tmx version="1.4">
+  <header srclang="en-US" adminlang="en-US" o-tmf="OrderTest" datatype="plaintext"></header>
+  <body>
+    <tu>
+      <tuv xml:lang="de-DE"><seg>Speichern</seg></tuv>
+      <tuv xml:lang="fr-FR"><seg>Enregistrer</seg></tuv>
+    </tu>
+  </body>
+</tmx>

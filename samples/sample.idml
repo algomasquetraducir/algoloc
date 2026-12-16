@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<idmap:Document xmlns:idmap="http://ns.adobe.com/AdobeInDesign/idml/1.0/" DOMVersion="16.0">
+  <idmap:Self X="0" Y="0" W="595.276" H="841.89"/>
+  <Story Self="u1" AppliedParagraphStyle="ParagraphStyle/BodyText" AppliedCharacterStyle="n">
+    <ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/BodyText">
+      <CharacterStyleRange AppliedCharacterStyle="n">
+        <Content>AlgoLoc IDML Sample Document</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/BodyText">
+      <CharacterStyleRange AppliedCharacterStyle="n">
+        <Content>Welcome to the AlgoLoc InDesign sample. This file demonstrates translation-only IDML support.</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/BodyText">
+      <CharacterStyleRange AppliedCharacterStyle="Bold">
+        <Content>Features</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/BodyText">
+      <CharacterStyleRange AppliedCharacterStyle="n">
+        <Content>Each Content element becomes one translatable entry. The rest of the layout, styles, and spreads are preserved.</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+  </Story>
+  <Story Self="u2" AppliedParagraphStyle="ParagraphStyle/BodyText" AppliedCharacterStyle="n">
+    <ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/Heading1">
+      <CharacterStyleRange AppliedCharacterStyle="n">
+        <Content>Getting Started</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/BodyText">
+      <CharacterStyleRange AppliedCharacterStyle="n">
+        <Content>Open this file in AlgoLoc, translate the entries, and save it back.</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/BodyText">
+      <CharacterStyleRange AppliedCharacterStyle="Italic">
+        <Content>Note: this is a translation-only pass. Layout fidelity is not guaranteed; review in InDesign before publishing.</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+  </Story>
+  <Story Self="u3" AppliedParagraphStyle="ParagraphStyle/BodyText" AppliedCharacterStyle="n">
+    <ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/Caption">
+      <CharacterStyleRange AppliedCharacterStyle="n">
+        <Content>Figure 1: Sample layout</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+  </Story>
+</idmap:Document>

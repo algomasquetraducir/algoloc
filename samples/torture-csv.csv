@@ -1,0 +1,5 @@
+key,source,target
+edge.comma,"Cell with comma, inside","Celda con coma, dentro"
+edge.quotes,"He said ""hi""","Dijo ""hola"""
+edge.newline,"Line one\nLine two","Línea uno\nLínea dos"
+edge.unicode,"Café — €","Café — €"

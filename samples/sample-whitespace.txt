@@ -1,0 +1,11 @@
+AlgoLoc whitespace sample (plain text)
+Enable Settings → Show spaces after loading.
+
+Double  spaces  here  (·)
+
+Non-breaking spaces here  (°)
+
+Tab	separated	columns  (→)
+
+Line one in this block.
+Line two after an Enter in the source file.

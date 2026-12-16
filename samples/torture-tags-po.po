@@ -1,0 +1,16 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgid "{hero} sees <color=red>danger</color>, <color=cyan>hope</color>, and <color=gold>{item}</color> near <color=purple>Western Hero</color>."
+msgstr "{hero} ve <color=red>peligro</color>, <color=cyan>esperanza</color> y <color=gold>{item}</color> cerca de <color=purple>Héroe del Oeste</color>."
+
+msgid "Gender block: {player} met <color=blue>him</color> or <color=pink>her</color> at {place}."
+msgstr "Bloque de género: {player} conoció a <color=blue>él</color> o <color=pink>ella</color> en {place}."
+
+msgid "<color=orange>Tag</color><color=green>only</color><color=red>tail</color>"
+msgstr "<color=orange>Etiqueta</color><color=green>solo</color><color=red>cola</color>"
+
+msgid "Stack <color=red>red <color=yellow>yellow</color> red</color> nested colors with {var}."
+msgstr "Pila <color=red>rojo <color=yellow>amarillo</color> rojo</color> anidada con {var}."

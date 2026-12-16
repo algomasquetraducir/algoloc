@@ -1,0 +1,5 @@
+Hello from AlgoLoc TXT! This is a test text file.
+The quick brown fox jumps over the lazy dog.
+TXT (Plain Text) is the most universal format.
+This is a much longer string that contains enough text to verify parser handles longer content.
+Short string

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file source-language="en" target-language="es" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>Hello from AlgoLoc XLIFF! This is a test XLIFF file with multiple translatable strings.</source>
+        <target>Hello from AlgoLoc XLIFF! This is a test XLIFF file with multiple translatable strings.</target>
+      </trans-unit>
+      <trans-unit id="2">
+        <source>The quick brown fox jumps over the lazy dog.</source>
+        <target>The quick brown fox jumps over the lazy dog.</target>
+      </trans-unit>
+      <trans-unit id="3">
+        <source>XLIFF (XML Localisation Interchange File Format) is an industry-standard format.</source>
+        <target>XLIFF (XML Localisation Interchange File Format) is an industry-standard format.</target>
+      </trans-unit>
+      <trans-unit id="4">
+        <source>This file demonstrates a basic XLIFF 1.2 structure with trans-unit elements.</source>
+        <target>This file demonstrates a basic XLIFF 1.2 structure with trans-unit elements.</target>
+      </trans-unit>
+      <trans-unit id="5">
+        <source>Column A Header</source>
+        <target>Column A Header</target>
+      </trans-unit>
+      <trans-unit id="6">
+        <source>Column B Header</source>
+        <target>Column B Header</target>
+      </trans-unit>
+      <trans-unit id="7">
+        <source>Row 1 Data A</source>
+        <target>Row 1 Data A</target>
+      </trans-unit>
+      <trans-unit id="8">
+        <source>Row 1 Data B</source>
+        <target>Row 1 Data B</target>
+      </trans-unit>
+      <trans-unit id="9">
+        <source>Row 2 Data A</source>
+        <target>Row 2 Data A</target>
+      </trans-unit>
+      <trans-unit id="10">
+        <source>Row 2 Data B</source>
+        <target>Row 2 Data B</target>
+      </trans-unit>
+      <trans-unit id="11">
+        <source>This is a much longer string that contains enough text to verify that the parser correctly handles strings with substantial content spanning multiple lines or exceeding typical short string lengths.</source>
+        <target>This is a much longer string that contains enough text to verify that the parser correctly handles strings with substantial content spanning multiple lines or exceeding typical short string lengths.</target>
+      </trans-unit>
+      <trans-unit id="12">
+        <source>Nested formatting and special characters: &amp;lt;b&amp;gt;bold&amp;lt;/b&amp;gt;, &amp;amp;amp; ampersand.</source>
+        <target>Nested formatting and special characters: &amp;lt;b&amp;gt;bold&amp;lt;/b&amp;gt;, &amp;amp;amp; ampersand.</target>
+      </trans-unit>
+      <trans-unit id="13">
+        <source>Short string</source>
+        <target>Short string</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

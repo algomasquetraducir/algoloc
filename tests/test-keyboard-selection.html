@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AlgoLoc — keyboard selection QA</title>
+<link rel="stylesheet" href="../src/style.css">
+<style>
+  body {
+    font-family: Roboto, sans-serif;
+    padding: 20px;
+    background: #0f1419;
+    color: #e8eaed;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  h1 { color: #7ee787; margin-bottom: 0.25rem; }
+  .lead { color: #9aa0a6; line-height: 1.6; margin-bottom: 1.5rem; }
+  .lead code { color: #c9d1d9; }
+  .panel {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 20px;
+  }
+  .panel h2 { margin: 0 0 12px; font-size: 1rem; color: #f7cf7e; }
+  .pass { color: #7ee787; }
+  .fail { color: #f85149; }
+  .fixture-card {
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    background: #0d1117;
+  }
+  .fixture-card h3 { margin: 0 0 8px; font-size: 0.95rem; }
+  .fixture-meta {
+    font-size: 12px;
+    color: #8b949e;
+    margin-bottom: 10px;
+    font-family: ui-monospace, monospace;
+    word-break: break-all;
+  }
+  .fixture-live {
+    font-size: 12px;
+    color: #79c0ff;
+    margin-top: 8px;
+    font-family: ui-monospace, monospace;
+  }
+  #editor-container .segment-row-wrap { margin-bottom: 0; }
+  #editor-container .text-box.target-editor { min-height: 2.5rem; }
+  .checklist { margin: 0; padding-left: 1.2rem; line-height: 1.7; }
+  #auto-output { font-family: ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; }
+  button.lv-btn {
+    background: #238636;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  button.lv-btn-secondary { margin-left: 8px; background: #1f6feb; }
+  button.lv-btn-secondary:hover { background: #388bfd; }
+</style>
+</head>
+<body>
+<h1>Keyboard selection QA</h1>
+<p class="lead">
+  Visual harness for translator keyboard workflows (caret move, Shift+arrow extend, Home/End, tags, show-spaces).
+  Run <code>npm run dev</code> → open <code>/tests/test-keyboard-selection.html</code> (port 5183).
+  Automated checks use the same canonical stepping helpers as <code>npm test</code> (<code>keyboardSelection.test.js</code>).
+</p>
+
+<div class="panel">
+  <h2>Manual checklist (each fixture below)</h2>
+  <ol class="checklist">
+    <li>Enable <strong>Show spaces</strong> in Settings (ponencia / DOCX QA).</li>
+    <li>Type a word, then two spaces in a row — both spaces must appear; nothing gets selected; page must not scroll.</li>
+    <li>Click inside the target — caret lands where you clicked (not at start/end).</li>
+    <li><strong>→ / ←</strong> — caret moves one character at a time; does not jump across the whole segment.</li>
+    <li><strong>Shift+→ / Shift+←</strong> — selection grows one character at a time; anchor stays fixed.</li>
+    <li><strong>Home / End</strong> — caret to line start/end; <strong>Shift+Home/End</strong> selects to start/end.</li>
+    <li>Step across <code>&lt;b&gt;</code> / color chips — each arrow step is one plain character (tag literals count).</li>
+    <li>With show-spaces on: stepping through <code>·</code> markers still moves one plain character.</li>
+    <li><strong>Ctrl+A</strong> (or ⌘A) — selects entire segment including tag literals.</li>
+  </ol>
+</div>
+
+<div class="panel">
+  <h2>Automated canonical stepping</h2>
+  <p class="lead" style="margin-bottom: 12px;">Verifies one-offset caret/selection steps on torture-style strings (same as daily <code>npm test</code>).</p>
+  <button type="button" class="lv-btn" id="run-auto">Run automated checks</button>
+  <button type="button" class="lv-btn lv-btn-secondary" id="run-live">Run live keyboard checks</button>
+  <div id="auto-output" aria-live="polite"></div>
+</div>
+
+<div class="panel">
+  <h2>Interactive fixtures</h2>
+  <p class="lead" style="margin-bottom: 12px;">Focus a target and use the keyboard — live readout updates on keyup.</p>
+  <div id="editor-container"></div>
+</div>
+
+<script type="module">
+import { setState } from '../src/core/state.js';
+import { bindTagEditorEvents } from '../src/ui/tagEditor.js';
+import { eventTargetElement } from '../src/core/utils/dom.js';
+import {
+    KEYBOARD_FIXTURES,
+    mountKeyboardEditor,
+    readCaretOffset,
+    readSelectionOffsets,
+    walkCaretSteps,
+    walkSelectionExtend
+} from './keyboardSelectionHarness.js';
+import { extractPlainTextFromElement, decorateWhitespaceLive, setCanonicalCaretOffset, getSelectedCanonicalText, getCanonicalSelectionOffsets } from '../src/core/inlineTokens.js';
+import { OFFICE_TAG_PROFILE, PO_TAG_PROFILE, HTML_TAG_PROFILE } from '../src/core/tags/tagProfiles.js';
+
+const FILE_TYPE_BY_PROFILE = new Map([
+    [OFFICE_TAG_PROFILE, 'docx'],
+    [PO_TAG_PROFILE, 'po'],
+    [HTML_TAG_PROFILE, 'html']
+]);
+
+const container = document.getElementById('editor-container');
+const autoOutput = document.getElementById('auto-output');
+
+/** @type {Map<HTMLElement, { fixture: typeof KEYBOARD_FIXTURES[0], live: HTMLElement }>} */
+const fixtureEditors = new Map();
+
+KEYBOARD_FIXTURES.forEach((fixture) => {
+    const wrap = document.querySelector('#editor-container');
+    const card = document.createElement('div');
+    card.className = 'fixture-card';
+
+    const title = document.createElement('h3');
+    title.textContent = fixture.label;
+    card.appendChild(title);
+
+    const meta = document.createElement('div');
+    meta.className = 'fixture-meta';
+    meta.textContent = fixture.plain;
+    card.appendChild(meta);
+
+    const rowWrap = document.createElement('div');
+    rowWrap.className = 'segment-row-wrap';
+    const row = document.createElement('div');
+    row.className = 'segment-row';
+    row.dataset.targetPlain = fixture.plain;
+    row.dataset.sourcePlain = fixture.plain;
+
+    const target = document.createElement('div');
+    target.className = 'text-box target-editor';
+    target.contentEditable = 'true';
+    target.spellcheck = false;
+
+    row.appendChild(target);
+    rowWrap.appendChild(row);
+    card.appendChild(rowWrap);
+
+    const live = document.createElement('div');
+    live.className = 'fixture-live';
+    live.textContent = 'caret: — | selection: —';
+    card.appendChild(live);
+
+    wrap.appendChild(card);
+
+    setState({ currentFileType: FILE_TYPE_BY_PROFILE.get(fixture.profile) || 'po' });
+    const temp = mountKeyboardEditor(fixture.plain, fixture.profile, {
+        showSpaces: fixture.showSpaces === true
+    });
+    target.innerHTML = temp.innerHTML;
+    temp.remove();
+
+    fixtureEditors.set(target, { fixture, live });
+});
+
+bindTagEditorEvents(container);
+
+function updateLiveReadout(target) {
+    const entry = fixtureEditors.get(target);
+    if (!entry) return;
+    const { fixture, live } = entry;
+    const profile = fixture.profile;
+    const { anchor, focus, collapsed } = readSelectionOffsets(target, profile);
+    const caret = readCaretOffset(target, profile);
+    const plain = extractPlainTextFromElement(target, profile);
+    const selected = collapsed ? '' : plain.slice(Math.min(anchor, focus), Math.max(anchor, focus));
+
+    live.textContent = collapsed
+        ? `caret: ${caret} | selection: (collapsed)`
+        : `caret: ${caret} | anchor: ${anchor} focus: ${focus} | selected: ${JSON.stringify(selected)}`;
+}
+
+container.addEventListener('keyup', (event) => {
+    const target = eventTargetElement(event.target)?.closest('.text-box.target-editor');
+    if (target) updateLiveReadout(target);
+});
+container.addEventListener('mouseup', (event) => {
+    const target = eventTargetElement(event.target)?.closest('.text-box.target-editor');
+    if (target) updateLiveReadout(target);
+});
+container.addEventListener('focusin', (event) => {
+    const target = eventTargetElement(event.target)?.closest('.text-box.target-editor');
+    if (target) updateLiveReadout(target);
+});
+
+function runAutomatedChecks() {
+    let passed = 0;
+    let failed = 0;
+    const lines = [];
+
+    const log = (ok, msg) => {
+        if (ok) { passed += 1; lines.push(`✓ ${msg}`); }
+        else { failed += 1; lines.push(`✗ ${msg}`); }
+    };
+
+    for (const fixture of KEYBOARD_FIXTURES) {
+        const editor = mountKeyboardEditor(fixture.plain, fixture.profile, {
+            showSpaces: fixture.showSpaces === true
+        });
+        const plain = extractPlainTextFromElement(editor, fixture.profile);
+        const forward = walkCaretSteps(editor, fixture.profile, 1);
+
+        log(forward[0] === 0, `${fixture.id}: caret starts at 0`);
+        log(forward[forward.length - 1] === plain.length, `${fixture.id}: caret reaches end`);
+
+        for (let i = 1; i < forward.length; i += 1) {
+            log(
+                forward[i] - forward[i - 1] === 1,
+                `${fixture.id}: forward step ${i} (+1)`
+            );
+        }
+
+        const slices = walkSelectionExtend(editor, fixture.profile, 2, 3, 1);
+        log(slices[1].length === 1, `${fixture.id}: Shift+→ first char length 1`);
+        log(slices[2].length === 2, `${fixture.id}: Shift+→ second char length 2`);
+
+        editor.remove();
+    }
+
+    lines.push('');
+    lines.push(`Total: ${passed} passed, ${failed} failed`);
+    autoOutput.innerHTML = lines.map((line) => {
+        if (line.startsWith('✓')) return `<div class="pass">${line}</div>`;
+        if (line.startsWith('✗')) return `<div class="fail">${line}</div>`;
+        return `<div>${line}</div>`;
+    }).join('');
+}
+
+document.getElementById('run-auto')?.addEventListener('click', runAutomatedChecks);
+
+function runLiveKeyboardChecks() {
+    const lines = [];
+    const log = (ok, msg) => lines.push(`${ok ? '✓' : '✗'} ${msg}`);
+
+    const boxes = [...document.querySelectorAll('.text-box.target-editor')];
+    const ponenciaBox = boxes[0];
+    const inlineBox = boxes[1];
+    if (!ponenciaBox || !inlineBox) {
+        autoOutput.innerHTML = '<div class="fail">✗ Fixture editors not found</div>';
+        return;
+    }
+
+    const profile = KEYBOARD_FIXTURES[0].profile;
+
+    function focusEnd(box) {
+        box.focus();
+        const range = document.createRange();
+        range.selectNodeContents(box);
+        range.collapse(false);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+    }
+
+    function typeChar(box, char) {
+        document.execCommand('insertText', false, char);
+        decorateWhitespaceLive(box, profile, { showSpaces: true });
+    }
+
+    // 1) Single space shows marker immediately (ponencia fixture, show-spaces on)
+    focusEnd(ponenciaBox);
+    document.execCommand('insertText', false, '§');
+    decorateWhitespaceLive(ponenciaBox, profile, { showSpaces: true });
+    typeChar(ponenciaBox, ' ');
+    log(
+        ponenciaBox.innerHTML.includes('§<span class="vis-space"'),
+        'single typed space shows · marker immediately after input'
+    );
+
+    // 2) Double space without selection glitch
+    typeChar(ponenciaBox, ' ');
+    const trailing = ponenciaBox.innerText.slice(-2);
+    log(trailing === '  ', `double space plain text ends with two spaces (${JSON.stringify(trailing)})`);
+    log(window.getSelection().isCollapsed, 'caret collapsed after double space');
+
+    // 3) Shift+← character extend on appended tail text
+    focusEnd(ponenciaBox);
+    document.execCommand('insertText', false, 'tail');
+    const tailCaret = getCanonicalSelectionOffsets(ponenciaBox, profile).end;
+    decorateWhitespaceLive(ponenciaBox, profile, { showSpaces: true, caretOffset: tailCaret });
+    ponenciaBox.focus();
+    for (let i = 0; i < 3; i += 1) {
+        ponenciaBox.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'ArrowLeft',
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true
+        }));
+    }
+    const plainAfter = extractPlainTextFromElement(ponenciaBox, profile);
+    const expectedTail = plainAfter.slice(-3);
+    const selectedTail = getSelectedCanonicalText(ponenciaBox, profile);
+    log(selectedTail === expectedTail, `Shift+← ×3 on tail: ${JSON.stringify(selectedTail)}`);
+
+    // 4) Shift+→ from segment start selects open <b> only (not rest of segment)
+    const ponenciaPlain = KEYBOARD_FIXTURES[0].plain;
+    ponenciaBox.innerHTML = '';
+    const temp = mountKeyboardEditor(ponenciaPlain, profile, { showSpaces: true });
+    ponenciaBox.innerHTML = temp.innerHTML;
+    temp.remove();
+    ponenciaBox.focus();
+    ponenciaBox.focus();
+    setCanonicalCaretOffset(ponenciaBox, 0, profile);
+    ponenciaBox.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true
+    }));
+    const firstStep = getSelectedCanonicalText(ponenciaBox, profile);
+    log(firstStep === '<b>', `Shift+→ from start selects "<b>" only (got ${JSON.stringify(firstStep)})`);
+
+    // 5) Continue selecting through tag into text
+    ponenciaBox.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true
+    }));
+    const secondStep = getSelectedCanonicalText(ponenciaBox, profile);
+    log(secondStep === '<b> ', `Shift+→ continues after tag (got ${JSON.stringify(secondStep)})`);
+
+    // 6) Backward select near closing tag — partial range must not highlight </b>
+    focusEnd(inlineBox);
+    document.execCommand('insertText', false, 'word');
+    decorateWhitespaceLive(inlineBox, KEYBOARD_FIXTURES[1].profile, { showSpaces: false });
+    for (let i = 0; i < 2; i += 1) {
+        inlineBox.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'ArrowLeft',
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true
+        }));
+    }
+    const closeChip = [...inlineBox.querySelectorAll('.inline-tag')]
+        .find((el) => el.getAttribute('data-token') === '</b>');
+    log(
+        !closeChip?.classList.contains('is-chip-selected'),
+        'partial backward select does not highlight closing </b> chip'
+    );
+
+    autoOutput.innerHTML = lines.map((line) => {
+        if (line.startsWith('✓')) return `<div class="pass">${line}</div>`;
+        return `<div class="fail">${line}</div>`;
+    }).join('');
+}
+
+document.getElementById('run-live')?.addEventListener('click', runLiveKeyboardChecks);
+</script>
+</body>
+</html>

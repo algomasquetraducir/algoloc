@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE concept PUBLIC "-//OASIS//DTD DITA Concept//EN" "concept.dtd">
+<concept id="getting_started" xml:lang="en-US"
+         xmlns="http://dita.oasis-open.org/architecture/2005/">
+  <title>Getting Started with AlgoLoc</title>
+  <shortdesc>A quick introduction to the AlgoLoc translation workbench.</shortdesc>
+  <prolog>
+    <metadata>
+      <keywords>
+        <keyword>translation</keyword>
+        <keyword>localization</keyword>
+      </keywords>
+    </metadata>
+  </prolog>
+  <conbody>
+    <p>AlgoLoc is a free, browser-based localization workbench. It supports many file formats and runs entirely in your browser without uploading data to a server.</p>
+    <section>
+      <title>Supported formats</title>
+      <p>You can translate PO, XLIFF, JSON, RESX, WXL, ARB, Qt .ts, DITA, IDML, EPUB, and many more.</p>
+      <ul>
+        <li>Software formats like .resx, .wxl, .arb, and .ts</li>
+        <li>CAT tool formats like .sdlxliff, .mxliff, .mqxliff, and .mqxlz</li>
+        <li>Documentation formats like .dita, .ditamap, and Markdown</li>
+      </ul>
+    </section>
+    <section>
+      <title>How to use</title>
+      <ol>
+        <li>Open a file using the drop zone or the File menu.</li>
+        <li>Translate each entry in the main editor.</li>
+        <li>Save the file back to its original format.</li>
+      </ol>
+    </section>
+    <note type="tip">Tip: you can use Ctrl+Z to undo any change.</note>
+  </conbody>
+</concept>

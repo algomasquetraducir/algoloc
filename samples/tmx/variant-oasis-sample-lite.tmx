@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Trimmed bilingual sample inspired by the OASIS TMX 1.4 sample structure. -->
+<tmx version="1.4">
+  <header creationtool="SampleTool" creationtoolversion="1.0" datatype="plaintext" segtype="sentence" adminlang="en-US" srclang="en-US" o-tmf="SampleTM" creationdate="19970101T163812Z"></header>
+  <body>
+    <tu tuid="0001">
+      <note>Document-level note should be ignored safely.</note>
+      <prop type="x-Domain">Computing</prop>
+      <tuv xml:lang="en-US"><seg>data</seg></tuv>
+      <tuv xml:lang="es-ES"><seg>datos</seg></tuv>
+    </tu>
+    <tu tuid="0002">
+      <prop type="Domain">Cooking</prop>
+      <tuv xml:lang="en-US"><seg>menu</seg></tuv>
+      <tuv xml:lang="es-ES"><seg>menú</seg></tuv>
+      <tuv xml:lang="fr-FR"><seg>menu</seg></tuv>
+    </tu>
+  </body>
+</tmx>

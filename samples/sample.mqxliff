@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:mq="urn:memoq:1.0">
+  <file source-language="en-US" target-language="de-DE" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>Welcome to memoQ</source>
+        <target>Willkommen bei memoQ</target>
+      </trans-unit>
+      <trans-unit id="2">
+        <source>Translation memory</source>
+        <target>Translation Memory</target>
+      </trans-unit>
+      <trans-unit id="3">
+        <source>Term base</source>
+        <target>Termbank</target>
+      </trans-unit>
+      <trans-unit id="4">
+        <source>LiveDocs</source>
+        <target>LiveDocs</target>
+      </trans-unit>
+      <trans-unit id="5">
+        <source>Pretranslation</source>
+        <target>Vorübersetzung</target>
+      </trans-unit>
+      <trans-unit id="6">
+        <source>Segmentation</source>
+        <target>Segmentierung</target>
+      </trans-unit>
+      <trans-unit id="7">
+        <source>Filter</source>
+        <target>Filter</target>
+      </trans-unit>
+      <trans-unit id="8">
+        <source>Project home</source>
+        <target>Projektstartseite</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="AlgoLoc is a free, open-source, local-first localization and CAT tool in your browser with translation memory, glossary, QA, constructive review, visual LQA, and optional AI.">
+    <title data-i18n="title">AlgoLoc</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <style>
+      /* Critical boot styles — prevent unstyled flash before the JS bundle loads */
+      :root { --bg-main: #f7f6f1; --accent: #6e4a86; --text-primary: #161513; --text-secondary: #5c5a53; }
+      html[data-theme="dark"] { --bg-main: #1f1d1a; --accent: #977da8; --text-primary: #fff; --text-secondary: #b5b0a6; }
+      html:not(.app-ready) body { background: var(--bg-main); overflow: hidden; }
+      html:not(.app-ready) #workspace-selection,
+      html:not(.app-ready) #editor-app { display: none !important; }
+      #app-boot {
+        display: none; position: fixed; inset: 0; z-index: 10000;
+        flex-direction: column; align-items: center; justify-content: center;
+        background: var(--bg-main); color: var(--text-secondary);
+        font-family: Figtree, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: 14px; font-weight: 500; gap: 16px;
+      }
+      html:not(.app-ready) #app-boot { display: flex; }
+      #app-boot .app-boot-spinner {
+        width: 36px; height: 36px; border: 3px solid #e2e0d6;
+        border-top-color: var(--accent); border-radius: 50%;
+        animation: lv-spin 1s linear infinite;
+      }
+      @keyframes lv-spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <div id="app-boot" role="status" aria-live="polite" aria-busy="true">
+        <div class="app-boot-spinner" aria-hidden="true"></div>
+        <p data-i18n="app_loading">Loading…</p>
+    </div>
+
+    <div id="workspace-selection" hidden></div>
+
+    <div id="editor-app" hidden>
+        <header class="top-bar">
+            <div class="header-left">
+                <a href="?" class="brand-link" id="brand-return-link" data-i18n-tooltip="editor_brand_return_tooltip">
+                    <h1 class="brand-wordmark">AlgoLoc</h1>
+                </a>
+                <span class="header-logo-divider" aria-hidden="true"></span>
+                <nav class="menu-bar" data-i18n-aria-label="editor_menus_aria" aria-label="Editor menus">
+                    <div class="dropdown dropdown--file-menu">
+                        <button type="button" class="menu-btn" id="editor-file-menu-btn" data-i18n="editor_file_menu">File</button>
+                        <div class="dropdown-content">
+                            <button type="button" class="menu-item" id="editor-load-file-btn" data-i18n="editor_load_file">Open file</button>
+                            <button type="button" class="menu-item menu-item-disabled" id="editor-export-file-btn" data-i18n="editor_export_final_file">Export final file</button>
+                            <div class="dropdown-divider"></div>
+                            <button type="button" class="menu-item menu-item-disabled" id="editor-load-project-btn" data-i18n="editor_load_algoloc_project">Open AlgoLoc project</button>
+                            <button type="button" class="menu-item menu-item-disabled" id="editor-save-project-btn" data-i18n="editor_save_algoloc_project">Save AlgoLoc project</button>
+                        </div>
+                    </div>
+                    <div class="dropdown">
+                        <button type="button" class="menu-btn" id="editor-view-menu-btn" data-i18n="editor_view_menu">View</button>
+                        <div class="dropdown-content" id="editor-view-menu">
+                            <a href="#" id="view-toggle-pane" class="menu-check-item is-checked" data-i18n="editor_view_pane">Memory and glossary</a>
+                            <a href="#" id="view-toggle-review" class="menu-check-item" data-i18n="editor_view_review">Review</a>
+                            <a href="#" id="view-toggle-qa" class="menu-check-item is-checked" data-i18n="editor_view_qa">QA</a>
+                            <a href="#" id="view-toggle-ai" class="menu-check-item is-checked" data-i18n="editor_view_ai">AI</a>
+                            <div class="dropdown-divider"></div>
+                            <a href="#" id="editor-count-characters-btn" data-i18n="count_characters_menu">Count characters…</a>
+                        </div>
+                    </div>
+                    <div class="dropdown">
+                        <button type="button" class="menu-btn" id="editor-settings-menu-btn" data-i18n="editor_settings_menu">Settings</button>
+                        <div class="dropdown-content">
+                            <a href="#" id="editor-open-settings-btn" data-i18n="editor_settings_preferences">Preferences…</a>
+                            <a href="#" id="editor-open-shortcuts-btn" data-i18n="editor_settings_shortcuts">Keyboard shortcuts…</a>
+                            <a href="#" data-theme-toggle>Dark mode</a>
+                            <a href="#" id="editor-about-btn" data-i18n="workspace_about_btn">About</a>
+                            <a href="#" id="editor-changelog-btn" data-i18n="workspace_changelog_btn">Changelog</a>
+                        </div>
+                    </div>
+                </nav>
+            </div>
+
+            <div class="header-landing-controls" id="header-landing-controls">
+                <select class="header-btn lang-selector" id="ui-language-selector" data-i18n-aria-label="workspace_lang_selector_aria">
+                    <option value="en" data-i18n="workspace_lang_en">English</option>
+                    <option value="es" data-i18n="workspace_lang_es">Español</option>
+                </select>
+                <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
+                <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
+                <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
+                <span class="header-version" data-i18n="workspace_version">v1.0.0</span>
+            </div>
+
+            <div class="header-right is-hidden" id="top-stats-area">
+                <div class="stats-group">
+                    <span class="stat-filename-wrap" id="stat-filename-wrap">
+                        <span class="stat-filename" id="stat-filename">—</span>
+                    </span>
+                    <button type="button" class="stat-lang-pair is-hidden" id="stat-lang-pair" hidden data-i18n-aria-label="project_lang_pair_chip_aria"></button>
+                    <span class="stat-divider" aria-hidden="true">|</span>
+                    <span class="stat-item"><span data-i18n="editor_stat_segments">Segments:</span> <strong class="stat-value" id="stat-segments">0/0</strong></span>
+                    <span class="stat-divider" aria-hidden="true">|</span>
+                    <span class="stat-item"><span data-i18n="editor_stat_words">Words:</span> <strong class="stat-value" id="stat-words">0/0</strong></span>
+                    <span class="stat-divider" aria-hidden="true">|</span>
+                    <span class="stat-item"><span data-i18n="editor_stat_remaining">Remaining:</span> <strong class="stat-value" id="stat-remaining">0</strong></span>
+                    <div class="progress-wrapper" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="stat-progress-wrapper">
+                        <div class="progress-bar" id="stat-progress-bar"></div>
+                    </div>
+                    <span class="stat-percentage stat-value" id="stat-percentage">0%</span>
+                </div>
+
+                <div class="autosave-badge is-saved" id="autosave-badge" aria-live="polite" data-i18n-tooltip="editor_autosave_saved_hint">
+                    <span class="autosave-state autosave-state-saving is-hidden" aria-hidden="true">
+                        <svg class="autosave-spinner" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+                        <span data-i18n="editor_autosave_saving">Saving…</span>
+                    </span>
+                    <span class="autosave-state autosave-state-saved">
+                        <span class="pulse-dot" aria-hidden="true"></span>
+                        <span data-i18n="editor_autosave_saved">Saved in this browser</span>
+                    </span>
+                </div>
+            </div>
+        </header>
+
+        <main class="workspace">
+            <div class="pane-left" id="pane-left">
+                <div class="drop-zone-container" id="drop-zone-container">
+                    <div class="drop-lang-preflight" id="drop-lang-preflight">
+                        <p class="drop-lang-label" data-i18n="project_lang_preflight_label">Your language combination:</p>
+                        <div class="drop-lang-row" id="drop-lang-row">
+                            <div id="drop-src-lang"></div>
+                            <span class="drop-lang-arrow" aria-hidden="true">→</span>
+                            <div id="drop-tgt-lang"></div>
+                        </div>
+                    </div>
+                    <p id="drop-zone-live" class="visually-hidden" aria-live="polite"></p>
+                    <div id="drop-recents" class="drop-recents is-hidden" hidden></div>
+                    <div class="drop-zone welcome-drop" id="main-drop-zone">
+                        <div class="drop-zone-hero" id="drop-zone-hero" role="button" tabindex="0">
+                            <div class="drop-icon-slot" aria-hidden="true">
+                                <svg class="drop-icon-svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                    <polyline points="17 8 12 3 7 8"/>
+                                    <line x1="12" y1="3" x2="12" y2="15"/>
+                                </svg>
+                            </div>
+                            <div class="drop-zone-hero-fallback">
+                                <h2 class="drop-title" data-i18n="editor_drop_title">Drop a file here, or click to choose one.</h2>
+                                <p class="drop-desc" data-i18n="editor_drop_desc">Your files stay on this computer.</p>
+                            </div>
+                        </div>
+                        <div class="drop-example-slot" id="drop-example-slot">
+                            <p class="drop-example-invite" id="drop-example-invite" data-i18n="editor_example_invite">You can try this example:</p>
+                            <button type="button" class="drop-example" id="drop-sample-link" data-i18n="editor_example_name">AlgoLoc mini-tour (HTML)</button>
+                        </div>
+                        <div class="format-block">
+                        <p class="format-rows-heading" id="drop-supported-heading" data-i18n="editor_drop_supported_heading">Supported files</p>
+                        <div class="format-groups" role="group" aria-labelledby="drop-supported-heading">
+                            <div class="format-chip" data-format-chip="documents">
+                                <button type="button" class="format-group" data-i18n="editor_format_documents" aria-expanded="false" aria-controls="format-note-documents">Documents</button>
+                                <div class="format-note" id="format-note-documents" hidden>
+                                    <p data-i18n="format_group_documents_tip">.docx, .xlsx, .pptx, .odt, .ods, .odp, .csv, .txt, .md, .epub</p>
+                                    <button type="button" class="format-note-sample" data-format-sample="documents" data-i18n="editor_format_sample_docx" data-i18n-aria-label="editor_format_sample_docx">Open a sample .docx</button>
+                                </div>
+                            </div>
+                            <div class="format-chip" data-format-chip="cat">
+                                <button type="button" class="format-group" data-i18n="editor_format_translation_files" aria-expanded="false" aria-controls="format-note-cat">CAT and bilingual</button>
+                                <div class="format-note" id="format-note-cat" hidden>
+                                    <p data-i18n="format_group_cat_tip">.xliff, .sdlxliff, .mxliff, .mqxliff, .mqxlz</p>
+                                    <button type="button" class="format-note-sample" data-format-sample="cat" data-i18n="editor_format_sample_xliff" data-i18n-aria-label="editor_format_sample_xliff">Open a sample .xliff</button>
+                                </div>
+                            </div>
+                            <div class="format-chip" data-format-chip="apps">
+                                <button type="button" class="format-group" data-i18n="editor_format_software" aria-expanded="false" aria-controls="format-note-apps">Web, apps and code</button>
+                                <div class="format-note" id="format-note-apps" hidden>
+                                    <p data-i18n="format_group_apps_tip">.html, .po, .mo, .json, .properties, .resx, .wxl, .arb, .ts, .dita, .ditamap</p>
+                                    <button type="button" class="format-note-sample" data-format-sample="apps" data-i18n="editor_format_sample_po" data-i18n-aria-label="editor_format_sample_po">Open a sample .po</button>
+                                </div>
+                            </div>
+                            <div class="format-chip" data-format-chip="dtp">
+                                <button type="button" class="format-group" data-i18n="editor_format_dtp" aria-expanded="false" aria-controls="format-note-dtp">DTP</button>
+                                <div class="format-note" id="format-note-dtp" hidden>
+                                    <p data-i18n="format_group_dtp_tip">.idml</p>
+                                    <button type="button" class="format-note-sample" data-format-sample="dtp" data-i18n="editor_format_sample_idml" data-i18n-aria-label="editor_format_sample_idml">Open a sample .idml</button>
+                                </div>
+                            </div>
+                            <div class="format-chip" data-format-chip="memories">
+                                <button type="button" class="format-group" data-i18n="editor_format_memories" aria-expanded="false" aria-controls="format-note-memories">Memories</button>
+                                <div class="format-note" id="format-note-memories" hidden>
+                                    <p data-i18n="format_group_memories_tip">.tmx</p>
+                                    <button type="button" class="format-note-sample" data-format-sample="memories" data-i18n="editor_format_sample_tmx" data-i18n-aria-label="editor_format_sample_tmx">Open a sample .tmx</button>
+                                </div>
+                            </div>
+                            <div class="format-chip" data-format-chip="glossaries">
+                                <button type="button" class="format-group" data-i18n="editor_format_glossaries" aria-expanded="false" aria-controls="format-note-glossaries">Glossaries</button>
+                                <div class="format-note" id="format-note-glossaries" hidden>
+                                    <p data-i18n="format_group_glossaries_tip">.tbx</p>
+                                    <button type="button" class="format-note-sample" data-format-sample="glossaries" data-i18n="editor_format_sample_tbx" data-i18n-aria-label="editor_format_sample_tbx">Open a sample .tbx</button>
+                                </div>
+                            </div>
+                            <div class="format-chip" data-format-chip="project">
+                                <button type="button" class="format-group" data-i18n="editor_format_project" aria-expanded="false" aria-controls="format-note-project">AlgoLoc project</button>
+                                <div class="format-note" id="format-note-project" hidden>
+                                    <p data-i18n="format_group_project_tip">.algoloc</p>
+                                    <button type="button" class="format-note-sample" data-format-sample="project" data-i18n="editor_format_sample_algoloc" data-i18n-aria-label="editor_format_sample_algoloc">Open the guided .algoloc tour</button>
+                                </div>
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+                    <div class="drop-lqa-strip" id="drop-lqa-strip">
+                        <span class="drop-lqa-lead-wrap">
+                            <span class="drop-lqa-text" data-i18n="editor_drop_lqa_lead">Screenshot review (LQA): compare original and translated screens and mark visual issues.</span>
+                            <button type="button" class="ai-hint-btn drop-lqa-info" id="drop-lqa-info" data-i18n-tooltip="editor_drop_lqa_help" data-i18n-aria-label="editor_drop_lqa_help" aria-label="Screenshot pairing help"><svg class="icon-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg></button>
+                        </span>
+                        <span class="drop-lqa-actions">
+                            <button type="button" class="drop-lqa-link" id="drop-lqa-open" data-i18n="editor_drop_lqa_open">Open screenshots</button>
+                            <span class="drop-lqa-sep" aria-hidden="true">·</span>
+                            <button type="button" class="drop-lqa-link" id="screenshot-choose-folder" data-i18n="format_group_shots_folder">Choose a folder</button>
+                            <span class="drop-lqa-sep" aria-hidden="true">·</span>
+                            <button type="button" class="drop-lqa-link" id="drop-lqa-sample" data-format-sample="screenshots" data-i18n="editor_drop_lqa_sample">Try example</button>
+                        </span>
+                    </div>
+                    <p class="drop-shot-note" id="drop-shot-note" hidden></p>
+                </div>
+
+                <div class="editor-header-area is-hidden" id="editor-header-area">
+                    <div id="ai-job-lock-banner" class="ai-job-lock-banner is-hidden" role="status" aria-live="polite" hidden></div>
+                    <div class="editor-toolbar-wrapper">
+                        <div class="search-replace-widget" id="sr-widget">
+                            <div class="sr-row">
+                                <svg class="sr-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                                <div class="sr-search-wrap">
+                                    <input type="text" id="editor-search-input" data-i18n-placeholder="editor_sr_filter_placeholder" data-i18n-aria-label="editor_sr_search_aria_label" autocomplete="off">
+                                    <button type="button" class="btn-sr-clear is-hidden" id="editor-search-clear" data-i18n-tooltip="editor_sr_clear_filter">×</button>
+                                </div>
+                                <div class="sr-options">
+                                    <label><input type="checkbox" id="editor-search-case"> <span data-i18n="editor_sr_match_case">Match case</span></label>
+                                    <label><input type="checkbox" id="editor-search-source" checked> <span data-i18n="editor_sr_source">Source</span></label>
+                                    <label><input type="checkbox" id="editor-search-target" checked> <span data-i18n="editor_sr_target">Target</span></label>
+                                    <span class="sr-fields-hint is-hidden" id="editor-sr-fields-hint" data-i18n="editor_sr_fields_hint" role="status">Tick Source or Target to search those columns.</span>
+                                </div>
+                                <button type="button" class="btn-chevron" id="btn-toggle-replace" aria-expanded="false">
+                                    <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                                </button>
+                            </div>
+                            <div class="sr-row replace-row" id="replace-row">
+                                <svg class="sr-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path><polyline points="13 6 19 12 13 18"></polyline></svg>
+                                <input type="text" id="editor-replace-input" data-i18n-placeholder="editor_sr_replace_placeholder" autocomplete="off">
+                                <button type="button" class="btn-sr-action" id="editor-replace-in-view-btn" data-i18n="editor_sr_replace_in_view" data-i18n-tooltip="editor_sr_replace_in_view_tooltip" disabled>Replace in visible targets</button>
+                            </div>
+                        </div>
+
+                        <div class="filter-widget">
+                            <span class="filter-label" data-i18n="editor_view_label">Segments</span>
+                            <select class="filter-select" id="editor-view-filter">
+                                <option value="all" data-i18n="editor_view_all">All segments</option>
+                                <option value="empty" data-i18n="editor_view_empty">Empty</option>
+                                <option value="draft" data-i18n="editor_view_draft">Draft</option>
+                                <option value="validated" data-i18n="editor_view_validated">Validated</option>
+                                <option value="comments" data-i18n="editor_view_comments">With comments</option>
+                            </select>
+                            <span class="sr-visible-count is-hidden" id="editor-sr-visible-count" aria-live="polite"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="editor-container is-hidden" id="editor-container"></div>
+            </div>
+
+            <div class="resizer-v is-hidden" id="resizer-v" role="separator" aria-orientation="vertical" data-i18n-aria-label="resizer_side_panel_aria" aria-label="Resize side panel"></div>
+
+            <div class="pane-right is-hidden" id="pane-right">
+                <div class="tabs-header" role="tablist">
+                    <div class="tabs-header-primary">
+                        <button type="button" class="tab-btn active" role="tab" data-editor-tab="tm-glossary" aria-selected="true" data-i18n="editor_tab_tm_glossary">TM/Glossary</button>
+                    </div>
+                    <div class="tabs-header-mode">
+                        <button type="button" class="tab-btn is-mode-hidden" role="tab" data-editor-tab="feedback" aria-selected="false" hidden data-i18n="editor_tab_feedback">Review</button>
+                        <button type="button" class="tab-btn" role="tab" data-editor-tab="qa" aria-selected="false" data-i18n="editor_tab_qa">QA</button>
+                        <button type="button" class="tab-btn" role="tab" data-editor-tab="ai" aria-selected="false" data-i18n="editor_tab_ai">AI</button>
+                    </div>
+                </div>
+
+                <div class="tab-content-area" id="tab-tm-glos">
+                    <div class="tm-glos-search-bar" role="search">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        <input type="text" id="tm-glos-search-input" data-i18n-placeholder="tm_glossary_search_placeholder" data-i18n-aria-label="tm_glossary_search_placeholder" autocomplete="off">
+                        <button type="button" class="tm-glos-search-clear is-hidden" id="tm-glos-search-clear" data-i18n-tooltip="tm_glossary_search_clear" data-i18n-aria-label="tm_glossary_search_clear">×</button>
+                    </div>
+                    <div class="tm-glos-body" id="tm-glos-body">
+                    <div class="panel" id="panel-tm" role="region" data-i18n-aria-label="tm_panel_drop_aria">
+                        <div class="panel-header">
+                            <span data-i18n="editor_panel_tm_title">Translation memory</span>
+                            <div class="panel-actions">
+                                <div class="panel-actions is-hidden" id="tm-actions">
+                                <button type="button" class="btn-secondary btn-panel-action" id="btn-tm-add-reference" data-i18n="tm_add_reference_btn" data-i18n-tooltip="tm_add_reference_tooltip">+ Reference</button>
+                                </div>
+                                <button type="button" class="btn-secondary btn-panel-action" id="btn-tm-manage" data-i18n="rw_manage" data-i18n-tooltip="rw_open_tab">Manage</button>
+                            </div>
+                        </div>
+                        <div class="panel-content" id="tm-content">
+                            <div id="tm-results" class="is-hidden"></div>
+                        </div>
+                    </div>
+
+                    <div class="resizer-h" id="resizer-h" role="separator" aria-orientation="horizontal" data-i18n-aria-label="resizer_tm_panel_aria" aria-label="Resize translation memory panel"></div>
+
+                    <div class="panel" id="panel-glossary" role="region" data-i18n-aria-label="glossary_panel_drop_aria">
+                        <div class="panel-header">
+                            <span data-i18n="editor_panel_glossary_title">Glossary</span>
+                            <div class="panel-actions">
+                                <div class="panel-actions is-hidden" id="glos-actions">
+                                    <button type="button" class="btn-secondary btn-panel-action" id="btn-glos-add-term" data-i18n="glossary_add_term_btn" data-i18n-tooltip="glossary_add_term_tooltip">+ Term</button>
+                                    <button type="button" class="btn-secondary btn-panel-action" id="btn-glos-add-reference" data-i18n="glossary_add_reference_btn" data-i18n-tooltip="glossary_add_reference_tooltip">+ Reference</button>
+                                </div>
+                                <button type="button" class="btn-secondary btn-panel-action" id="btn-glos-manage" data-i18n="rw_manage" data-i18n-tooltip="rw_open_tab">Manage</button>
+                            </div>
+                        </div>
+                        <div class="panel-content" id="glossary-content">
+                            <div id="glossary-results" class="is-hidden"></div>
+                        </div>
+                    </div>
+
+                    <div class="tm-glos-search-view" id="tm-glos-search-view" hidden>
+                        <div class="tm-glos-search-results" id="tm-glos-search-results"></div>
+                    </div>
+                    </div>
+                </div>
+
+                <div class="tab-content-area is-hidden" id="tab-qa" role="tabpanel">
+                    <div class="mode-panel qa-panel" id="qa-panel">
+                        <div class="mode-panel-body qa-panel-body">
+                            <div class="qa-checks-collapse is-expanded" id="qa-checks-collapse">
+                                <button type="button" class="qa-checks-toggle" id="qa-checks-toggle" aria-expanded="true" aria-controls="qa-checks-body">
+                                    <span id="qa-checks-toggle-label">Checks: 0/0</span>
+                                    <span class="qa-checks-chevron" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                                    </span>
+                                </button>
+                                <div class="qa-checks-body" id="qa-checks-body">
+                                    <div id="qa-checks-list" class="qa-checks-list"></div>
+                                </div>
+                            </div>
+                            <div class="qa-run-actions">
+                                <button type="button" class="btn-primary qa-run-btn" id="qa-run-btn" data-i18n="editor_qa_run_btn" disabled>Run QA checks</button>
+                            </div>
+                            <div id="qa-summary" class="qa-summary"></div>
+                            <div id="qa-issue-list" class="qa-issue-list"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-content-area is-hidden" id="tab-ai" role="tabpanel">
+                    <div class="mode-panel ai-panel" id="ai-panel">
+                        <div class="mode-panel-body">
+                            <div id="ai-panel-body" class="ai-panel-body"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-content-area is-hidden" id="tab-feedback" role="tabpanel">
+                    <div class="mode-panel feedback-panel" id="feedback-panel">
+                        <div class="panel-header is-hidden" hidden>
+                            <span data-i18n="editor_tab_feedback">Review</span>
+                        </div>
+                        <div class="mode-panel-body">
+                            <!-- Filled by initFeedbackPanel / refreshFeedbackPanel -->
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+
+        <section id="resource-window" class="resource-window" hidden aria-labelledby="resource-window-title">
+            <div class="resource-window-bar">
+                <button type="button" class="rw-text-btn" id="resource-window-back" data-i18n="rw_back" hidden>Back to the segment</button>
+                <h2 id="resource-window-title" class="resource-window-title">Glossary</h2>
+                <div class="resource-window-actions" id="resource-window-actions"></div>
+            </div>
+            <div class="resource-window-toolbar" id="resource-window-toolbar"></div>
+            <p class="resource-window-status" id="resource-window-status" role="status"></p>
+            <div class="resource-window-check" id="resource-window-check" hidden></div>
+            <div class="resource-window-body" id="resource-window-body"></div>
+        </section>
+
+        <section id="screenshot-room" class="screenshot-room" hidden aria-labelledby="screenshot-room-title">
+            <div class="screenshot-room-bar">
+                <button type="button" class="btn-secondary btn-panel-action" id="screenshot-room-back" data-i18n="shot_back">Back to start</button>
+                <div class="screenshot-room-heading">
+                    <h2 id="screenshot-room-title" class="screenshot-room-title" data-i18n="shot_title">Screenshots</h2>
+                </div>
+                <button type="button" class="btn-secondary btn-panel-action" id="screenshot-room-report" data-i18n="shot_report">Download report</button>
+            </div>
+            <p class="screenshot-hint" id="screenshot-hint" hidden></p>
+            <div class="screenshot-room-body">
+                <div class="screenshot-stage" id="screenshot-stage"></div>
+                <aside class="screenshot-side">
+                    <form class="screenshot-form" id="screenshot-form"></form>
+                </aside>
+            </div>
+        </section>
+
+        <input type="file" id="sourceFile" multiple accept=".po,.json,.html,.docx,.pptx,.xlsx,.odt,.ods,.odp,.csv,.properties,.resx,.wxl,.arb,.ts,.mo,.md,.idml,.dita,.ditamap,.epub,.txt,.xliff,.sdlxliff,.mxliff,.mqxliff,.mqxlz,.algoloc,.png,.jpg,.jpeg,.webp,.gif,.svg" class="visually-hidden">
+        <input type="file" id="screenshotFolderInput" class="visually-hidden" webkitdirectory directory multiple aria-hidden="true" tabindex="-1">
+        <input type="file" id="screenshotFilesInput" class="visually-hidden" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.svg" aria-hidden="true" tabindex="-1">
+        <input type="file" id="projectFile" accept=".algoloc" class="visually-hidden">
+        <input type="file" id="tmFileInput" accept=".tmx" class="visually-hidden">
+        <input type="file" id="tmReferenceFileInput" accept=".tmx" class="visually-hidden">
+        <input type="file" id="glossaryFileInput" accept=".tbx,.csv" class="visually-hidden">
+        <input type="file" id="glossaryReferenceFileInput" accept=".tbx,.csv" class="visually-hidden">
+    </div>
+
+    <datalist id="isoLanguages"></datalist>
+
+    <div id="addTermModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="addTermTitle">
+        <div class="modal-content add-term-modal-content">
+            <div class="modal-header-row">
+                <h2 id="addTermTitle" data-i18n="add_term_modal_title">Add term</h2>
+                <button type="button" id="addTermCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+            </div>
+            <div class="add-term-form">
+                <div class="add-term-form-row">
+                    <div class="add-term-field">
+                        <label for="addTermSource" data-i18n="add_term_source_label">Source</label>
+                        <input type="text" id="addTermSource" autocomplete="off">
+                    </div>
+                    <div class="add-term-field">
+                        <label for="addTermTarget" data-i18n="add_term_target_label">Target</label>
+                        <input type="text" id="addTermTarget" autocomplete="off">
+                    </div>
+                </div>
+                <div class="add-term-field">
+                    <label for="addTermPos" data-i18n="add_term_pos_label">Part of speech</label>
+                    <select id="addTermPos">
+                        <option value="noun" data-i18n="add_term_pos_noun">Noun</option>
+                        <option value="verb" data-i18n="add_term_pos_verb">Verb</option>
+                        <option value="adj" data-i18n="add_term_pos_adj">Adjective</option>
+                        <option value="adv" data-i18n="add_term_pos_adv">Adverb</option>
+                    </select>
+                </div>
+                <div class="add-term-field">
+                    <label for="addTermDefinition" data-i18n="add_term_definition_label">Definition</label>
+                    <textarea id="addTermDefinition" rows="3"></textarea>
+                </div>
+                <div class="add-term-field">
+                    <label for="addTermNotes" data-i18n="add_term_notes_label">Notes</label>
+                    <textarea id="addTermNotes" rows="3"></textarea>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" id="addTermCancelBtn" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
+                <button type="button" id="addTermSaveBtn" class="btn-modal-primary" data-i18n="save_button">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="aiSetupWizardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="aiSetupWizardTitle">
+        <div class="modal-content ai-wizard-modal-content" id="ai-setup-wizard-root"></div>
+    </div>
+
+    <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+        <div class="modal-content settings-modal-content">
+            <div class="settings-modal-header">
+                <h2 id="settingsModalTitle" data-i18n="settings_title">Preferences</h2>
+                <button type="button" id="settingsCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+            </div>
+            <div class="settings-field">
+                <label for="settingsUiLanguage" data-i18n="settings_ui_language_label">Interface language</label>
+                <select id="settingsUiLanguage" data-i18n-aria-label="settings_ui_language_label"></select>
+                <div class="settings-custom-locale-actions">
+                    <button type="button" id="settingsLoadCustomLocaleBtn" class="btn-secondary" data-i18n="settings_custom_locale_load_btn">Load custom language (.po)</button>
+                    <button type="button" id="settingsDownloadPoTemplateBtn" class="btn-secondary" data-i18n="settings_custom_locale_template_btn">Download English template (.po)</button>
+                </div>
+                <input type="file" id="settingsCustomLocaleInput" accept=".po" class="visually-hidden">
+                <div id="settingsCustomLocaleStatus" class="settings-custom-locale-status is-hidden">
+                    <span id="settingsCustomLocaleStatusText"></span>
+                    <button type="button" id="settingsRemoveCustomLocaleBtn" class="btn-link-danger" data-i18n="settings_custom_locale_remove_btn">Remove</button>
+                </div>
+                <p class="settings-help" data-i18n="settings_ui_language_help">Switch the interface language or load your own .po file to test a translation live in this browser. Missing strings fall back to English.</p>
+            </div>
+            <div class="settings-field">
+                <div class="settings-lang-pair-row">
+                    <div class="settings-lang-pair-col">
+                        <label for="settingsDefaultSourceLang" data-i18n="settings_default_source_label">Default source language</label>
+                        <select id="settingsDefaultSourceLang" data-i18n-aria-label="settings_default_source_label" aria-label="Default source language"></select>
+                    </div>
+                    <div class="settings-lang-pair-col">
+                        <label for="settingsDefaultTargetLang" data-i18n="settings_default_target_label">Default target language</label>
+                        <select id="settingsDefaultTargetLang" data-i18n-aria-label="settings_default_target_label" aria-label="Default target language"></select>
+                    </div>
+                </div>
+                <p class="settings-help" data-i18n="settings_default_langs_help">Defaults for new projects and the drop-zone language pair. Files with language metadata (e.g. XLIFF) override these. Change the pair for the open project from the header chip.</p>
+            </div>
+            <div class="settings-field">
+                <label for="settingsTextSize" data-i18n="settings_text_size_label">Text size</label>
+                <select id="settingsTextSize" data-i18n-aria-label="settings_text_size_label">
+                    <option value="normal" data-i18n="settings_text_size_normal">Normal</option>
+                    <option value="large" data-i18n="settings_text_size_large">Large</option>
+                </select>
+                <p class="settings-help" data-i18n="settings_text_size_help">Increases font size across the editor, panels, and dialogs for long sessions.</p>
+            </div>
+            <div class="settings-field">
+                <label class="filter-toggle" for="settingsShowSpaces">
+                    <input type="checkbox" id="settingsShowSpaces">
+                    <span data-i18n="settings_show_spaces_label">Show spaces</span>
+                </label>
+                <p class="settings-help" data-i18n="settings_show_spaces_help">Highlights spaces, non-breaking spaces, and tabs so you can spot missing or extra whitespace.</p>
+            </div>
+            <div class="modal-actions">
+                <button type="button" id="settingsCancelBtn" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
+                <button type="button" id="settingsSaveBtn" class="btn-modal-primary" data-i18n="save_button">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="sheetColumnModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sheetColumnTitle">
+        <div class="modal-content sheet-column-modal">
+            <div class="modal-header-row">
+                <h2 id="sheetColumnTitle" data-i18n="sheet_column_title">Several columns found</h2>
+                <button type="button" id="sheetColumnCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+            </div>
+            <div class="sheet-column-intro">
+                <p id="sheetColumnLead" data-i18n="sheet_column_lead">Select the source and target columns.</p>
+                <p id="sheetColumnSheets" class="is-hidden"></p>
+            </div>
+            <div class="sheet-column-fields">
+                <div class="modal-field">
+                    <label for="sheetColumnSource" data-i18n="sheet_column_source">Source column</label>
+                    <select id="sheetColumnSource"></select>
+                </div>
+                <div class="modal-field">
+                    <label for="sheetColumnTarget" data-i18n="sheet_column_target">Target column</label>
+                    <select id="sheetColumnTarget"></select>
+                </div>
+            </div>
+            <p id="sheetColumnSame" class="sheet-column-same is-hidden" data-i18n="sheet_column_same">Source and target are the same column.</p>
+            <table class="sheet-column-preview">
+                <thead>
+                    <tr>
+                        <th id="sheetColumnPreviewSource" scope="col"></th>
+                        <th id="sheetColumnPreviewTarget" scope="col"></th>
+                    </tr>
+                </thead>
+                <tbody id="sheetColumnPreview"></tbody>
+            </table>
+            <div class="modal-actions">
+                <button type="button" id="sheetColumnCancel" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
+                <button type="button" id="sheetColumnOpen" class="btn-modal-primary" data-i18n="sheet_column_open">Open</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="messageBox" class="modal hidden">
+        <div class="modal-content message-modal-content">
+            <div class="modal-header-row modal-header-row--compact">
+                <h2 id="messageTitle" class="message-modal-title" hidden></h2>
+                <button type="button" id="messageCloseIconBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+            </div>
+            <p id="messageText" class="message-modal-text"></p>
+            <div class="modal-actions">
+                <button type="button" id="messageCancel" class="btn-modal-neutral is-hidden" data-i18n="cancel_button">Cancel</button>
+                <button type="button" id="messageClose" class="btn-modal-primary" data-i18n="ok">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-tooltip" class="app-tooltip hidden" role="tooltip"></div>
+
+    <div id="project-lang-pair-popover" class="project-lang-popover is-hidden" hidden role="dialog" aria-modal="true" aria-labelledby="project-lang-popover-title">
+        <p class="project-lang-popover-title" id="project-lang-popover-title" data-i18n="project_lang_pair_edit_title">Project languages</p>
+        <div class="project-lang-popover-row">
+            <div id="project-lang-popover-src"></div>
+            <span class="drop-lang-arrow" aria-hidden="true">→</span>
+            <div id="project-lang-popover-tgt"></div>
+        </div>
+        <div class="project-lang-popover-actions">
+            <button type="button" id="project-lang-popover-cancel" class="btn-secondary" data-i18n="cancel_button">Cancel</button>
+            <button type="button" id="project-lang-popover-apply" class="btn-primary" data-i18n="project_lang_pair_apply">Apply</button>
+        </div>
+    </div>
+        
+        <div id="shortcutsModal" class="modal hidden">
+            <div class="modal-content shortcuts-modal-content">
+                <div class="shortcuts-modal-header">
+                    <div class="shortcuts-modal-header-main">
+                        <h2 data-i18n="shortcuts_title">Keyboard shortcuts</h2>
+                        <span id="shortcutsUnsavedBadge" class="shortcuts-unsaved-badge is-hidden" role="status"></span>
+                    </div>
+                    <button type="button" id="shortcutsDismissBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <div class="shortcuts-modal-feedback" aria-live="polite">
+                    <div id="shortcutsRecordingBanner" class="shortcuts-recording-banner is-hidden" role="status" data-i18n="shortcuts_recording_hint">Press the new key combination. Escape to cancel.</div>
+                </div>
+                <div id="shortcutsEditor" class="shortcuts-panel"></div>
+                <input type="file" id="importShortcutsInput" class="visually-hidden" accept=".json">
+                <div class="shortcuts-modal-footer">
+                    <div class="shortcuts-modal-footer-start">
+                        <button type="button" id="importShortcutsBtn" class="btn-modal-dark" data-i18n="import_shortcuts_btn">Import</button>
+                        <button type="button" id="exportShortcutsBtn" class="btn-modal-dark" data-i18n="export_shortcuts_btn">Export</button>
+                        <button type="button" id="resetShortcutsBtn" class="btn-modal-dark" data-i18n="reset_defaults_btn">Reset defaults</button>
+                    </div>
+                    <div class="shortcuts-modal-footer-end">
+                        <button type="button" id="saveShortcutsBtn" class="btn-modal-primary" data-i18n="save_button" disabled>Save</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="textInputModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="textInputTitle">
+            <div class="modal-content message-modal-content">
+                <div class="modal-header-row modal-header-row--compact">
+                    <h2 id="textInputTitle" class="message-modal-title">Input</h2>
+                    <button type="button" id="textInputCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <p id="textInputBubble" class="message-modal-text"></p>
+                <div class="modal-field" id="textInputFieldWrap">
+                    <label for="textInputField" id="textInputLabel" data-i18n="filename_label">File name</label>
+                    <input type="text" id="textInputField" autocomplete="off">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="textInputCancelBtn" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
+                    <button type="button" id="textInputConfirmBtn" class="btn-modal-primary" data-i18n="ok">OK</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="saveProjectModal" class="modal hidden">
+            <div class="modal-content">
+                <div class="modal-header-row">
+                    <h2 data-i18n="save_project_title" id="saveProjectTitle">Save project</h2>
+                    <button type="button" id="saveProjectCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <div class="modal-field">
+                    <label for="projectFilenameInput" data-i18n="filename_label" id="filenameLabel">Filename</label>
+                    <input type="text" id="projectFilenameInput" autocomplete="off">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="saveProjectCancelBtn" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
+                    <button type="button" id="saveProjectConfirmBtn" class="btn-modal-primary" data-i18n="save_button">Save</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="charCountModal" class="modal hidden">
+            <div class="modal-content char-count-modal-content">
+                <div class="char-count-header">
+                    <h2 id="charCountTitle" data-i18n="count_characters_title">Count characters</h2>
+                    <div class="char-count-rule">
+                        <span id="charCountRuleBefore" data-i18n="count_characters_rule_before">Translation may be at most</span>
+                        <span class="char-count-stepper">
+                            <button type="button" class="char-count-stepper-btn" id="charCountAllowanceDec" data-i18n-aria-label="count_characters_decrease" aria-label="Decrease the percentage">−</button>
+                            <input type="text" id="charCountAllowance" inputmode="numeric" autocomplete="off" spellcheck="false" value="30" aria-labelledby="charCountRuleBefore charCountRuleAfter">
+                            <button type="button" class="char-count-stepper-btn" id="charCountAllowanceInc" data-i18n-aria-label="count_characters_increase" aria-label="Increase the percentage">+</button>
+                        </span>
+                        <span id="charCountRuleAfter" data-i18n="count_characters_rule_after">% longer than the source</span>
+                    </div>
+                    <button type="button" id="charCountCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <div class="char-count-columns">
+                    <div class="modal-field">
+                        <label for="charCountSource" data-i18n="count_characters_source">Source</label>
+                        <textarea id="charCountSource" rows="12" spellcheck="true" autocapitalize="off" autocomplete="off" data-initial-focus></textarea>
+                        <p class="char-count-readout" id="charCountSourceReadout">0</p>
+                    </div>
+                    <div class="modal-field">
+                        <label for="charCountTarget" data-i18n="count_characters_target">Target</label>
+                        <textarea id="charCountTarget" rows="12" spellcheck="true" autocapitalize="off" autocomplete="off"></textarea>
+                        <p class="char-count-readout" id="charCountTargetReadout">0</p>
+                    </div>
+                </div>
+                <p class="visually-hidden" id="charCountLive" aria-live="polite"></p>
+            </div>
+        </div>
+
+        <div id="aboutModal" class="modal hidden">
+            <div class="modal-content about-modal-content">
+                <div class="about-modal-header">
+                    <h2 data-i18n="workspace_about_title">About AlgoLoc</h2>
+                    <button type="button" id="aboutCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <div class="about-modal-body">
+                    <p data-i18n="workspace_about_what">AlgoLoc is a free, open-source CAT tool that runs right in your browser, with no installs or accounts. Built around the idea that simplicity is the ultimate sophistication, its design is deliberately minimalist so you can focus on the translation instead of the tool.</p>
+                    <p data-i18n="workspace_about_purpose">It is designed mainly so translation teachers and students can learn how a CAT tool works in practice at no cost, and so any professional can translate small projects without licenses or distractions. Just as a good translation feels invisible, AlgoLoc aims to be a CAT tool that stays invisible too.</p>
+                    <p data-i18n="workspace_about_ai">Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Text only leaves your device if you choose to connect a cloud AI provider, and it goes only to the service you pick.</p>
+                    <p><span data-i18n="workspace_about_author">Developed by Pablo Muñoz Sánchez for</span> <a class="about-link" href="https://algomasquetraducir.substack.com" target="_blank" rel="noopener noreferrer">Algo más que traducir</a>.</p>
+                    <p class="about-modal-note"><span data-i18n="workspace_about_body">AlgoLoc continues and expands the work begun in Locversia (Traduversia Tools), with contributions from Rafael López Sánchez, from</span> <a class="about-link" href="https://httrans.org" target="_blank" rel="noopener noreferrer">httrans.org</a>.</p>
+                    <p class="about-modal-note"><span data-i18n="workspace_about_feedback">Questions, suggestions, bug reports, or want to contribute a language translation? Open an issue on</span> <a class="about-link" href="https://github.com/algomasquetraducir/algoloc" target="_blank" rel="noopener noreferrer">GitHub</a> <span data-i18n="workspace_about_feedback_or">or reach out on</span> <a class="about-link" href="https://www.linkedin.com/in/pmstrad/" target="_blank" rel="noopener noreferrer">LinkedIn</a>.</p>
+                    <details class="about-licenses">
+                        <summary data-i18n="workspace_about_licenses_summary">Open-source libraries</summary>
+                        <ul class="about-licenses-list">
+                            <li data-i18n="workspace_about_license_dexie">Dexie (Apache License 2.0): local project database.</li>
+                            <li data-i18n="workspace_about_license_diff">diff (BSD 3-Clause License): text comparison.</li>
+                            <li data-i18n="workspace_about_license_jszip">JSZip (MIT License): Office documents and project bundles.</li>
+                            <li data-i18n="workspace_about_license_fonts">Figtree and Fraunces (SIL Open Font License 1.1): typography.</li>
+                        </ul>
+                    </details>
+                </div>
+            </div>
+        </div>
+
+        <div id="changelogModal" class="modal hidden">
+            <div class="modal-content changelog-modal-content">
+                <div class="changelog-modal-header">
+                    <h2 data-i18n="changelog_title">Changelog</h2>
+                    <button type="button" id="changelogCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <div class="changelog-modal-body">
+                    <pre id="changelogContent"></pre>
+                </div>
+            </div>
+        </div>
+
+    <div id="loadingOverlay" class="loading-overlay hidden"><div class="loading-spinner"></div><p id="loadingMessage"></p></div>
+
+    <div id="toast-container" class="hidden" role="status" aria-live="polite">
+        <div id="app-toast" class="app-toast">
+            <span id="app-toast-text"></span>
+        </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+</body>
+</html>

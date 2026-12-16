@@ -1,0 +1,274 @@
+// src/ui/settings.js
+// Settings panel — interface language, custom .po/.json loader, default language pair, and display preferences.
+
+import {
+    t,
+    registerCustomLocale,
+    clearCustomLocale,
+    getCustomLocaleMeta,
+    getEnglishCatalog
+} from '../core/i18n.js';
+import {
+    parsePoCatalog,
+    parseJsonCatalog,
+    serializePoTemplate
+} from '../core/poCatalog.js';
+import {
+    CUSTOM_LOCALE_ID,
+    saveCustomLocale,
+    removeSavedCustomLocale
+} from '../core/localePrefs.js';
+import { getState } from '../core/state.js';
+import { showMessage, downloadBlob } from '../core/fileManager.js';
+import { showToast } from './toast.js';
+import { setLanguage, syncLanguagePickers } from './interface.js';
+import { getDefaultLangPair, setDefaultLangPair, normalizeLangCode } from '../core/langDefaults.js';
+import { getTextSize, setTextSize } from '../core/displayPrefs.js';
+import { getShowSpaces, setShowSpaces } from '../core/tagDisplayPrefs.js';
+import { rerenderAllSegmentTags } from './tagEditor.js';
+import { refreshActiveSegmentGlossaryHighlights } from './glossaryHighlight.js';
+import { mountLanguagePicker } from './langPicker.js';
+import { getListPickerRoot, replaceSelectWithListPicker, setListPickerOptions } from './listPicker.js';
+
+export { getDefaultLangPair, setDefaultLangPair } from '../core/langDefaults.js';
+
+/** Language active when Preferences opened, for reverting on Cancel. @type {string|null} */
+let initialLanguage = null;
+/** Clear revert when a custom locale was explicitly loaded or removed. */
+let customLocaleChangedInSession = false;
+
+/** Refreshes mounted picker labels and aria attributes inside Preferences after a UI language switch. */
+export function refreshSettingsModalLanguage() {
+    document.getElementById('settingsDefaultSourceLang')?.setAttribute('aria-label', t('settings_default_source_label'));
+    document.getElementById('settingsDefaultTargetLang')?.setAttribute('aria-label', t('settings_default_target_label'));
+    const uiLangPicker = getListPickerRoot(document.getElementById('settingsUiLanguage'));
+    uiLangPicker?.querySelector('.list-picker-trigger')?.setAttribute('aria-label', t('settings_ui_language_label'));
+    const textSizePicker = getListPickerRoot(document.getElementById('settingsTextSize'));
+    if (textSizePicker) {
+        textSizePicker.querySelector('.list-picker-trigger')?.setAttribute('aria-label', t('settings_text_size_label'));
+        setListPickerOptions(textSizePicker, [
+            { value: 'normal', labelKey: 'settings_text_size_normal', label: t('settings_text_size_normal') },
+            { value: 'large', labelKey: 'settings_text_size_large', label: t('settings_text_size_large') }
+        ]);
+    }
+}
+
+/**
+ * Updates the custom language status strip inside Settings.
+ */
+export function refreshSettingsCustomLocaleStatus() {
+    const statusWrap = document.getElementById('settingsCustomLocaleStatus');
+    const statusText = document.getElementById('settingsCustomLocaleStatusText');
+    if (!statusWrap || !statusText) return;
+
+    const meta = getCustomLocaleMeta();
+    if (!meta) {
+        statusWrap.classList.add('is-hidden');
+        statusText.textContent = '';
+        return;
+    }
+
+    const lang = document.documentElement.lang || 'en';
+    statusText.textContent = t('settings_custom_locale_active', {
+        name: meta.name,
+        file: meta.fileName || `${meta.code}.po`,
+        translated: meta.translatedCount.toLocaleString(lang),
+        total: meta.totalCount.toLocaleString(lang)
+    });
+    statusWrap.classList.remove('is-hidden');
+}
+
+/**
+ * Opens the Settings modal with current values.
+ */
+export function openSettingsModal() {
+    const modal = document.getElementById('settingsModal');
+    const sourceSelect = document.getElementById('settingsDefaultSourceLang');
+    const targetSelect = document.getElementById('settingsDefaultTargetLang');
+    const textSizeSelect = document.getElementById('settingsTextSize');
+    const showSpacesInput = document.getElementById('settingsShowSpaces');
+    if (!modal) return;
+
+    initialLanguage = getState('currentLanguage') || 'en';
+    customLocaleChangedInSession = false;
+
+    syncLanguagePickers();
+    refreshSettingsCustomLocaleStatus();
+
+    const { sourceLang, targetLang } = getDefaultLangPair();
+    mountLanguagePicker(sourceSelect, { ariaLabel: t('settings_default_source_label') });
+    mountLanguagePicker(targetSelect, { ariaLabel: t('settings_default_target_label') });
+    const srcPicker = document.getElementById('settingsDefaultSourceLang');
+    const tgtPicker = document.getElementById('settingsDefaultTargetLang');
+    if (srcPicker) srcPicker.value = sourceLang;
+    if (tgtPicker) tgtPicker.value = targetLang;
+    refreshSettingsModalLanguage();
+
+    if (textSizeSelect) {
+        textSizeSelect.value = getTextSize();
+    }
+
+    if (showSpacesInput) {
+        showSpacesInput.checked = getShowSpaces();
+    }
+
+    modal.classList.remove('hidden');
+}
+
+/**
+ * Handles loading a custom .po or .json UI catalog file from Settings.
+ * @param {File} file
+ */
+async function handleCustomLocaleFile(file) {
+    const fileName = String(file?.name || 'custom.po');
+    const lower = fileName.toLowerCase();
+    const stem = fileName.replace(/\.(po|json)$/i, '') || 'custom';
+
+    let catalog;
+    try {
+        const text = await file.text();
+        catalog = lower.endsWith('.json')
+            ? parseJsonCatalog(text, { fallbackCode: stem, fallbackName: stem })
+            : parsePoCatalog(text, { fallbackCode: stem, fallbackName: stem, stripComments: true });
+    } catch {
+        showMessage(t('settings_custom_locale_error_invalid'), {
+            title: t('settings_custom_locale_error_title')
+        });
+        return;
+    }
+
+    const result = registerCustomLocale(catalog, fileName);
+    if (!result.ok) {
+        showMessage(t('settings_custom_locale_error_invalid'), {
+            title: t('settings_custom_locale_error_title')
+        });
+        return;
+    }
+
+    const persisted = saveCustomLocale(result.meta);
+    customLocaleChangedInSession = true;
+    syncLanguagePickers(CUSTOM_LOCALE_ID);
+    setLanguage(CUSTOM_LOCALE_ID);
+    refreshSettingsCustomLocaleStatus();
+
+    if (persisted) {
+        showToast(t('settings_custom_locale_loaded_toast', { name: result.meta.name }));
+    } else {
+        showToast(t('settings_custom_locale_storage_warn'));
+    }
+}
+
+/** Wires Settings menu button, custom UI language loader, and modal save/cancel/close actions. */
+export function initSettingsUI() {
+    const uiLangHost = document.getElementById('settingsUiLanguage');
+    if (uiLangHost) {
+        replaceSelectWithListPicker(uiLangHost, {
+            ariaLabel: t('settings_ui_language_label')
+        });
+        syncLanguagePickers();
+        document.getElementById('settingsUiLanguage')?.addEventListener('change', (event) => {
+            const picker = getListPickerRoot(event.currentTarget) || event.currentTarget;
+            if (picker?.value) setLanguage(picker.value);
+        });
+    }
+
+    replaceSelectWithListPicker(document.getElementById('settingsTextSize'), {
+        ariaLabel: t('settings_text_size_label')
+    });
+
+    const closeModal = () => {
+        document.getElementById('settingsModal')?.classList.add('hidden');
+        initialLanguage = null;
+        customLocaleChangedInSession = false;
+    };
+
+    const cancelModal = () => {
+        const current = getState('currentLanguage');
+        if (initialLanguage && !customLocaleChangedInSession && current && current !== initialLanguage) {
+            const revertTo = initialLanguage;
+            initialLanguage = null;
+            setLanguage(revertTo);
+            syncLanguagePickers(revertTo);
+        }
+        closeModal();
+    };
+
+    document.getElementById('editor-open-settings-btn')?.addEventListener('click', (event) => {
+        event.preventDefault();
+        openSettingsModal();
+    });
+
+    document.getElementById('settingsCloseBtn')?.addEventListener('click', cancelModal);
+    document.getElementById('settingsCancelBtn')?.addEventListener('click', cancelModal);
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const modal = document.getElementById('settingsModal');
+        if (!modal || modal.classList.contains('hidden')) return;
+        if (document.querySelector('.list-picker.is-open, .lang-picker.is-open')) return;
+        event.preventDefault();
+        cancelModal();
+    });
+
+    document.getElementById('settingsLoadCustomLocaleBtn')?.addEventListener('click', () => {
+        document.getElementById('settingsCustomLocaleInput')?.click();
+    });
+
+    document.getElementById('settingsCustomLocaleInput')?.addEventListener('change', async (event) => {
+        const input = event.target;
+        const file = input?.files?.[0];
+        if (file) {
+            await handleCustomLocaleFile(file);
+            input.value = '';
+        }
+    });
+
+    document.getElementById('settingsDownloadPoTemplateBtn')?.addEventListener('click', () => {
+        const poText = serializePoTemplate(getEnglishCatalog());
+        const blob = new Blob([poText], { type: 'text/x-gettext-translation;charset=utf-8' });
+        downloadBlob(blob, 'algoloc-en-template.po');
+    });
+
+    document.getElementById('settingsRemoveCustomLocaleBtn')?.addEventListener('click', () => {
+        clearCustomLocale();
+        removeSavedCustomLocale();
+        customLocaleChangedInSession = true;
+        const wasCustom = getState('currentLanguage') === CUSTOM_LOCALE_ID;
+        syncLanguagePickers(wasCustom ? 'en' : getState('currentLanguage'));
+        if (wasCustom) {
+            setLanguage('en');
+        }
+        refreshSettingsCustomLocaleStatus();
+        showToast(t('settings_custom_locale_removed_toast'));
+    });
+
+    document.getElementById('settingsSaveBtn')?.addEventListener('click', () => {
+        const sourceSelect = document.getElementById('settingsDefaultSourceLang');
+        const targetSelect = document.getElementById('settingsDefaultTargetLang');
+        const textSizeSelect = document.getElementById('settingsTextSize');
+        const showSpacesInput = document.getElementById('settingsShowSpaces');
+        const defaults = getDefaultLangPair();
+
+        setDefaultLangPair({
+            sourceLang: normalizeLangCode(sourceSelect?.value, defaults.sourceLang),
+            targetLang: normalizeLangCode(targetSelect?.value, defaults.targetLang)
+        });
+        setTextSize(textSizeSelect?.value === 'large' ? 'large' : 'normal');
+        setShowSpaces(showSpacesInput?.checked !== false);
+        rerenderAllSegmentTags();
+        void refreshActiveSegmentGlossaryHighlights();
+
+        void import('./projectLangPairUi.js').then(async (mod) => {
+            if (!getState('currentProjectId')) {
+                const { setPendingLoadLangPair } = await import('../core/pendingLoadLangs.js');
+                setPendingLoadLangPair({
+                    sourceLang: normalizeLangCode(sourceSelect?.value, defaults.sourceLang),
+                    targetLang: normalizeLangCode(targetSelect?.value, defaults.targetLang)
+                });
+                mod.initDropZoneLangPreflight();
+            }
+        });
+
+        closeModal();
+    });
+}

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    :root { color-scheme: light; }
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      background: #f7f6f1;
+      color: #161513;
+      font-family: Figtree, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+    }
+    .tour-card {
+      position: relative;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 34px 40px 36px;
+      background: #ffffff;
+      border: 1px solid #e2e0d6;
+      border-top: 5px solid #6e4a86;
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(22, 21, 19, 0.06);
+      box-sizing: border-box;
+    }
+    .tour-card::before {
+      content: "AlgoLoc · Mission log";
+      display: inline-block;
+      margin-bottom: 14px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(110, 74, 134, 0.11);
+      color: #5b3c70;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0 0 22px;
+      font-size: 24px;
+      line-height: 1.35;
+      color: #5b3c70;
+    }
+    p {
+      margin: 0 0 14px;
+    }
+    b {
+      color: #5b3c70;
+      background: rgba(110, 74, 134, 0.08);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    a {
+      color: #6e4a86;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    a:hover {
+      color: #4f3362;
+    }
+    .tour-footer {
+      margin: 24px 0 0;
+      padding: 14px 18px;
+      background: #f7f6f1;
+      border: 1px solid #e2e0d6;
+      border-left: 4px solid #6e4a86;
+      border-radius: 8px;
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+  <main class="tour-card">
+    <h1>Welcome to AlgoLoc, where your first mission is to translate this text in the right column of row 1 and press <b>Ctrl+Enter</b> to confirm it and move on!</h1>
+    <p>Everything you open here stays on your computer, because AlgoLoc runs right in your browser with no account, no cookies or tracking, and no server storing your files.</p>
+    <p>Your progress saves automatically in this browser (up to 5 recent projects), so you can close the tab and pick up where you left off.</p>
+    <p>Every time you confirm a segment with <b>Ctrl+Enter</b>, AlgoLoc saves the pair in your translation memory on the right so you can reuse it later or adapt it whenever the context calls for a different phrasing.</p>
+    <p>When a new segment matches or resembles a past translation, AlgoLoc shows the match percentage in the translation memory panel so you can insert it and adapt what changed.</p>
+    <p>Tags like <b>bold</b> and <i>italics</i> keep your formatting intact, and you can click a source tag or use the <b>B</b>, <b>I</b>, and <b>U</b> buttons at the bottom of your box to wrap, add, or remove styling whenever your language needs it.</p>
+    <p>To work with tags like a pro, click a source tag or press <b>Ctrl+Alt+T</b> (<b>Cmd+Option+T</b> on Mac) to insert the next tag, drag tags in your target box to reorder them, and double-click or right-click a tag if you ever need to edit its code or link attributes.</p>
+    <p>Notice the tiny dots between words that make spaces, non-breaking spaces, and tabs easy to spot. Turn off <b>Show spaces</b> under <b>Settings</b> and <b>Preferences</b> anytime if you prefer a plain view.</p>
+    <p>To keep key terms consistent, click <b>+ Term</b> in the Glossary panel on the right (or drop a TBX or CSV file there) to save a term with its translation and notes.</p>
+    <p>Whenever a saved glossary term appears in the source text, AlgoLoc highlights it automatically so you can check the suggested translation and decide whether it fits the context.</p>
+    <p>A placeholder like {shortcut} represents text or numbers that a game, software, or website adds automatically (for example, a player name), so leave the tag as it is and move it where it sounds natural in your language.</p>
+    <p>Keyboard shortcuts speed up everyday work (from confirming segments to inserting translation memory matches and glossary terms), and you can view or customize them under <b>Settings</b> and <b>Keyboard shortcuts</b>.</p>
+    <p>Open the <b>QA</b> tab and run checks before exporting your final file to catch missing tags, extra spaces, mismatched numbers, or skipped glossary terms.</p>
+    <p>Turn on <b>Review</b> in the <b>View</b> menu when proofreading to track edits, leave feedback by category and severity, and export a clean HTML review report.</p>
+    <p>Open the <b>AI</b> tab and click <b>Connect AI</b> to launch a guided 3-step wizard whenever you want optional draft suggestions, alternatives, or pre-translation while staying in control.</p>
+    <p>Inside that wizard, you can pick a cloud provider like OpenRouter (where only the segments you send leave your device), or connect a local model via LM Studio or Ollama to keep 100% of your text offline for confidential work.</p>
+    <p>Export your finished file anytime from the <b>File</b> menu using <b>Export final file</b>, or choose <b>Save AlgoLoc project</b> in the same menu to keep an <b>.algoloc</b> bundle with your file, translation memory, and glossary.</p>
+    <p>To reuse your translation memory or glossary outside AlgoLoc, click <b>Manage</b> in the Translation memory or Glossary panel on the right to edit entries or export standalone <b>TMX</b> and <b>TBX</b> files for other projects or CAT tools.</p>
+    <p>When you are ready to explore more, click <b>AlgoLoc</b> in the top-left corner and confirm to return to the start screen (your tour stays in Recent projects), then try the other chips under <b>Supported files</b> for Word, XLIFF, software .po, InDesign, memories, glossaries, and screenshot review for visual LQA.</p>
+    <p class="tour-footer">Well, mission complete! If you enjoyed this quest, discover more localization tips, guides, and tools at <a href="https://algomasquetraducir.substack.com" target="_blank" rel="noopener noreferrer">Algo más que traducir</a>.</p>
+  </main>
+</body>
+</html>

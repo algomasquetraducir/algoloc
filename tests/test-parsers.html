@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AlgoLoc Parser Tests</title>
+<style>
+  body { font-family: monospace; padding: 20px; background: #1a1a2e; color: #e0e0e0; }
+  h1 { color: #F48790; }
+  .pass { color: #4ade80; }
+  .fail { color: #f87171; }
+  .summary { font-size: 1.2em; padding: 10px; margin-top: 20px; border-top: 1px solid #333; }
+  .section { margin: 20px 0; padding: 10px; background: #16213e; border-radius: 8px; }
+  h2 { color: #F7CF7E; margin-top: 0; }
+  .detail { color: #888; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<h1>🧪 AlgoLoc Parser Tests</h1>
+<p class="detail">Browser suite (JSZip binary formats). Run: <code>npm run dev</code> → open <code>/tests/test-parsers.html</code> (port 5183). Requires Vite so <code>jszip</code> resolves from <code>node_modules</code>.</p>
+<div id="output"></div>
+
+<script type="module">
+import JSZip from 'jszip';
+
+const output = document.getElementById('output');
+let passed = 0, failed = 0, total = 0;
+
+function log(msg, cls = '') {
+  const div = document.createElement('div');
+  div.className = cls;
+  div.textContent = msg;
+  output.appendChild(div);
+}
+
+function assert(condition, name) {
+  total++;
+  if (condition) { passed++; log(`  ✓ ${name}`, 'pass'); }
+  else { failed++; log(`  ✗ ${name}`, 'fail'); }
+}
+
+function assertEqual(actual, expected, name) {
+  total++;
+  const ok = actual === expected;
+  if (ok) { passed++; log(`  ✓ ${name}`, 'pass'); }
+  else { failed++; log(`  ✗ ${name} — expected "${expected}", got "${actual}"`, 'fail'); }
+}
+
+// ── HELPERS ──────────────────────────────────────────
+
+async function createDocxZip(xmlContent) {
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file('word/document.xml', xmlContent);
+  return await zip.generateAsync({ type: 'arraybuffer' });
+}
+
+async function createOdtZip(contentXml) {
+  const zip = new JSZip();
+  zip.file('mimetype', 'application/vnd.oasis.opendocument.text', { compression: 'STORE' });
+  zip.file('META-INF/manifest.xml', '<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>');
+  zip.file('content.xml', contentXml);
+  return await zip.generateAsync({ type: 'arraybuffer' });
+}
+
+async function createXlsxZip(ssXml) {
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>');
+  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  zip.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>');
+  zip.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>');
+  zip.file('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>');
+  zip.file('xl/sharedStrings.xml', ssXml);
+  return await zip.generateAsync({ type: 'arraybuffer' });
+}
+
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ── IMPORT PARSERS ──────────────────────────────────
+
+const docxModule = await import('/src/core/parsers/docx.js');
+const xlsxModule = await import('/src/core/parsers/xlsx.js');
+const poModule = await import('/src/core/parsers/po.js');
+const jsonModule = await import('/src/core/parsers/json.js');
+const htmlModule = await import('/src/core/parsers/html.js');
+const xliffModule = await import('/src/core/parsers/xliff.js');
+const csvModule = await import('/src/core/parsers/csv.js');
+const propertiesModule = await import('/src/core/parsers/properties.js');
+const odtModule = await import('/src/core/parsers/odt.js');
+const odsModule = await import('/src/core/parsers/ods.js');
+const odpModule = await import('/src/core/parsers/odp.js');
+const epubModule = await import('/src/core/parsers/epub.js');
+const txtModule = await import('/src/core/parsers/txt.js');
+const { parseDocxContent, reconstructDocx } = docxModule;
+const { parseXlsxContent, reconstructXlsx } = xlsxModule;
+const { parseOdtContent, reconstructOdt } = odtModule;
+const { parseOdsContent, reconstructOds } = odsModule;
+const { parseOdpContent, reconstructOdp } = odpModule;
+const { parseEpubContent, reconstructEpub } = epubModule;
+const { parseTxtContent, reconstructTxt } = txtModule;
+const { parsePoContent, reconstructPo } = poModule;
+const { parseJsonProject, reconstructJson } = jsonModule;
+const { parseHtmlProject, reconstructHtml } = htmlModule;
+const { parseXliffContent, reconstructXliff } = xliffModule;
+const { parseCsvContent, reconstructCsv } = csvModule;
+const { parsePropertiesContent, reconstructProperties } = propertiesModule;
+
+import {
+  runNoOpBinaryRoundTrip,
+  fillEmptyTargetsFromSource,
+  documentedRoundTripFailures
+} from '/tests/parserRoundTripHarness.js';
+
+// ═══════════════════ TESTS ═══════════════════════════
+
+// ── DOCX ──────────────────────────────────────────
+
+log('\n═══ DOCX Parser Tests ═══\n', 'section');
+
+// Test 1: Parse basic DOCX
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">First paragraph</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">Second paragraph</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">Third paragraph</w:t></w:r></w:p></w:body></w:document>';
+  const result = await parseDocxContent(await createDocxZip(xml));
+  assertEqual(result.entries.length, 3, '3 paragraphs → 3 entries');
+  assertEqual(result.entries[0].msgid, 'First paragraph', 'entry[0] msgid correct');
+  assertEqual(result.entries[2].msgid, 'Third paragraph', 'entry[2] msgid correct');
+    assert(!result.entries[0].msgctxt, 'entry[0] has no msgctxt');
+    assert(!result.entries[0].isHeader, 'isHeader is false');
+  assert(result.nodeMap.length === 3, 'nodeMap has 3 entries');
+  assert(typeof result.originalXml === 'string', 'originalXml is preserved');
+}
+
+// Test 2: Empty paragraphs skipped
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">Has text</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">   </w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">Also has text</w:t></w:r></w:p></w:body></w:document>';
+  const result = await parseDocxContent(await createDocxZip(xml));
+  assertEqual(result.entries.length, 2, 'Blank paragraphs are skipped');
+}
+
+// Test 3: No text → 0 entries
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">   </w:t></w:r></w:p></w:body></w:document>';
+  const result = await parseDocxContent(await createDocxZip(xml));
+  assertEqual(result.entries.length, 0, 'Empty doc → 0 entries');
+}
+
+// Test 4: Full round-trip with translations
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">Hello</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">World</w:t></w:r></w:p></w:body></w:document>';
+  const result = await parseDocxContent(await createDocxZip(xml));
+  result.entries[0].sentenceSegments[0].translation = 'Hola';
+  result.entries[1].sentenceSegments[0].translation = 'Mundo';
+  const blob = await reconstructDocx(result.entries, result.nodeMap, result.originalXml, result.zip);
+  const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+  const newXml = await newZip.file('word/document.xml').async('string');
+  assert(newXml.includes('>Hola<'), 'Roundtrip: contains "Hola"');
+  assert(newXml.includes('>Mundo<'), 'Roundtrip: contains "Mundo"');
+  assert(!newXml.includes('>Hello<'), 'Roundtrip: "Hello" replaced');
+}
+
+// Test 5: Partial translation
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">Translate me</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">Keep me</w:t></w:r></w:p></w:body></w:document>';
+  const result = await parseDocxContent(await createDocxZip(xml));
+  result.entries[0].sentenceSegments[0].translation = 'Tradúceme';
+  const blob = await reconstructDocx(result.entries, result.nodeMap, result.originalXml, result.zip);
+  const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+  const newXml = await newZip.file('word/document.xml').async('string');
+  assert(newXml.includes('Tradúceme'), 'Partial: translated text updated');
+  assert(newXml.includes('Keep me'), 'Partial: untranslated text preserved');
+}
+
+// Test 7: Parse DOCX with header/footer
+{
+  const zip = new JSZip();
+  const bodyXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">Body text</w:t></w:r></w:p></w:body></w:document>';
+  const headerXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t xml:space="preserve">Header text</w:t></w:r></w:p></w:hdr>';
+  const footerXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t xml:space="preserve">Footer text</w:t></w:r></w:p></w:ftr>';
+  const relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>';
+  zip.file('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>');
+  zip.file('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file('word/_rels/document.xml.rels', relsXml);
+  zip.file('word/document.xml', bodyXml);
+  zip.file('word/header1.xml', headerXml);
+  zip.file('word/footer1.xml', footerXml);
+  const result = await parseDocxContent(await zip.generateAsync({ type: 'arraybuffer' }));
+  assertEqual(result.entries.length, 3, '3 entries (body + header + footer)');
+  assertEqual(result.entries[0].source, 'body', 'Body source = body');
+  assertEqual(result.entries[1].source, 'word/header1.xml', 'Header source');
+  assert(!result.entries[1].isHeader, 'Header entry isHeader = false (translatable)');
+  assert(result.entries[1].isDocxAuxPart, 'Header entry isDocxAuxPart = true');
+  assertEqual(result.entries[2].source, 'word/footer1.xml', 'Footer source');
+  assert(!result.entries[2].isHeader, 'Footer entry isHeader = false (translatable)');
+  assert(result.entries[2].isDocxAuxPart, 'Footer entry isDocxAuxPart = true');
+  assert(Object.keys(result.headerFooterData).length === 2, 'headerFooterData has 2 entries');
+}
+
+// Test 8: Reconstruct DOCX with header translation
+{
+  const zip = new JSZip();
+  const bodyXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">Body</w:t></w:r></w:p></w:body></w:document>';
+  const headerXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t xml:space="preserve">Header</w:t></w:r></w:p></w:hdr>';
+  const relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>';
+  zip.file('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>');
+  zip.file('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file('word/_rels/document.xml.rels', relsXml);
+  zip.file('word/document.xml', bodyXml);
+  zip.file('word/header1.xml', headerXml);
+  const result = await parseDocxContent(await zip.generateAsync({ type: 'arraybuffer' }));
+  result.entries[0].sentenceSegments[0].translation = 'Cuerpo';
+  result.entries[1].sentenceSegments[0].translation = 'Encabezado';
+  const blob = await reconstructDocx(result.entries, result.nodeMap, result.originalXml, result.zip, result.headerFooterData);
+  const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+  const newBody = await newZip.file('word/document.xml').async('string');
+  const newHeader = await newZip.file('word/header1.xml').async('string');
+  assert(newBody.includes('>Cuerpo<'), 'Body translated');
+  assert(!newBody.includes('>Body<'), 'Body original replaced');
+  assert(newHeader.includes('>Encabezado<'), 'Header translated');
+  assert(!newHeader.includes('>Header<'), 'Header original replaced');
+}
+
+// Test 9: DOCX without headers (backward compat)
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">Only body</w:t></w:r></w:p></w:body></w:document>';
+  const result = await parseDocxContent(await createDocxZip(xml));
+  assertEqual(result.entries.length, 1, '1 entry from body');
+  assertEqual(result.entries[0].source, 'body', 'source = body');
+  assertEqual(Object.keys(result.headerFooterData).length, 0, 'No headerFooterData');
+}
+
+// ── XLSX ──────────────────────────────────────────
+
+log('\n═══ XLSX Parser Tests ═══\n', 'section');
+
+// Test 7: Parse basic XLSX
+{
+  const ss = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="3" uniqueCount="3"><si><t xml:space="preserve">Hello</t></si><si><t xml:space="preserve">World</t></si><si><t xml:space="preserve">Foo Bar</t></si></sst>';
+  const result = await parseXlsxContent(await createXlsxZip(ss));
+  assertEqual(result.entries.length, 3, '3 strings → 3 entries');
+  assertEqual(result.entries[0].msgid, 'Hello', 'entry[0] msgid matches');
+    assert(!result.entries[0].msgctxt, 'entry[0] has no msgctxt');
+    assert(!result.entries[0].isHeader, 'isHeader is false');
+}
+
+// Test 8: Empty XLSX
+{
+  const ss = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="0" uniqueCount="0"></sst>';
+  const result = await parseXlsxContent(await createXlsxZip(ss));
+  assertEqual(result.entries.length, 0, 'Empty sheet → 0 entries');
+}
+
+// Test 9: Missing sharedStrings → throws
+{
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+  try {
+    await parseXlsxContent(await zip.generateAsync({ type: 'arraybuffer' }));
+    assert(false, 'Should throw when sharedStrings missing');
+  } catch { assert(true, 'Throws on missing sharedStrings'); }
+}
+
+// Test 10: Full XLSX round-trip
+{
+  const ss = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t xml:space="preserve">Hello</t></si><si><t xml:space="preserve">World</t></si></sst>';
+  const result = await parseXlsxContent(await createXlsxZip(ss));
+  result.entries[0].sentenceSegments[0].translation = 'Hola';
+  result.entries[1].sentenceSegments[0].translation = 'Mundo';
+  const blob = await reconstructXlsx(result.entries, result.originalXml, result.zip);
+  const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+  const newSs = await newZip.file('xl/sharedStrings.xml').async('string');
+  assert(newSs.includes('>Hola<'), 'Roundtrip: contains "Hola"');
+  assert(!newSs.includes('>Hello<'), 'Roundtrip: "Hello" replaced');
+}
+
+// Test 11: Partial XLSX
+{
+  const ss = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t xml:space="preserve">Only this</t></si><si><t xml:space="preserve">Leave this</t></si></sst>';
+  const result = await parseXlsxContent(await createXlsxZip(ss));
+  result.entries[0].sentenceSegments[0].translation = 'Solo esto';
+  const blob = await reconstructXlsx(result.entries, result.originalXml, result.zip);
+  const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+  const newSs = await newZip.file('xl/sharedStrings.xml').async('string');
+  assert(newSs.includes('Solo esto'), 'Partial: translated');
+  assert(newSs.includes('Leave this'), 'Partial: untranslated preserved');
+}
+
+// Test 12: Parse XLSX with inline strings
+{
+  const zip = new JSZip();
+  const sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t xml:space="preserve">Inline A1</t></is></c><c r="B1" t="inlineStr"><is><t xml:space="preserve">Inline B1</t></is></c></row></sheetData></worksheet>';
+  zip.file('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+  zip.file('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  zip.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>');
+  zip.file('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+  zip.file('xl/worksheets/sheet1.xml', sheetXml);
+  const result = await parseXlsxContent(await zip.generateAsync({ type: 'arraybuffer' }));
+  assertEqual(result.entries.length, 2, '2 inline entries');
+  assertEqual(result.entries[0].msgid, 'Inline A1', 'entry[0] text');
+  assertEqual(result.entries[0].source, 'inline', 'source = inline');
+  assertEqual(result.entries[0].cellRef, 'A1', 'cellRef = A1');
+  assertEqual(result.entries[1].cellRef, 'B1', 'cellRef = B1');
+}
+
+// Test 14: Round-trip XLSX inline strings
+{
+  const zip = new JSZip();
+  const sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t xml:space="preserve">Hello inline</t></is></c></row></sheetData></worksheet>';
+  zip.file('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+  zip.file('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  zip.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>');
+  zip.file('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+  zip.file('xl/worksheets/sheet1.xml', sheetXml);
+  const result = await parseXlsxContent(await zip.generateAsync({ type: 'arraybuffer' }));
+  result.entries[0].sentenceSegments[0].translation = 'Hola inline';
+  const blob = await reconstructXlsx(result.entries, result.originalXml, result.zip, result.inlineData);
+  const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+  const newSheet = await newZip.file('xl/worksheets/sheet1.xml').async('string');
+  assert(newSheet.includes('>Hola inline<'), 'Inline translated');
+  assert(!newSheet.includes('>Hello inline<'), 'Inline original replaced');
+}
+
+// Test 15: Parse XLSX with both shared and inline strings
+{
+  const zip = new JSZip();
+  const ssXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1"><si><t xml:space="preserve">Shared string</t></si></sst>';
+  const sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t xml:space="preserve">Inline cell</t></is></c></row></sheetData></worksheet>';
+  zip.file('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>');
+  zip.file('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  zip.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>');
+  zip.file('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>');
+  zip.file('xl/worksheets/sheet1.xml', sheetXml);
+  zip.file('xl/sharedStrings.xml', ssXml);
+  const result = await parseXlsxContent(await zip.generateAsync({ type: 'arraybuffer' }));
+  assertEqual(result.entries.length, 2, '2 entries (shared + inline)');
+  assertEqual(result.entries[0].source, 'sharedString', 'sharedString source');
+  assertEqual(result.entries[1].source, 'inline', 'inline source');
+  result.entries[0].sentenceSegments[0].translation = 'Cadena compartida';
+  result.entries[1].sentenceSegments[0].translation = 'Celda inline';
+  const blob = await reconstructXlsx(result.entries, result.originalXml, result.zip, result.inlineData);
+  const newZip2 = new JSZip(); await newZip2.loadAsync(await blob.arrayBuffer());
+  const newSs = await newZip2.file('xl/sharedStrings.xml').async('string');
+  const newSheet = await newZip2.file('xl/worksheets/sheet1.xml').async('string');
+  assert(newSs.includes('Cadena compartida'), 'Shared string translated');
+  assert(newSheet.includes('Celda inline'), 'Inline string translated');
+}
+
+// ═══════════════════════════════════════════════════════
+//  S2 — Tier 1 binary no-op round-trip harness (demo-prep)
+// ═══════════════════════════════════════════════════════
+
+log('\n═══ S2 Tier 1 Binary No-Op Round-Trip (DOCX / XLSX) ═══\n', 'section');
+
+const binaryRoundTripCtx = { assert, assertEqual, total, passed, failed, log };
+
+// Inline DOCX torture — bold/italic split runs
+{
+  const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p>
+      <w:r><w:t xml:space="preserve">Plain </w:t></w:r>
+      <w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r>
+      <w:r><w:t xml:space="preserve"> and </w:t></w:r>
+      <w:r><w:rPr><w:i/></w:rPr><w:t>italic</w:t></w:r>
+    </w:p>
+  </w:body>
+</w:document>`;
+  const ab = await createDocxZip(xml);
+  await runNoOpBinaryRoundTrip({
+    label: 'DOCX inline torture (bold/italic runs) no-op',
+    originalBuffer: ab,
+    parseBuffer: (buf) => parseDocxContent(buf),
+    reconstruct: (entries, meta) =>
+      reconstructDocx(entries, meta.nodeMap, meta.originalXml, meta.zip, meta.headerFooterData),
+    prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+  }, binaryRoundTripCtx);
+}
+
+// Inline XLSX torture — rich-text shared string
+{
+  const ssXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1">
+  <si><r><rPr><b/></rPr><t>Bold</t></r><r><t> plain</t></r><r><rPr><i/></rPr><t>italic</t></r></si>
+</sst>`;
+  const ab = await createXlsxZip(ssXml);
+  await runNoOpBinaryRoundTrip({
+    label: 'XLSX inline torture (rich-text cell) no-op',
+    originalBuffer: ab,
+    parseBuffer: (buf) => parseXlsxContent(buf),
+    reconstruct: (entries, meta) =>
+      reconstructXlsx(entries, meta.originalXml, meta.zip, meta.inlineData),
+    prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+  }, binaryRoundTripCtx);
+}
+
+// samples/sample.docx — workshop Tier 1
+{
+  const resp = await fetch('/samples/sample.docx');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    await runNoOpBinaryRoundTrip({
+      label: 'DOCX sample.docx no-op',
+      originalBuffer: ab,
+      parseBuffer: (buf) => parseDocxContent(buf),
+      reconstruct: (entries, meta) =>
+        reconstructDocx(entries, meta.nodeMap, meta.originalXml, meta.zip, meta.headerFooterData),
+      prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+    }, binaryRoundTripCtx);
+  } else {
+    log('  ⚠ sample.docx not reachable — skipped S2 no-op', 'detail');
+  }
+}
+
+// samples/sample.xlsx — workshop Tier 1
+{
+  const resp = await fetch('/samples/sample.xlsx');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    await runNoOpBinaryRoundTrip({
+      label: 'XLSX sample.xlsx no-op',
+      originalBuffer: ab,
+      parseBuffer: (buf) => parseXlsxContent(buf),
+      reconstruct: (entries, meta) =>
+        reconstructXlsx(entries, meta.originalXml, meta.zip, meta.inlineData),
+      prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+    }, binaryRoundTripCtx);
+  } else {
+    log('  ⚠ sample.xlsx not reachable — skipped S2 no-op', 'detail');
+  }
+}
+
+// S3 torture corpus — samples/torture-docx.docx
+{
+  const resp = await fetch('/samples/torture-docx.docx');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    await runNoOpBinaryRoundTrip({
+      label: 'DOCX torture-docx.docx no-op',
+      originalBuffer: ab,
+      parseBuffer: (buf) => parseDocxContent(buf),
+      reconstruct: (entries, meta) =>
+        reconstructDocx(entries, meta.nodeMap, meta.originalXml, meta.zip, meta.headerFooterData),
+      prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+    }, binaryRoundTripCtx);
+  } else {
+    log('  ⚠ torture-docx.docx not reachable — skipped S3 no-op', 'detail');
+  }
+}
+
+// S3 torture corpus — samples/torture-xlsx.xlsx
+{
+  const resp = await fetch('/samples/torture-xlsx.xlsx');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    await runNoOpBinaryRoundTrip({
+      label: 'XLSX torture-xlsx.xlsx no-op',
+      originalBuffer: ab,
+      parseBuffer: (buf) => parseXlsxContent(buf),
+      reconstruct: (entries, meta) =>
+        reconstructXlsx(entries, meta.originalXml, meta.zip, meta.inlineData),
+      prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+    }, binaryRoundTripCtx);
+  } else {
+    log('  ⚠ torture-xlsx.xlsx not reachable — skipped S3 no-op', 'detail');
+  }
+}
+
+// S3t tag-density corpus — samples/torture-tags-docx.docx
+{
+  const resp = await fetch('/samples/torture-tags-docx.docx');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    await runNoOpBinaryRoundTrip({
+      label: 'DOCX torture-tags-docx.docx no-op',
+      originalBuffer: ab,
+      parseBuffer: (buf) => parseDocxContent(buf),
+      reconstruct: (entries, meta) =>
+        reconstructDocx(entries, meta.nodeMap, meta.originalXml, meta.zip, meta.headerFooterData),
+      prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+    }, binaryRoundTripCtx);
+  } else {
+    log('  ⚠ torture-tags-docx.docx not reachable — skipped S3t no-op', 'detail');
+  }
+}
+
+// S3t tag-density corpus — samples/torture-tags-xlsx.xlsx
+{
+  const resp = await fetch('/samples/torture-tags-xlsx.xlsx');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    await runNoOpBinaryRoundTrip({
+      label: 'XLSX torture-tags-xlsx.xlsx no-op',
+      originalBuffer: ab,
+      parseBuffer: (buf) => parseXlsxContent(buf),
+      reconstruct: (entries, meta) =>
+        reconstructXlsx(entries, meta.originalXml, meta.zip, meta.inlineData),
+      prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+    }, binaryRoundTripCtx);
+  } else {
+    log('  ⚠ torture-tags-xlsx.xlsx not reachable — skipped S3t no-op', 'detail');
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  S4 — Tier 2/3 binary no-op round-trip harness (demo-prep)
+// ═══════════════════════════════════════════════════════
+
+log('\n═══ S4 Tier 2/3 Binary No-Op Round-Trip (ODT / ODS / ODP / EPUB) ═══\n', 'section');
+
+async function runS4BinaryNoOp(path, label, parseBuffer, reconstruct) {
+  const resp = await fetch(path);
+  if (!resp.ok) {
+    log(`  ⚠ ${path} not reachable — skipped S4 no-op`, 'detail');
+    return;
+  }
+  const ab = await resp.arrayBuffer();
+  await runNoOpBinaryRoundTrip({
+    label,
+    originalBuffer: ab,
+    parseBuffer,
+    reconstruct,
+    prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+  }, binaryRoundTripCtx);
+}
+
+await runS4BinaryNoOp(
+  '/samples/torture-odt.odt',
+  'ODT torture-odt.odt no-op',
+  (buf) => parseOdtContent(buf),
+  (entries, meta) => reconstructOdt(entries, meta.originalXml, meta.zip)
+);
+
+await runS4BinaryNoOp(
+  '/samples/torture-ods.ods',
+  'ODS torture-ods.ods no-op',
+  (buf) => parseOdsContent(buf),
+  (entries, meta) => reconstructOds(entries, meta.originalXml, meta.zip)
+);
+
+await runS4BinaryNoOp(
+  '/samples/torture-odp.odp',
+  'ODP torture-odp.odp no-op',
+  (buf) => parseOdpContent(buf),
+  (entries, meta) => reconstructOdp(entries, meta.originalXml, meta.zip)
+);
+
+{
+  const resp = await fetch('/samples/torture-epub.epub');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    await runNoOpBinaryRoundTrip({
+      label: 'EPUB torture-epub.epub no-op',
+      originalBuffer: ab,
+      parseBuffer: (buf) => parseEpubContent(buf),
+      reconstruct: (entries, meta) =>
+        reconstructEpub(entries, meta.xhtmlMap, meta.zip, meta.files),
+      prepareEntries: (entries) => fillEmptyTargetsFromSource(entries)
+    }, binaryRoundTripCtx);
+  } else {
+    log('  ⚠ torture-epub.epub not reachable — skipped S4 no-op', 'detail');
+  }
+}
+
+total = binaryRoundTripCtx.total;
+passed = binaryRoundTripCtx.passed;
+failed = binaryRoundTripCtx.failed;
+
+// ── PO ──────────────────────────────────────────
+
+log('\n═══ PO Parser Tests ═══\n', 'section');
+
+// Test: Basic PO
+{
+  const po = `msgid "Hello"\nmsgstr "Hola"\n\nmsgid "Goodbye"\nmsgstr "Adiós"\n`;
+  const entries = parsePoContent(po);
+  assertEqual(entries.length, 2, 'PO: 2 entries');
+  assertEqual(entries[0].msgid, 'Hello', 'PO: entry[0] msgid');
+  assertEqual(entries[0].sentenceSegments[0].translation, 'Hola', 'PO: entry[0] target');
+  assertEqual(entries[1].msgid, 'Goodbye', 'PO: entry[1] msgid');
+}
+
+// Test: PO empty target
+{
+  const entries = parsePoContent('msgid "Untranslated"\nmsgstr ""\n');
+  assertEqual(entries.length, 1, 'PO empty: 1 entry');
+  assertEqual(entries[0].sentenceSegments[0].translation, '', 'PO empty: empty translation');
+}
+
+// Test: PO multiline msgid
+{
+  const po = 'msgid ""\n"This is a long "\n"string"\nmsgstr "Translated"\n';
+  const entries = parsePoContent(po);
+  assertEqual(entries.length, 1, 'PO multiline: 1 entry');
+  assertEqual(entries[0].msgid, 'This is a long string', 'PO multiline: msgid merged');
+}
+
+// Test: PO multiline msgstr
+{
+  const po = 'msgid ""\n"Multiline "\n"source"\nmsgstr ""\n"Fuente "\n"multilínea"\n';
+  const entries = parsePoContent(po);
+  assertEqual(entries.length, 1, 'PO multiline msgstr: 1 entry');
+  assertEqual(entries[0].msgid, 'Multiline source', 'PO multiline msgstr: msgid merged');
+  assertEqual(entries[0].msgstr, 'Fuente multilínea', 'PO multiline msgstr: msgstr merged');
+}
+
+// Test: PO reconstruction
+{
+  const entries = [
+    { msgid: 'Hello', msgstr: 'Hola', sentenceSegments: [{ original: 'Hello', translation: 'Hola' }], isHeader: false, comments: [] },
+    { msgid: 'Goodbye', msgstr: 'Adiós', sentenceSegments: [{ original: 'Goodbye', translation: 'Adiós' }], isHeader: false, comments: [] }
+  ];
+  const result = reconstructPo(entries);
+  assert(result.includes('msgid "Hello"'), 'PO reconstruct: msgid Hello');
+  assert(result.includes('msgstr "Hola"'), 'PO reconstruct: msgstr Hola');
+}
+
+// Test: PO round-trip
+{
+  const entries = parsePoContent('msgid "Hello"\nmsgstr "Hola"\n\nmsgid "Goodbye"\nmsgstr "Adiós"\n');
+  const reconstructed = reconstructPo(entries);
+  assert(reconstructed.includes('msgid "Hello"'), 'PO roundtrip: msgid Hello');
+  assert(reconstructed.includes('msgstr "Adiós"'), 'PO roundtrip: msgstr Adiós');
+}
+
+// ── JSON ──────────────────────────────────────────
+
+log('\n═══ JSON Parser Tests ═══\n', 'section');
+
+// Test: Basic JSON
+{
+  const entries = parseJsonProject(JSON.stringify({ greeting: 'Hello', farewell: 'Goodbye' }));
+  assertEqual(entries.length, 2, 'JSON: 2 entries');
+  assert(entries[0].msgctxt === 'farewell' || entries[0].msgctxt === 'greeting', 'JSON: entry has msgctxt');
+}
+
+// Test: JSON reconstruction
+{
+  const entries = [
+    { msgctxt: 'greeting', isHeader: false, sentenceSegments: [{ original: 'Hello', translation: 'Hola' }] },
+    { msgctxt: 'farewell', isHeader: false, sentenceSegments: [{ original: 'Goodbye', translation: 'Adiós' }] }
+  ];
+  const json = reconstructJson(entries);
+  const parsed = JSON.parse(json);
+  assertEqual(parsed.greeting, 'Hola', 'JSON reconstruct: greeting = Hola');
+  assertEqual(parsed.farewell, 'Adiós', 'JSON reconstruct: farewell = Adiós');
+}
+
+// Test: JSON round-trip
+{
+  const entries = parseJsonProject(JSON.stringify({ hello: 'Hello', bye: 'Bye' }));
+  const byeEntry = entries.find(e => e.msgctxt === 'bye');
+  const helloEntry = entries.find(e => e.msgctxt === 'hello');
+  if (byeEntry) byeEntry.sentenceSegments[0].translation = 'Chau';
+  if (helloEntry) helloEntry.sentenceSegments[0].translation = 'Hola';
+  const reconstructed = reconstructJson(entries);
+  const result = JSON.parse(reconstructed);
+  assertEqual(result.hello, 'Hola', 'JSON roundtrip: hello = Hola');
+  assertEqual(result.bye, 'Chau', 'JSON roundtrip: bye = Chau');
+}
+
+// ── HTML ──────────────────────────────────────────
+
+log('\n═══ HTML Parser Tests ═══\n', 'section');
+
+const htmlContent = '<!DOCTYPE html>\n<html>\n<body>\n  <div class="text">Hello</div>\n  <p id="greeting">Welcome</p>\n</body>\n</html>';
+
+// Test: Parse HTML
+{
+  const result = parseHtmlProject(htmlContent);
+  assertEqual(result.entries.length, 2, 'HTML: 2 entries');
+  assertEqual(result.entries[0].msgid, 'Hello', 'HTML: entry[0] msgid');
+  assertEqual(result.entries[1].msgid, 'Welcome', 'HTML: entry[1] msgid');
+}
+
+// Test: Reconstruct HTML
+{
+  const result = parseHtmlProject(htmlContent);
+  result.entries[0].sentenceSegments[0].translation = 'Hola';
+  result.entries[1].sentenceSegments[0].translation = 'Bienvenido';
+  const html = reconstructHtml(result.entries, result.htmlNodeMap, result.doc);
+  assert(html.includes('>Hola<'), 'HTML reconstruct: Hola');
+  assert(html.includes('>Bienvenido<'), 'HTML reconstruct: Bienvenido');
+}
+
+// Test: HTML inline markup chips (strong, em, br, span, href attribute row)
+{
+  const markupHtml = `<!DOCTYPE html>
+<html>
+<body>
+  <p>Hello <strong>world</strong> and <a href="https://example.com">link</a>.</p>
+  <p>Line one<br>Line two with <em>emphasis</em> and <span class="hint">note</span>.</p>
+</body>
+</html>`;
+  const result = parseHtmlProject(markupHtml);
+  assertEqual(result.entries.length, 3, 'HTML markup: paragraphs + href attribute row');
+  assert(result.entries[0].msgid.includes('<strong>world</strong>'), 'HTML markup: strong preserved');
+  assert(result.entries[0].msgid.includes('<a>link</a>'), 'HTML markup: anchor without managed attrs in content row');
+  assert(!result.entries[0].msgid.includes('href='), 'HTML markup: href stripped from content row');
+  assertEqual(result.entries[1].msgctxt.includes('a_attr_href'), true, 'HTML markup: href attribute entry');
+  assertEqual(result.entries[1].msgid, 'https://example.com', 'HTML markup: href value');
+  assert(result.entries[2].msgid.includes('<br>'), 'HTML markup: br preserved');
+  assert(result.entries[2].msgid.includes('<em>emphasis</em>'), 'HTML markup: em preserved');
+  assert(result.entries[2].msgid.includes('<span class="hint">'), 'HTML markup: span attrs preserved');
+  assert(!result.entries[2].msgid.includes('title='), 'HTML markup: title stripped from content row');
+}
+
+// Test: Load and round-trip sample.html
+{
+  const resp = await fetch('/samples/sample.html');
+  if (resp.ok) {
+    const htmlText = await resp.text();
+    const result = parseHtmlProject(htmlText);
+    assertEqual(result.entries.length, 25, 'sample.html: full tag gallery');
+    assert(!result.entries.some((e) => e.msgctxt.startsWith('body_')), 'sample.html: no body row');
+    const pContent = result.entries.filter((e) => e.msgctxt.startsWith('p_')).map((e) => e.msgid).join(' ');
+    assert(pContent.includes('<svg') && pContent.includes('<math>'), 'sample.html: embed tags in paragraphs');
+    const firstPara = result.entries.find(e => e.msgid.includes('<strong>AlgoLoc</strong>'));
+    const hrefRow = result.entries.find(e => e.msgid === 'https://example.com/en/docs');
+    assert(firstPara, 'sample.html: paragraph with strong');
+    assert(hrefRow, 'sample.html: href attribute row');
+    result.entries.forEach(e => { e.sentenceSegments[0].translation = '[TR] ' + e.msgid; });
+    const out = reconstructHtml(result.entries, result.htmlNodeMap, result.doc);
+    assert(out.includes('[TR] Hello from <strong>AlgoLoc</strong>'), 'sample.html: round-trip verified');
+  } else {
+    log('  ⚠ sample.html not reachable', 'detail');
+  }
+}
+
+// ── XLIFF ──────────────────────────────────────────
+
+log('\n═══ XLIFF Parser Tests ═══\n', 'section');
+
+const sampleXliff = '<?xml version="1.0" encoding="UTF-8"?>\n<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">\n  <file source-language="en" target-language="es" datatype="plaintext">\n    <body>\n      <trans-unit id="1">\n        <source>Hello</source>\n        <target>Hola</target>\n      </trans-unit>\n      <trans-unit id="2">\n        <source>Goodbye</source>\n        <target>Adiós</target>\n      </trans-unit>\n    </body>\n  </file>\n</xliff>';
+
+// Test: Parse XLIFF
+{
+  const result = parseXliffContent(sampleXliff);
+  assertEqual(result.entries.length, 2, 'XLIFF: 2 entries');
+  assertEqual(result.sourceLang, 'en', 'XLIFF: source-lang en');
+  assertEqual(result.targetLang, 'es', 'XLIFF: target-lang es');
+  assertEqual(result.entries[0].msgid, 'Hello', 'XLIFF: entry[0] msgid');
+  assertEqual(result.entries[0].sentenceSegments[0].translation, 'Hola', 'XLIFF: entry[0] translation');
+}
+
+// Test: Reconstruct XLIFF
+{
+  const entries = [
+    { msgid: 'Hello', msgctxt: '1', isHeader: false, sentenceSegments: [{ original: 'Hello', translation: 'Hola' }] },
+    { msgid: 'Goodbye', msgctxt: '2', isHeader: false, sentenceSegments: [{ original: 'Goodbye', translation: 'Adiós' }] }
+  ];
+  const xliff = reconstructXliff(entries, 'en', 'es');
+  assert(xliff.includes('source-language="en"'), 'XLIFF reconstruct: source-lang');
+  assert(xliff.includes('<source>Hello</source>'), 'XLIFF reconstruct: source Hello');
+  assert(xliff.includes('<target>Adiós</target>'), 'XLIFF reconstruct: target Adiós');
+}
+
+// Test: XLIFF round-trip
+{
+  const parsed = parseXliffContent(sampleXliff);
+  const reconstructed = reconstructXliff(parsed.entries, parsed.sourceLang, parsed.targetLang);
+  const reparsed = parseXliffContent(reconstructed);
+  assertEqual(reparsed.entries.length, 2, 'XLIFF roundtrip: 2 entries');
+  assertEqual(reparsed.entries[0].msgid, 'Hello', 'XLIFF roundtrip: entry[0] msgid');
+  assertEqual(reparsed.sourceLang, 'en', 'XLIFF roundtrip: source-lang en');
+}
+
+// ── CSV ──────────────────────────────────────────
+
+log('\n═══ CSV Parser Tests ═══\n', 'section');
+
+// Test: Basic CSV
+{
+  const csv = 'key,source,target\ngreeting,Hello,Hola\nfarewell,Goodbye,Adiós\n';
+  const entries = parseCsvContent(csv);
+  assertEqual(entries.length, 2, 'CSV: 2 entries');
+  assertEqual(entries[0].msgctxt, 'greeting', 'CSV: entry[0] msgctxt');
+  assertEqual(entries[0].msgid, 'Hello', 'CSV: entry[0] msgid');
+  assertEqual(entries[0].sentenceSegments[0].translation, 'Hola', 'CSV: entry[0] translation');
+}
+
+// Test: CSV with quoted fields
+{
+  const csv = 'key,source,target\n1,"Hello, world!","¡Hola, mundo!"\n2,"He said ""hello""","Dijo ""hola"""\n';
+  const entries = parseCsvContent(csv);
+  assertEqual(entries.length, 2, 'CSV quoted: 2 entries');
+  assertEqual(entries[0].msgid, 'Hello, world!', 'CSV quoted: comma preserved');
+  assertEqual(entries[1].msgid, 'He said "hello"', 'CSV quoted: escaped quotes');
+}
+
+// Test: CSV reconstruction
+{
+  const entries = [
+    { msgctxt: 'greeting', msgid: 'Hello', isHeader: false, sentenceSegments: [{ original: 'Hello', translation: 'Hola' }] },
+    { msgctxt: 'farewell', msgid: 'Goodbye', isHeader: false, sentenceSegments: [{ original: 'Goodbye', translation: 'Adiós' }] }
+  ];
+  const csv = reconstructCsv(entries);
+  assert(csv.includes('greeting,Hello,Hola'), 'CSV reconstruct: first row');
+  assert(csv.includes('farewell,Goodbye,Adiós'), 'CSV reconstruct: second row');
+}
+
+// Test: CSV quotes in values
+{
+  const entries = [
+    { msgctxt: '1', msgid: 'Hello, world!', isHeader: false, sentenceSegments: [{ original: 'Hello, world!', translation: '¡Hola, mundo!' }] }
+  ];
+  const csv = reconstructCsv(entries);
+  assert(csv.includes('"Hello, world!"'), 'CSV quotes: value quoted');
+}
+
+// Test: CSV round-trip
+{
+  const entries = parseCsvContent('key,source,target\ngreeting,Hello,Hola\nfarewell,Goodbye,Adiós\n');
+  const reconstructed = reconstructCsv(entries);
+  const reparsed = parseCsvContent(reconstructed);
+  assertEqual(reparsed.length, 2, 'CSV roundtrip: 2 entries');
+  assertEqual(reparsed[0].msgid, 'Hello', 'CSV roundtrip: entry[0] msgid');
+  assertEqual(reparsed[1].sentenceSegments[0].translation, 'Adiós', 'CSV roundtrip: entry[1] translation');
+}
+
+// ── PROPERTIES ──────────────────────────────────
+
+log('\n═══ Properties Parser Tests ═══\n', 'section');
+
+// Test: Basic properties
+{
+  const props = 'app.welcome=Welcome!\napp.goodbye=Goodbye!\n';
+  const entries = parsePropertiesContent(props);
+  assertEqual(entries.length, 2, 'Properties: 2 entries');
+  assertEqual(entries[0].msgctxt, 'app.welcome', 'Properties: entry[0] key');
+  assertEqual(entries[0].msgid, 'Welcome!', 'Properties: entry[0] value');
+  assertEqual(entries[1].msgctxt, 'app.goodbye', 'Properties: entry[1] key');
+  assertEqual(entries[1].msgid, 'Goodbye!', 'Properties: entry[1] value');
+}
+
+// Test: Properties with comments and blank lines
+{
+  const props = '# This is a comment\n! This is also a comment\n\napp.welcome=Welcome!\n';
+  const entries = parsePropertiesContent(props);
+  assertEqual(entries.length, 1, 'Properties comments: 1 entry');
+  assertEqual(entries[0].msgctxt, 'app.welcome', 'Properties comments: key');
+}
+
+// Test: Properties with colon separator
+{
+  const props = 'app.welcome: Welcome!\napp.goodbye: Goodbye!\n';
+  const entries = parsePropertiesContent(props);
+  assertEqual(entries.length, 2, 'Properties colon: 2 entries');
+  assertEqual(entries[0].msgid, 'Welcome!', 'Properties colon: entry[0] value');
+}
+
+// Test: Properties reconstruction
+{
+  const entries = [
+    { msgctxt: 'app.welcome', msgid: 'Welcome!', isHeader: false, sentenceSegments: [{ original: 'Welcome!', translation: '' }] },
+    { msgctxt: 'app.goodbye', msgid: 'Goodbye!', isHeader: false, sentenceSegments: [{ original: 'Goodbye!', translation: '' }] }
+  ];
+  const props = reconstructProperties(entries);
+  assert(props.includes('app.welcome=Welcome!'), 'Properties reconstruct: first line');
+  assert(props.includes('app.goodbye=Goodbye!'), 'Properties reconstruct: second line');
+}
+
+// Test: Properties round-trip
+{
+  const original = 'app.welcome=Welcome!\napp.goodbye=Goodbye!\n';
+  const entries = parsePropertiesContent(original);
+  const reconstructed = reconstructProperties(entries);
+  const reparsed = parsePropertiesContent(reconstructed);
+  assertEqual(reparsed.length, 2, 'Properties roundtrip: 2 entries');
+  assertEqual(reparsed[0].msgctxt, 'app.welcome', 'Properties roundtrip: entry[0] key');
+  assertEqual(reparsed[0].msgid, 'Welcome!', 'Properties roundtrip: entry[0] value');
+  assertEqual(reparsed[1].msgctxt, 'app.goodbye', 'Properties roundtrip: entry[1] key');
+}
+
+// ── ODT PARSER TESTS ─────────────────────────────
+
+log('\n═══ ODT Parser Tests ═══\n', 'section');
+
+// Test: Parse basic ODT with 3 paragraphs
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"><office:body><office:text><text:p>First paragraph</text:p><text:p>Second paragraph</text:p><text:p>Third paragraph</text:p></office:text></office:body></office:document-content>';
+  const result = await parseOdtContent(await createOdtZip(xml));
+  assertEqual(result.entries.length, 3, 'ODT: 3 paragraphs -> 3 entries');
+}
+
+// Test: Empty paragraphs skipped
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"><office:body><office:text><text:p>Has text</text:p><text:p>   </text:p><text:p>Also has text</text:p></office:text></office:body></office:document-content>';
+  const result = await parseOdtContent(await createOdtZip(xml));
+  assertEqual(result.entries.length, 2, 'ODT: empty paragraphs skipped');
+}
+
+// Test: Reconstruct with translations
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"><office:body><office:text><text:p>Hello</text:p><text:p>World</text:p></office:text></office:body></office:document-content>';
+  const result = await parseOdtContent(await createOdtZip(xml));
+  result.entries[0].sentenceSegments[0].translation = 'Hola';
+  result.entries[1].sentenceSegments[0].translation = 'Mundo';
+  const blob = await reconstructOdt(result.entries, result.originalXml, result.zip);
+  const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+  const newXml = await newZip.file('content.xml').async('string');
+  assert(newXml.includes('>Hola<'), 'ODT reconstruct: Hola');
+  assert(newXml.includes('>Mundo<'), 'ODT reconstruct: Mundo');
+}
+
+// Test: ODT with headings
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"><office:body><office:text><text:h text:outline-level="1">Heading</text:h><text:p>Paragraph</text:p></office:text></office:body></office:document-content>';
+  const result = await parseOdtContent(await createOdtZip(xml));
+  assertEqual(result.entries.length, 2, 'ODT headings: 2 entries');
+  assertEqual(result.entries[0].msgid, 'Heading', 'ODT headings: first is heading');
+  assertEqual(result.entries[1].msgid, 'Paragraph', 'ODT headings: second is paragraph');
+}
+
+// ── ODS PARSER TESTS ─────────────────────────────
+
+log('\n═══ ODS Parser Tests ═══\n', 'section');
+
+// Test: Parse basic ODS
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.2"><office:body><office:spreadsheet><table:table table:name="Sheet1"><table:table-row><table:table-cell office:value-type="string"><text:p>Cell A1</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell office:value-type="string"><text:p>Cell A2</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>';
+  const result = await parseOdsContent(await createOdtZip(xml));
+  assertEqual(result.entries.length, 2, 'ODS: 2 cells -> 2 entries');
+  assertEqual(result.entries[0].cellRef, 'A1', 'ODS: cellRef A1');
+  assertEqual(result.entries[1].cellRef, 'A2', 'ODS: cellRef A2');
+}
+
+// Test: ODS reconstruct
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.2"><office:body><office:spreadsheet><table:table table:name="Sheet1"><table:table-row><table:table-cell office:value-type="string"><text:p>Hello</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>';
+  const result = await parseOdsContent(await createOdtZip(xml));
+  result.entries[0].sentenceSegments[0].translation = 'Hola';
+  const blob = await reconstructOds(result.entries, result.originalXml, result.zip);
+  const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+  const newXml = await newZip.file('content.xml').async('string');
+  assert(newXml.includes('>Hola<'), 'ODS reconstruct: Hola');
+}
+
+// ── TXT PARSER TESTS ─────────────────────────────
+
+log('\n═══ TXT Parser Tests ═══\n', 'section');
+
+// Test: Parse basic TXT
+{
+  const content = 'Hello world\nGoodbye world\n';
+  const entries = parseTxtContent(content);
+  assertEqual(entries.length, 2, 'TXT: 2 lines -> 2 entries');
+  assertEqual(entries[0].msgid, 'Hello world', 'TXT: entry[0] msgid');
+}
+
+// Test: TXT reconstruct
+{
+  const original = 'Hello\nWorld\n';
+  const entries = parseTxtContent(original);
+  entries[0].sentenceSegments[0].translation = 'Hola';
+  entries[1].sentenceSegments[0].translation = 'Mundo';
+  const result = reconstructTxt(entries, original);
+  assert(result.includes('Hola'), 'TXT reconstruct: Hola');
+  assert(result.includes('Mundo'), 'TXT reconstruct: Mundo');
+}
+
+// ── ODP PARSER TESTS ─────────────────────────────
+
+log('\n═══ ODP Parser Tests ═══\n', 'section');
+
+// Test: Parse basic ODP
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" office:version="1.2"><office:body><office:presentation><draw:page draw:name="Slide1"><text:p>First para</text:p><text:p>Second para</text:p></draw:page></office:presentation></office:body></office:document-content>';
+  const result = await parseOdpContent(await createOdtZip(xml));
+  assertEqual(result.entries.length, 2, 'ODP: 2 paragraphs -> 2 entries');
+  assertEqual(result.entries[0].msgid, 'First para', 'ODP: entry[0] msgid');
+}
+
+// Test: ODP reconstruct
+{
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" office:version="1.2"><office:body><office:presentation><draw:page draw:name="Slide1"><text:p>Hello</text:p><text:p>World</text:p></draw:page></office:presentation></office:body></office:document-content>';
+  const result = await parseOdpContent(await createOdtZip(xml));
+  result.entries[0].sentenceSegments[0].translation = 'Hola';
+  result.entries[1].sentenceSegments[0].translation = 'Mundo';
+  const blob = await reconstructOdp(result.entries, result.originalXml, result.zip);
+  const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+  const newXml = await newZip.file('content.xml').async('string');
+  assert(newXml.includes('>Hola<'), 'ODP reconstruct: Hola');
+  assert(newXml.includes('>Mundo<'), 'ODP reconstruct: Mundo');
+}
+
+// ── REAL SAMPLE FILES ─────────────────────────────
+
+log('\n═══ Real Sample Files ═══\n', 'section');
+
+// Test 13: Load and round-trip sample.docx
+{
+  const resp = await fetch('/samples/sample.docx');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    const result = await parseDocxContent(ab);
+    assert(result.entries.length > 0, `sample.docx: parsed ${result.entries.length} entries`);
+    assert(result.entries[0].msgid.includes('AlgoLoc DOCX'), 'sample.docx: first entry correct');
+    result.entries.forEach(e => { e.sentenceSegments[0].translation = '[TR] ' + e.msgid; });
+    const blob = await reconstructDocx(result.entries, result.nodeMap, result.originalXml, result.zip, result.headerFooterData);
+    const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+    const reparsed = await parseDocxContent(await newZip.generateAsync({ type: 'arraybuffer' }));
+    assert(reparsed.entries[0].msgid.startsWith('[TR] '), 'sample.docx: round-trip prefix');
+    assert(reparsed.entries[0].msgid.includes('AlgoLoc DOCX'), 'sample.docx: round-trip verified');
+  } else {
+    log('  ⚠ sample.docx not reachable', 'detail');
+  }
+}
+
+// Test 14: Load and round-trip sample.xlsx
+{
+  const resp = await fetch('/samples/sample.xlsx');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    const result = await parseXlsxContent(ab);
+    assert(result.entries.length > 0, `sample.xlsx: parsed ${result.entries.length} entries`);
+    assert(result.entries[0].msgid.includes('Hello from AlgoLoc'), 'sample.xlsx: first entry correct');
+    assert(result.entries[2].msgid === '<b>Bold</b> and <i>italic</i>', 'sample.xlsx: rich-text row canonical');
+    result.entries.forEach(e => { e.sentenceSegments[0].translation = '[TR] ' + e.msgid; });
+    const blob = await reconstructXlsx(result.entries, result.originalXml, result.zip);
+    const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+    const newSs = await newZip.file('xl/sharedStrings.xml').async('string');
+    assert(newSs.includes('[TR] Hello from AlgoLoc XLSX'), 'sample.xlsx: round-trip verified');
+  } else {
+    log('  ⚠ sample.xlsx not reachable', 'detail');
+  }
+}
+
+// Test: Load and round-trip sample.odt
+{
+  const resp = await fetch('/samples/sample.odt');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    const result = await parseOdtContent(ab);
+    assert(result.entries.length > 0, `sample.odt: parsed ${result.entries.length} entries`);
+    assert(result.entries[0].msgid.includes('AlgoLoc ODT'), 'sample.odt: first entry correct');
+    result.entries.forEach(e => { e.sentenceSegments[0].translation = '[TR] ' + e.msgid; });
+    const blob = await reconstructOdt(result.entries, result.originalXml, result.zip);
+    const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+    const newXml = await newZip.file('content.xml').async('string');
+    assert(newXml.includes('[TR] AlgoLoc ODT'), 'sample.odt: round-trip verified');
+  } else {
+    log('  ⚠ sample.odt not reachable', 'detail');
+  }
+}
+
+// Test: Load and round-trip sample.ods
+{
+  const resp = await fetch('/samples/sample.ods');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    const result = await parseOdsContent(ab);
+    assert(result.entries.length > 0, `sample.ods: parsed ${result.entries.length} entries`);
+    assert(result.entries[0].msgid.includes('AlgoLoc ODS'), 'sample.ods: first entry correct');
+    result.entries.forEach(e => { e.sentenceSegments[0].translation = '[TR] ' + e.msgid; });
+    const blob = await reconstructOds(result.entries, result.originalXml, result.zip);
+    const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+    const newXml = await newZip.file('content.xml').async('string');
+    assert(newXml.includes('[TR] Hello from AlgoLoc ODS'), 'sample.ods: round-trip verified');
+  } else {
+    log('  ⚠ sample.ods not reachable', 'detail');
+  }
+}
+
+// Test: Load and round-trip sample.txt
+{
+  const resp = await fetch('/samples/sample.txt');
+  if (resp.ok) {
+    const text = await resp.text();
+    const entries = parseTxtContent(text);
+    assert(entries.length > 0, `sample.txt: parsed ${entries.length} entries`);
+    assert(entries[0].msgid.includes('AlgoLoc TXT'), 'sample.txt: first entry correct');
+    entries.forEach(e => { e.sentenceSegments[0].translation = '[TR] ' + e.msgid; });
+    const reconstructed = reconstructTxt(entries, text);
+    assert(reconstructed.includes('[TR] Hello from AlgoLoc TXT'), 'sample.txt: round-trip verified');
+  } else {
+    log('  ⚠ sample.txt not reachable', 'detail');
+  }
+}
+
+// Test: Load and round-trip sample.odp
+{
+  const resp = await fetch('/samples/sample.odp');
+  if (resp.ok) {
+    const ab = await resp.arrayBuffer();
+    const result = await parseOdpContent(ab);
+    assert(result.entries.length > 0, `sample.odp: parsed ${result.entries.length} entries`);
+    assert(result.entries[0].msgid.includes('AlgoLoc ODP'), 'sample.odp: first entry correct');
+    result.entries.forEach(e => { e.sentenceSegments[0].translation = '[TR] ' + e.msgid; });
+    const blob = await reconstructOdp(result.entries, result.originalXml, result.zip);
+    const newZip = new JSZip(); await newZip.loadAsync(await blob.arrayBuffer());
+    const newXml = await newZip.file('content.xml').async('string');
+    assert(newXml.includes('[TR] Hello from AlgoLoc ODP'), 'sample.odp: round-trip verified');
+  } else {
+    log('  ⚠ sample.odp not reachable', 'detail');
+  }
+}
+
+// Test: Load and round-trip sample.xliff
+{
+  const resp = await fetch('/samples/sample.xliff');
+  if (resp.ok) {
+    const text = await resp.text();
+    const result = parseXliffContent(text);
+    assert(result.entries.length > 0, `sample.xliff: parsed ${result.entries.length} entries`);
+    assert(result.entries[0].msgid.includes('AlgoLoc XLIFF'), 'sample.xliff: first entry correct');
+    assertEqual(result.sourceLang, 'en', 'sample.xliff: source-lang en');
+    assertEqual(result.targetLang, 'es', 'sample.xliff: target-lang es');
+    result.entries.forEach(e => { e.sentenceSegments[0].translation = '[TR] ' + e.msgid; });
+    const reconstructed = reconstructXliff(result.entries, result.sourceLang, result.targetLang);
+    const reparsed = parseXliffContent(reconstructed);
+    assert(reparsed.entries[0].sentenceSegments[0].translation.includes('[TR]'), 'sample.xliff: round-trip verified');
+  } else {
+    log('  ⚠ sample.xliff not reachable', 'detail');
+  }
+}
+
+// Test: Load and round-trip sample.csv
+{
+  const resp = await fetch('/samples/sample.csv');
+  if (resp.ok) {
+    const text = await resp.text();
+    const entries = parseCsvContent(text);
+    assert(entries.length > 0, `sample.csv: parsed ${entries.length} entries`);
+    assert(entries[0].msgid.includes('AlgoLoc CSV'), 'sample.csv: first entry correct');
+    entries.forEach(e => { e.sentenceSegments[0].translation = '[TR] ' + e.msgid; });
+    const reconstructed = reconstructCsv(entries);
+    const reparsed = parseCsvContent(reconstructed);
+    assert(reparsed[0].sentenceSegments[0].translation.includes('[TR]'), 'sample.csv: round-trip verified');
+  } else {
+    log('  ⚠ sample.csv not reachable', 'detail');
+  }
+}
+
+// Test: Load and round-trip sample.properties
+{
+  const resp = await fetch('/samples/sample.properties');
+  if (resp.ok) {
+    const text = await resp.text();
+    const entries = parsePropertiesContent(text);
+    assert(entries.length > 0, `sample.properties: parsed ${entries.length} entries`);
+    assert(entries[0].msgid.includes('Welcome to the application'), 'sample.properties: first entry correct');
+
+    entries.forEach(e => { e.sentenceSegments[0].translation = `[TR] ${e.msgid}`; });
+    const reconstructed = reconstructProperties(entries);
+    const reparsed = parsePropertiesContent(reconstructed);
+    assert(reparsed[0].msgid.includes('[TR]'), 'sample.properties: round-trip verified');
+  } else {
+    log('  ⚠ sample.properties not reachable', 'detail');
+  }
+}
+
+// ── SUMMARY ────────────────────────────────────────
+
+if (documentedRoundTripFailures.length > 0) {
+  log('\n  Documented failures (S5-demo backlog):', 'detail');
+  documentedRoundTripFailures.forEach(({ label, reason }) => {
+    log(`    • ${label}: ${reason}`, 'detail');
+  });
+}
+
+log(`\n═══════════════════════════════`);
+log(`Results: ${passed}/${total} passed`);
+if (failed > 0) log(`FAILED: ${failed} tests`, 'fail');
+else log('🎉 All tests passed!', 'pass');
+</script>
+</body>
+</html>

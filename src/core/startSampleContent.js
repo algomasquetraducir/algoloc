@@ -1,0 +1,656 @@
+// Pure tutorial sample builders for Start samples (browser + Node tests).
+// Zero UI or Vite-raw imports so unit tests can parse and verify every sample directly.
+
+import JSZip from 'jszip';
+import { ALGOLOC_VERSION } from './algolocSchema.js';
+import { parseHtmlProject } from './parsers/html.js';
+
+const DOCX_ROOT_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+const DOCX_DOCUMENT_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+const DOCX_TYPES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>`;
+
+const DOCX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>
+        <w:color w:val="161513"/>
+        <w:sz w:val="22"/>
+        <w:szCs w:val="22"/>
+      </w:rPr>
+    </w:rPrDefault>
+    <w:pPrDefault>
+      <w:pPr>
+        <w:spacing w:after="160" w:line="300" w:lineRule="auto"/>
+      </w:pPr>
+    </w:pPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:qFormat/>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:spacing w:before="120" w:after="240"/>
+      <w:pBdr>
+        <w:bottom w:val="single" w:sz="8" w:space="6" w:color="6E4A86"/>
+      </w:pBdr>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:color w:val="6E4A86"/>
+      <w:sz w:val="36"/>
+      <w:szCs w:val="36"/>
+    </w:rPr>
+  </w:style>
+</w:styles>`;
+
+/** Canonical 21-segment AlgoLoc tour HTML (shared by example.html and algoloc-tour.algoloc). */
+export const TOUR_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    :root { color-scheme: light; }
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      background: #f7f6f1;
+      color: #161513;
+      font-family: Figtree, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+    }
+    .tour-card {
+      position: relative;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 34px 40px 36px;
+      background: #ffffff;
+      border: 1px solid #e2e0d6;
+      border-top: 5px solid #6e4a86;
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(22, 21, 19, 0.06);
+      box-sizing: border-box;
+    }
+    .tour-card::before {
+      content: "AlgoLoc · Mission log";
+      display: inline-block;
+      margin-bottom: 14px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(110, 74, 134, 0.11);
+      color: #5b3c70;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0 0 22px;
+      font-size: 24px;
+      line-height: 1.35;
+      color: #5b3c70;
+    }
+    p {
+      margin: 0 0 14px;
+    }
+    b {
+      color: #5b3c70;
+      background: rgba(110, 74, 134, 0.08);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    a {
+      color: #6e4a86;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    a:hover {
+      color: #4f3362;
+    }
+    .tour-footer {
+      margin: 24px 0 0;
+      padding: 14px 18px;
+      background: #f7f6f1;
+      border: 1px solid #e2e0d6;
+      border-left: 4px solid #6e4a86;
+      border-radius: 8px;
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+  <main class="tour-card">
+    <h1>Welcome to AlgoLoc, where your first mission is to translate this text in the right column of row 1 and press <b>Ctrl+Enter</b> to confirm it and move on!</h1>
+    <p>Everything you open here stays on your computer, because AlgoLoc runs right in your browser with no account, no cookies or tracking, and no server storing your files.</p>
+    <p>Your progress saves automatically in this browser (up to 5 recent projects), so you can close the tab and pick up where you left off.</p>
+    <p>Every time you confirm a segment with <b>Ctrl+Enter</b>, AlgoLoc saves the pair in your translation memory on the right so you can reuse it later or adapt it whenever the context calls for a different phrasing.</p>
+    <p>When a new segment matches or resembles a past translation, AlgoLoc shows the match percentage in the translation memory panel so you can insert it and adapt what changed.</p>
+    <p>Tags like <b>bold</b> and <i>italics</i> keep your formatting intact, and you can click a source tag or use the <b>B</b>, <b>I</b>, and <b>U</b> buttons at the bottom of your box to wrap, add, or remove styling whenever your language needs it.</p>
+    <p>To work with tags like a pro, click a source tag or press <b>Ctrl+Alt+T</b> (<b>Cmd+Option+T</b> on Mac) to insert the next tag, drag tags in your target box to reorder them, and double-click or right-click a tag if you ever need to edit its code or link attributes.</p>
+    <p>Notice the tiny dots between words that make spaces, non-breaking spaces, and tabs easy to spot. Turn off <b>Show spaces</b> under <b>Settings</b> and <b>Preferences</b> anytime if you prefer a plain view.</p>
+    <p>To keep key terms consistent, click <b>+ Term</b> in the Glossary panel on the right (or drop a TBX or CSV file there) to save a term with its translation and notes.</p>
+    <p>Whenever a saved glossary term appears in the source text, AlgoLoc highlights it automatically so you can check the suggested translation and decide whether it fits the context.</p>
+    <p>A placeholder like {shortcut} represents text or numbers that a game, software, or website adds automatically (for example, a player name), so leave the tag as it is and move it where it sounds natural in your language.</p>
+    <p>Keyboard shortcuts speed up everyday work (from confirming segments to inserting translation memory matches and glossary terms), and you can view or customize them under <b>Settings</b> and <b>Keyboard shortcuts</b>.</p>
+    <p>Open the <b>QA</b> tab and run checks before exporting your final file to catch missing tags, extra spaces, mismatched numbers, or skipped glossary terms.</p>
+    <p>Turn on <b>Review</b> in the <b>View</b> menu when proofreading to track edits, leave feedback by category and severity, and export a clean HTML review report.</p>
+    <p>Open the <b>AI</b> tab and click <b>Connect AI</b> to launch a guided 3-step wizard whenever you want optional draft suggestions, alternatives, or pre-translation while staying in control.</p>
+    <p>Inside that wizard, you can pick a cloud provider like OpenRouter (where only the segments you send leave your device), or connect a local model via LM Studio or Ollama to keep 100% of your text offline for confidential work.</p>
+    <p>Export your finished file anytime from the <b>File</b> menu using <b>Export final file</b>, or choose <b>Save AlgoLoc project</b> in the same menu to keep an <b>.algoloc</b> bundle with your file, translation memory, and glossary.</p>
+    <p>To reuse your translation memory or glossary outside AlgoLoc, click <b>Manage</b> in the Translation memory or Glossary panel on the right to edit entries or export standalone <b>TMX</b> and <b>TBX</b> files for other projects or CAT tools.</p>
+    <p>When you are ready to explore more, click <b>AlgoLoc</b> in the top-left corner and confirm to return to the start screen (your tour stays in Recent projects), then try the other chips under <b>Supported files</b> for Word, XLIFF, software .po, InDesign, memories, glossaries, and screenshot review for visual LQA.</p>
+    <p class="tour-footer">Well, mission complete! If you enjoyed this quest, discover more localization tips, guides, and tools at <a href="https://algomasquetraducir.substack.com" target="_blank" rel="noopener noreferrer">Algo más que traducir</a>.</p>
+  </main>
+</body>
+</html>
+`;
+
+/**
+ * Escapes XML special characters for text and attribute bodies.
+ * @param {string} value
+ * @returns {string}
+ */
+function escapeXml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+/**
+ * Builds one WordprocessingML run with optional bold, italic, or underline styling.
+ * @param {string} text
+ * @param {string} [formats]
+ * @returns {string}
+ */
+function docxRun(text, formats = '') {
+    const props = [
+        formats.includes('b') ? '<w:b/>' : '',
+        formats.includes('i') ? '<w:i/>' : '',
+        formats.includes('u') ? '<w:u w:val="single"/>' : ''
+    ].join('');
+    const rPr = props ? `<w:rPr>${props}</w:rPr>` : '';
+    return `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+}
+
+/**
+ * Wraps paragraph entries into a styled WordprocessingML document with clean page margins.
+ * @param {Array<{ runs: string, style?: string }>} paragraphs
+ * @returns {string}
+ */
+function docxDocument(paragraphs) {
+    const body = paragraphs
+        .map(({ runs, style }) => {
+            const pPr = style ? `<w:pPr><w:pStyle w:val="${escapeXml(style)}"/></w:pPr>` : '';
+            return `<w:p>${pPr}${runs}</w:p>`;
+        })
+        .join('');
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body>
+</w:document>`;
+}
+
+/**
+ * Builds the 8-segment styled Word localization guide .docx bytes.
+ * @returns {Promise<Uint8Array>}
+ */
+export async function buildTutorialDocxBytes() {
+    const zip = new JSZip();
+    zip.file('[Content_Types].xml', DOCX_TYPES);
+    zip.file('_rels/.rels', DOCX_ROOT_RELS);
+    zip.file('word/_rels/document.xml.rels', DOCX_DOCUMENT_RELS);
+    zip.file('word/styles.xml', DOCX_STYLES);
+    zip.file('word/document.xml', docxDocument([
+        {
+            style: 'Heading1',
+            runs: docxRun('Quick guide to localizing a document')
+        },
+        {
+            runs: docxRun('Before you start translating, read the whole piece once so you understand the ') + docxRun('tone', 'i') + docxRun(', the audience, and any recurring terms.')
+        },
+        {
+            runs: docxRun('Formatting carries meaning in Word files, so pay attention to ') + docxRun('bold', 'b') + docxRun(', ') + docxRun('italic', 'i') + docxRun(', and ') + docxRun('underlined', 'u') + docxRun(' words as you shape each sentence.')
+        },
+        {
+            runs: docxRun('You do not need to copy every style blindly, and you can add ') + docxRun('italics', 'i') + docxRun(' for a foreign word or remove heavy emphasis whenever your language reads better without it.')
+        },
+        {
+            runs: docxRun('If a client sends a ') + docxRun('TMX', 'b') + docxRun(' translation memory or a ') + docxRun('TBX', 'b') + docxRun(' glossary, drop it into the right panel so approved terms and past matches appear automatically.')
+        },
+        {
+            runs: docxRun('Check numbers, dates, and measurements with care, because a small slip like ') + docxRun('10.5', 'b') + docxRun(' instead of ') + docxRun('10,5', 'b') + docxRun(' can mislead readers.')
+        },
+        {
+            runs: docxRun('Open the ') + docxRun('QA', 'b') + docxRun(' tab before exporting your final ') + docxRun('.docx', 'b') + docxRun(' file to catch missing tags, double spaces, or skipped terms.')
+        },
+        {
+            runs: docxRun('When you export from the ') + docxRun('File', 'b') + docxRun(' menu, AlgoLoc keeps the original Word layout, headings, and paragraph styles intact.')
+        }
+    ]));
+    return zip.generateAsync({ type: 'uint8array' });
+}
+
+/**
+ * Builds the 8-segment SaaS Help Center XLIFF 1.2 XML string.
+ * @returns {string}
+ */
+export function buildTutorialXliff() {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file source-language="en-US" target-language="es-ES" datatype="plaintext" original="help-article">
+    <body>
+      <trans-unit id="title">
+        <source>Sharing a project with your team</source>
+        <target></target>
+      </trans-unit>
+      <trans-unit id="invite">
+        <source>Open your workspace and click <ph id="1"/> to invite a teammate by email.</source>
+        <target></target>
+      </trans-unit>
+      <trans-unit id="roles">
+        <source>Choose <g id="1">Editor</g> when a teammate needs to edit text, or <g id="2">Reviewer</g> when they only leave comments.</source>
+        <target></target>
+      </trans-unit>
+      <trans-unit id="sync">
+        <source>Every change updates automatically, so your whole team sees the latest version <x id="1"/> without sending files back and forth.</source>
+        <target></target>
+      </trans-unit>
+      <trans-unit id="backup">
+        <source>Export a backup copy from the <g id="1">File</g> menu anytime you want an offline archive.</source>
+        <target></target>
+      </trans-unit>
+      <trans-unit id="permissions">
+        <source>If an invite link stops working, check that the <g id="1">project permissions</g> have not expired.</source>
+        <target></target>
+      </trans-unit>
+      <trans-unit id="consistency">
+        <source>Use your <g id="1">glossary</g> and <g id="2">translation memory</g> to keep product labels consistent across help articles.</source>
+        <target></target>
+      </trans-unit>
+      <trans-unit id="support">
+        <source>Contact <g id="1">support</g> if a teammate still cannot open a shared folder.</source>
+        <target></target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`;
+}
+
+/**
+ * Builds the 10-segment Lantern Harbor indie game UI GNU gettext .po string.
+ * @returns {string}
+ */
+export function buildTutorialPo() {
+    return `msgid ""
+msgstr ""
+"Project-Id-Version: lantern-harbor-ui\\n"
+"Language: es\\n"
+"MIME-Version: 1.0\\n"
+"Content-Type: text/plain; charset=UTF-8\\n"
+"Content-Transfer-Encoding: 8bit\\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\\n"
+
+#. Main title shown on the game start screen
+#: ui/title_screen.gd:8
+msgid "Lantern Harbor"
+msgstr ""
+
+#. Primary button on the title screen (keep short, max 20 characters)
+#: ui/title_screen.gd:19
+msgid "Continue journey"
+msgstr ""
+
+#. Friendly greeting when a saved game loads
+#: ui/title_screen.gd:34
+msgid "Welcome back to the harbor, <b>{player}</b>!"
+msgstr ""
+
+#. Autosave banner (singular, shown when exactly 1 lantern is lit)
+#: ui/hud_banner.gd:14
+msgid "1 lantern is glowing along the pier."
+msgstr ""
+
+#. Autosave banner (plural, shown when 0 or 2+ lanterns are lit)
+#: ui/hud_banner.gd:18
+msgid "{count} lanterns are glowing along the pier."
+msgstr ""
+
+#. Map progress indicator in the pause menu
+#: ui/world_map.gd:42
+msgid "Coastline charted ({percent}%)"
+msgstr ""
+
+#. Harbor shopkeeper message when the player cannot afford an item
+#: ui/shop_dialog.gd:61
+msgid "You need <b>{coins}</b> more coins before I can wrap up {item} for you."
+msgstr ""
+
+#. Confirmation prompt before replacing an existing save file
+#: ui/save_menu.gd:77
+msgid "Replace save file {number} and lose the progress stored inside it?"
+msgstr ""
+
+#. Audio setting label in the Options menu
+#: ui/options_menu.gd:23
+msgid "Harbor music volume"
+msgstr ""
+
+#. Credits line shown on the About screen
+#: ui/credits.gd:12
+msgid "Localized with care in AlgoLoc."
+msgstr ""
+`;
+}
+
+/**
+ * Builds the 8-segment InDesign IDML event flyer XML string.
+ * @returns {string}
+ */
+export function buildTutorialIdml() {
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Document xmlns="http://ns.adobe.com/AdobeInDesign/idml/1.0/" DOMVersion="16.0">
+  <Story Self="story-event-flyer">
+    <ParagraphStyleRange>
+      <CharacterStyleRange>
+        <Content>Autumn Indie Book and Game Fair</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange>
+      <CharacterStyleRange>
+        <Content>Three days of live talks, playable demos, and local creators in the city center.</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange>
+      <CharacterStyleRange>
+        <Content>Free entry with your badge</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange>
+      <CharacterStyleRange>
+        <Content>Doors open at &lt;b&gt;{time}&lt;/b&gt; every morning at the Old Station Hall.</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange>
+      <CharacterStyleRange>
+        <Content>Hands-on workshops cover writing, art, audio, and localization for small teams.</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange>
+      <CharacterStyleRange>
+        <Content>Seats are limited, so arrive 15 minutes early for front-row talks.</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange>
+      <CharacterStyleRange>
+        <Content>Scan the code on the back to view the full schedule and room map.</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+    <ParagraphStyleRange>
+      <CharacterStyleRange>
+        <Content>See you at Stand &lt;b&gt;{stand}&lt;/b&gt;!</Content>
+      </CharacterStyleRange>
+    </ParagraphStyleRange>
+  </Story>
+</Document>`;
+}
+
+/** @type {Array<{ source: string, target: string }>} */
+const TUTORIAL_TMX_UNITS = [
+    {
+        source: 'Welcome to AlgoLoc, where your first mission is to translate this text in the right column of row 1 and press <b>Ctrl+Enter</b> to confirm it and move on!',
+        target: '¡Te damos la bienvenida a AlgoLoc, donde tu primera misión es traducir este texto en la columna derecha de la fila 1 y pulsar <b>Ctrl+Enter</b> para confirmarlo y avanzar!'
+    },
+    {
+        source: 'Everything you open here stays on your computer, because AlgoLoc runs right in your browser with no account, no cookies or tracking, and no server storing your files.',
+        target: 'Todo lo que abres aquí se queda en tu ordenador, porque AlgoLoc funciona directamente en tu navegador, sin cuentas, sin cookies ni seguimiento, y sin servidores que guarden tus archivos.'
+    },
+    {
+        source: 'Your progress saves automatically in this browser (up to 5 recent projects), so you can close the tab and pick up where you left off.',
+        target: 'Tu progreso se guarda automáticamente en este navegador (hasta 5 proyectos recientes), así que puedes cerrar la pestaña y retomar donde lo dejaste.'
+    },
+    {
+        source: 'Every time you confirm a segment with <b>Ctrl+Enter</b>, AlgoLoc saves the pair in your translation memory on the right so you can reuse it later or adapt it whenever the context calls for a different phrasing.',
+        target: 'Cada vez que confirmas un segmento con <b>Ctrl+Enter</b>, AlgoLoc guarda el par en tu memoria de traducción a la derecha para que puedas reutilizarlo más adelante o adaptarlo cuando el contexto pida otra redacción.'
+    },
+    {
+        source: 'When a new segment matches or resembles a past translation, AlgoLoc shows the match percentage in the side panel so you can insert it and edit what changed.',
+        target: 'Cuando un segmento nuevo coincide o se parece a una traducción anterior, AlgoLoc muestra el porcentaje en el panel lateral para que puedas insertarla y editar lo que cambió.'
+    },
+    {
+        source: 'Export your finished file anytime from the <b>File</b> menu using <b>Export final file</b>, or choose <b>Save AlgoLoc project</b> in the same menu to keep an <b>.algoloc</b> bundle with your file, translation memory, and glossary.',
+        target: 'Exporta el archivo terminado cuando quieras desde el menú <b>Archivo</b> con <b>Exportar archivo final</b>, o elige <b>Guardar proyecto AlgoLoc</b> en el mismo menú para conservar un paquete <b>.algoloc</b> con tu archivo, tu memoria de traducción y tu glosario.'
+    },
+    {
+        source: 'To reuse your translation memory or glossary outside AlgoLoc, click <b>Manage</b> in the Translation memory or Glossary panel on the right to edit entries or export standalone <b>TMX</b> and <b>TBX</b> files for other projects or CAT tools.',
+        target: 'Para reutilizar tu memoria de traducción o glosario fuera de AlgoLoc, haz clic en <b>Gestionar</b> en el panel Memoria de traducción o Glosario a la derecha para editar entradas o exportar archivos <b>TMX</b> y <b>TBX</b> independientes para otros proyectos o herramientas TAO.'
+    },
+    {
+        source: 'Quick guide to localizing a document',
+        target: 'Guía rápida para localizar un documento'
+    },
+    {
+        source: '1 lantern is glowing along the pier.',
+        target: '1 farol brilla en el muelle.'
+    },
+    {
+        source: '{count} lanterns are glowing along the pier.',
+        target: '{count} faroles brillan en el muelle.'
+    },
+    {
+        source: 'Sharing a project with your team',
+        target: 'Compartir un proyecto con tu equipo'
+    },
+    {
+        source: 'Autumn Indie Book and Game Fair',
+        target: 'Feria de Otoño del Libro y Videojuego Independiente'
+    }
+];
+
+/**
+ * Builds the 12-unit populated EN-US -> ES-ES TMX memory matching exact and fuzzy tutorial rows.
+ * @returns {string}
+ */
+export function buildTutorialTmx() {
+    const units = TUTORIAL_TMX_UNITS.map(({ source, target }) => `    <tu>
+      <tuv xml:lang="en-US"><seg>${escapeXml(source)}</seg></tuv>
+      <tuv xml:lang="es-ES"><seg>${escapeXml(target)}</seg></tuv>
+    </tu>`).join('\n');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<tmx version="1.4">
+  <header creationtool="AlgoLoc" creationtoolversion="1.0" datatype="plaintext" segtype="sentence" adminlang="en-US" srclang="en-US" o-tmf="AlgoLoc"></header>
+  <body>
+${units}
+  </body>
+</tmx>`;
+}
+
+/** @type {Array<{ source: string, target: string, pos: string, definition: string, note?: string }>} */
+const TUTORIAL_TBX_ENTRIES = [
+    {
+        source: 'translation memory',
+        target: 'memoria de traducción',
+        pos: 'noun',
+        definition: 'Saved collection of previously translated pairs reused across documents.'
+    },
+    {
+        source: 'glossary',
+        target: 'glosario',
+        pos: 'noun',
+        definition: 'Approved list of key terms highlighted directly inside source segments.'
+    },
+    {
+        source: 'segment',
+        target: 'segmento',
+        pos: 'noun',
+        definition: 'Individual sentence or unit displayed in the editor for translation.'
+    },
+    {
+        source: 'tag',
+        target: 'etiqueta',
+        pos: 'noun',
+        definition: 'Formatting or code marker kept from the source file, such as bold or link tags.'
+    },
+    {
+        source: 'placeholder',
+        target: 'marcador de posición',
+        pos: 'noun',
+        definition: 'Represents text or numbers added automatically by a game, software, or website.',
+        note: 'Keep token names such as {shortcut} or {count} unchanged.'
+    },
+    {
+        source: 'source text',
+        target: 'texto de origen',
+        pos: 'noun',
+        definition: 'Original text shown on the left side of the editor.'
+    },
+    {
+        source: 'localization',
+        target: 'localización',
+        pos: 'noun',
+        definition: 'Adapting text, dates, formatting, and cultural references for a target audience.'
+    },
+    {
+        source: 'local model',
+        target: 'modelo local',
+        pos: 'noun',
+        definition: 'AI model running offline on your own hardware without cloud uploads.',
+        note: 'Runs on your own computer through LM Studio or Ollama.'
+    }
+];
+
+/**
+ * Builds the 8-entry populated EN-US -> ES-ES TBX-Basic glossary matching tutorial source terms.
+ * @returns {string}
+ */
+export function buildTutorialTbx() {
+    const concepts = TUTORIAL_TBX_ENTRIES.map((entry) => {
+        const noteXml = entry.note
+            ? `\n            <descrip type="note">${escapeXml(entry.note)}</descrip>`
+            : '';
+        return `      <conceptEntry>
+        <langSec xml:lang="en-US">
+          <termSec>
+            <term>${escapeXml(entry.source)}</term>
+            <termNote type="partOfSpeech">${escapeXml(entry.pos)}</termNote>
+            <descrip type="definition">${escapeXml(entry.definition)}</descrip>${noteXml}
+          </termSec>
+        </langSec>
+        <langSec xml:lang="es-ES">
+          <termSec><term>${escapeXml(entry.target)}</term></termSec>
+        </langSec>
+      </conceptEntry>`;
+    }).join('\n');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<tbx xmlns="urn:iso:std:iso:30042:ed-1" type="TBX-Basic" style="dca">
+  <tbxHeader>
+    <fileDesc>
+      <sourceDesc><p>AlgoLoc tutorial glossary</p></sourceDesc>
+    </fileDesc>
+  </tbxHeader>
+  <text>
+    <body>
+${concepts}
+    </body>
+  </text>
+</tbx>`;
+}
+
+/**
+ * Builds the 18-segment guided .algoloc bundle with segment 0 pre-validated plus
+ * bundled memory.tmx and glossary.tbx so TM matches and glossary hits load immediately.
+ * @returns {Promise<Uint8Array>}
+ */
+export async function buildAlgolocTourBytes() {
+    const { entries } = parseHtmlProject(TOUR_HTML);
+    const firstTranslation =
+        '¡Te damos la bienvenida a AlgoLoc, donde tu primera misión es traducir este texto en la columna derecha de la fila 1 y pulsar <b>Ctrl+Enter</b> para confirmarlo y avanzar!';
+
+    const documentBlocks = entries.map((entry, index) => {
+        const translation = index === 0 ? firstTranslation : '';
+        const wordCountTranslation = translation ? translation.split(/\s+/).filter(Boolean).length : 0;
+        const source = entry.sentenceSegments?.[0]?.original ?? entry.msgid;
+        const wordCountOriginal = entry.sentenceSegments?.[0]?.wordCountOriginal
+            ?? source.split(/\s+/).filter(Boolean).length;
+
+        return {
+            ...entry,
+            msgstr: translation,
+            sentenceSegments: [{
+                original: source,
+                translation,
+                wordCountOriginal,
+                wordCountTranslation,
+                isTranslated: Boolean(translation)
+            }]
+        };
+    });
+
+    const segments = documentBlocks.map((entry, index) => ({
+        blockId: index,
+        contextLabel: entry.tagPath || '',
+        sentenceIndex: 0,
+        source: entry.sentenceSegments[0].original,
+        target: entry.sentenceSegments[0].translation,
+        joinSuffix: '',
+        state: 'normal',
+        importFuzzy: false,
+        validated: index === 0,
+        propagatedFrom: '',
+        propagationLocked: false,
+        note: '',
+        aiDraft: false,
+        aiMeta: null,
+        reviewPreviousTarget: null
+    }));
+
+    const snapshot = {
+        version: ALGOLOC_VERSION,
+        project: {
+            name: 'algoloc-tour.html',
+            sourceLang: 'en-US',
+            targetLang: 'es-ES',
+            format: 'html',
+            fileName: 'algoloc-tour.html',
+            createdAt: Date.now(),
+            aiPreferences: {}
+        },
+        segments,
+        feedback: [],
+        documentBlocks,
+        formatState: { currentRawHtml: TOUR_HTML }
+    };
+
+    const zip = new JSZip();
+    zip.file('project.json', JSON.stringify(snapshot, null, 2));
+    zip.file('algoloc-tour.html', TOUR_HTML);
+    zip.file('memory.tmx', buildTutorialTmx());
+    zip.file('glossary.tbx', buildTutorialTbx());
+    return zip.generateAsync({ type: 'uint8array' });
+}

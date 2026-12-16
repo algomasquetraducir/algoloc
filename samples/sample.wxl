@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization xmlns="http://schemas.microsoft.com/wix/2006/localization" Culture="en-US">
+  <String Id="ProductName" Overridable="yes">AlgoLoc Installer</String>
+  <String Id="Manufacturer" Overridable="yes">AlgoLoc Team</String>
+  <String Id="WelcomeDlgTitle" Overridable="yes">Welcome to the AlgoLoc Setup Wizard</String>
+  <String Id="WelcomeDlgDescription" Overridable="yes">The Setup Wizard will install AlgoLoc on your computer. Click Next to continue or Cancel to exit the Setup Wizard.</String>
+  <String Id="InstallDlgTitle" Overridable="yes">Install AlgoLoc</String>
+  <String Id="InstallDlgDescription" Overridable="yes">Click Install to begin the installation. Click Back to review or change the settings.</String>
+  <String Id="FinishDlgTitle" Overridable="yes">Installation Complete</String>
+  <String Id="FinishDlgDescription" Overridable="yes">AlgoLoc has been successfully installed on your computer. Click Finish to close the Setup Wizard.</String>
+  <String Id="LicenseAgreementDlgTitle" Overridable="yes">End-User License Agreement</String>
+  <String Id="LicenseAgreementDlgDescription" Overridable="yes">Please read the following license agreement carefully.</String>
+  <String Id="ProgressDlgTextInstalling" Overridable="yes">Installing AlgoLoc...</String>
+  <String Id="ProgressDlgTextInstallComplete" Overridable="yes">Installation complete.</String>
+  <String Id="RepairDlgTitle" Overridable="yes">Repair AlgoLoc installation</String>
+  <String Id="RemoveDlgTitle" Overridable="yes">Uninstall AlgoLoc</String>
+  <String Id="ErrorDlgTitle" Overridable="yes">Setup Error</String>
+  <String Id="ErrorDlgDescription" Overridable="yes">Setup encountered an error and could not continue. Please try again or contact support.</String>
+</WixLocalization>

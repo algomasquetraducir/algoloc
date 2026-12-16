@@ -1,0 +1,22 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+#: torture.png
+msgctxt "ctx.torture"
+msgid "Line with <color=purple>tag</color> and \"quotes\""
+msgstr "Línea con <color=purple>etiqueta</color> y \"comillas\""
+
+msgid ""
+"Multiline "
+"source"
+msgstr ""
+"Fuente "
+"multilínea"
+
+msgid "Brace {var} and <br/> self-close"
+msgstr "Llave {var} y <br/> autocierre"
+
+msgid "Escaped\\nnot newline"
+msgstr "Escapado\\nno salto"

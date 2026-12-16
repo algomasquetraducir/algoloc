@@ -1,0 +1,188 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+
+#: 01.png
+msgid "Another day, and still no sign of this so-called <color=purple>Western Hero</color>."
+msgstr "Otro día más, y ni rastro de ese supuesto <color=purple>Héroe del Oeste</color>."
+
+#: 02.png
+msgid "Training used to be fun, but all we do now is memorize boring prophecies."
+msgstr "Antes entrenar molaba un montón, pero ahora solo memorizamos profecías que son un rollo."
+
+#: 03.png
+msgid "<color=red>Demon</color> army this and magic <color=cyan>scroll</color> that, nothing's happened in centuries, so why are we still hiding?"
+msgstr "Que si el ejército <color=red>demoníaco</color> tal, que si el <color=cyan>pergamino</color> mágico cual... No ha pasado nada en siglos, así que ¿por qué seguimos escondiéndonos?"
+
+#: 04.png
+msgid "I wish I could just leave this place and go explore the world!"
+msgstr "¡Ojalá pudiera largarme de aquí y explorar el mundo!"
+
+#: 05.png
+msgid "Gather around everyone, history lesson is about to begin!"
+msgstr "¡Acercaos todos, la clase de Historia va a comenzar!"
+
+#: 06.png
+msgid "Oh great, another lecture..."
+msgstr "Genial, otro sermón..."
+
+#: 07.png
+msgid "I guess I should at least show up this time."
+msgstr "Supongo que esta vez debería hacer al menos acto de presencia."
+
+#: 08.png
+msgid "Right on time to try the new course. Show us your <color=cyan>Cloudstep</color> technique! Jump, hit, jump!"
+msgstr "Llegas justo a tiempo para probar el nuevo circuito. ¡Muéstranos tu técnica del <color=cyan>Paso de Nube</color>! ¡Salta, golpea y vuelve a saltar!"
+
+#: 09.png
+msgid "Well, look who decided to grace us with their presence."
+msgstr "Vaya, mirad quién ha decidido honrarnos con su presencia."
+
+#: 10.png
+msgid "..."
+msgstr "..."
+
+#: 11.png
+msgid "Have you done your reading?"
+msgstr "¿Has hecho tus lecturas?"
+
+#: 12.png
+msgid "..."
+msgstr "..."
+
+#: 13.png
+msgid "Ever the rebel."
+msgstr "Tan rebelde como siempre."
+
+#: 14.png
+msgid "What's the point? All we do is rot in this hideout anyway!"
+msgstr "¿Para qué iba a hacerlo? ¡Si lo único que hacemos es pudrirnos en este escondite!"
+
+#: 15.png
+msgid "I see that the importance of our ancestors' wisdom is lost on you, but let me assure you that the threat of the <color=red>demon</color> army is very real, and should they--"
+msgstr "Veo que no comprendes la importancia de la sabiduría de nuestros ancestros, pero te aseguro que la amenaza del ejército <color=red>demoníaco</color> es muy real, y si llegara a..."
+
+#: 16.png
+msgid "!!!"
+msgstr "(!)"
+
+#: 17.png
+msgid "They have returned!!!"
+msgstr "¡¡¡Han vuelto!!!"
+
+#: 18.png
+msgid "This is all wrong, the <color=purple>Western Hero</color> was supposed to save us..."
+msgstr "No puede ser, se suponía que el <color=purple>Héroe del Oeste</color> nos salvaría..."
+
+#: 19.png
+msgid "Watch out!"
+msgstr "¡Cuidado!"
+
+#: 20.png
+msgid "Don't go....you.....you are not.....ready..."
+msgstr "No vayas... Aún... no estás... listo..."
+
+#: 21.png
+msgid "Burn it all! Bring the humans to their knees!"
+msgstr "¡Arrasadlo todo! ¡Poned a los humanos de rodillas!"
+
+#: 22.png
+msgid "Not so fast, big boy."
+msgstr "No tan rápido, grandullón."
+
+#: 23.png
+msgid "Oh, and who might you be?"
+msgstr "¿Y tú quién se supone que eres tú?"
+
+#: 24.png
+msgid "..."
+msgstr "..."
+
+#: 25.png
+msgid "Are you really all they've got?"
+msgstr "¿De verdad eres lo mejor que tienen?"
+
+#: 26.png
+msgid "..."
+msgstr "..."
+
+#: 27.png
+msgid "Pathetic! Prepare to die!!!"
+msgstr "¡Esto es patético! ¡Prepárate para morir!"
+
+#: 28.png
+msgid "That sound... IMPOSSIBLE!"
+msgstr "Ese sonido... ¡ES IMPOSIBLE!"
+
+#: 29.png
+msgid "It seems luck is with you this day..."
+msgstr "Parece que la suerte te sonríe..."
+
+#: 30.png
+msgid "<color=red>BARMA'THAZËL!</color>"
+msgstr "¡<color=red>BARMA'THAZËL</color>!"
+
+#: 31.png
+msgid "Yes, my <color=red>King</color>?"
+msgstr "¿Sí, mi <color=red>rey</color>?"
+
+#: 32.png
+msgid "Keep an eye on this worm!"
+msgstr "¡No le quites el ojo de encima a ese gusano!"
+
+#: 33.png
+msgid "Certainly, my <color=red>King</color>."
+msgstr "Que así sea, mi <color=red>rey</color>."
+
+#: 34.png
+msgid "Count your blessings, <color=purple>Ninja</color>! My minions will make short work of you in the <color=orange>Autumn Hills</color>."
+msgstr "¡Da gracias al cielo, <color=purple>ninja</color>! Mis esbirros acabarán contigo rápidamente en las <color=orange>Colinas Otoñales</color>."
+
+#: 35.png
+msgid "Are you... ?"
+msgstr "¿Tú no serás...?"
+
+#: 36.png
+msgid "The \"<color=purple>Western Hero</color>\"? Something like that."
+msgstr "¿El \"<color=purple>Héroe del Oeste</color>\"? Sí, algo así."
+
+#: 37.png
+msgid "To be honest, I got here way too late."
+msgstr "Para serte sincero, he llegado demasiado tarde."
+
+#: 38.png
+msgid "As you look like the most capable around here, I have a task of the utmost importance for you."
+msgstr "Como pareces ser el más capaz de por aquí, tengo una tarea de suma importancia para ti."
+
+#: 39.png
+msgid "Take this <color=cyan>scroll</color>, and carry it across the island."
+msgstr "Toma este <color=cyan>pergamino</color> y llévalo a través de la isla."
+
+#: 40.png
+msgid "You need to reach <color=orange>Glacial Peak</color>'s summit, where <color=purple>three sages</color> will be waiting for you."
+msgstr "Debes llegar a la cima del <color=orange>Pico Glacial</color>, donde <color=purple>tres sabios</color> te estarán esperando."
+
+#: 41.png
+msgid "But who are you? And why is this <color=cyan>scroll</color> important?"
+msgstr "Pero ¿quién eres? ¿Y por qué es tan importante este <color=cyan>pergamino</color>?"
+
+#: 42.png
+msgid "You'll find answers along the way."
+msgstr "Encontrarás las respuestas por el camino."
+
+#: 43.png
+msgid "Head for the village gate now, the shroud of night will be your only protection to make it through the <color=orange>Autumn Hills</color>."
+msgstr "Ahora dirígete a las puertas de la aldea. El manto de la noche será tu única protección para atravesar las <color=orange>Colinas Otoñales</color>."
+
+#: 44.png
+msgid "Godspeed, <color=purple>Messenger</color>!"
+msgstr "¡Que la suerte te acompañe, <color=purple>Mensajero</color>!"
+
+#: 45.png
+msgid "You got the <color=cyan>Scroll</color>!"
+msgstr "¡Has conseguido el <color=cyan>pergamino</color>!"
+
+#: 46.png
+msgid "You have been chosen to be <color=purple>The Messenger</color>, tasked with carrying the <color=cyan>scroll</color> across your cursed world."
+msgstr "Has sido elegido para ser <color=purple>El Mensajero</color>, cuya misión es llevar el <color=cyan>pergamino</color> a través de tu mundo maldito."

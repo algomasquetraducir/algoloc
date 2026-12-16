@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="ui-strings.json" source-language="en-US" target-language="es-ES" datatype="plaintext">
+    <body>
+      <trans-unit id="app.title">
+        <source>Maturity Demo</source>
+        <target>Demostración de madurez</target>
+      </trans-unit>
+      <trans-unit id="actions.save">
+        <source>Save changes</source>
+        <target>Guardar cambios</target>
+      </trans-unit>
+      <trans-unit id="messages.empty">
+        <source>No segments yet.</source>
+        <target>Todavía no hay segmentos.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

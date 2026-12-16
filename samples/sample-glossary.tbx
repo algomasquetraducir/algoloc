@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tbx xmlns="urn:iso:std:iso:30042:ed-1" type="TBX-Basic" style="dca">
+  <tbxHeader>
+    <fileDesc>
+      <sourceDesc><p>AlgoLoc glossary QA sample</p></sourceDesc>
+    </fileDesc>
+  </tbxHeader>
+  <text>
+    <body>
+      <conceptEntry>
+        <langSec xml:lang="en-US">
+          <termSec>
+            <term>bench press</term>
+            <termNote type="partOfSpeech">noun</termNote>
+            <descrip type="definition">Weight training exercise</descrip>
+            <descrip type="note">Compound term — longest match wins</descrip>
+          </termSec>
+        </langSec>
+        <langSec xml:lang="es-ES">
+          <termSec><term>press de banca</term></termSec>
+        </langSec>
+      </conceptEntry>
+      <conceptEntry>
+        <langSec xml:lang="en-US">
+          <termSec>
+            <term>bench</term>
+            <termNote type="partOfSpeech">noun</termNote>
+            <descrip type="definition">Weight bench</descrip>
+          </termSec>
+        </langSec>
+        <langSec xml:lang="es-ES">
+          <termSec><term>banco</term></termSec>
+        </langSec>
+      </conceptEntry>
+      <conceptEntry>
+        <langSec xml:lang="en-US">
+          <termSec>
+            <term>press</term>
+            <termNote type="partOfSpeech">noun</termNote>
+            <descrip type="definition">News media</descrip>
+          </termSec>
+        </langSec>
+        <langSec xml:lang="es-ES">
+          <termSec><term>prensa</term></termSec>
+        </langSec>
+      </conceptEntry>
+      <conceptEntry>
+        <langSec xml:lang="en-US">
+          <termSec>
+            <term>scroll</term>
+            <term>scrolls</term>
+            <termNote type="partOfSpeech">noun</termNote>
+            <descrip type="definition">Rolled document</descrip>
+            <descrip type="note">Plural variant imported as separate row</descrip>
+          </termSec>
+        </langSec>
+        <langSec xml:lang="es-ES">
+          <termSec><term>pergamino</term></termSec>
+        </langSec>
+      </conceptEntry>
+      <conceptEntry>
+        <langSec xml:lang="en-US">
+          <termSec>
+            <term>guardian</term>
+            <termNote type="partOfSpeech">noun</termNote>
+            <descrip type="definition">Protector or watcher</descrip>
+          </termSec>
+        </langSec>
+        <langSec xml:lang="es-ES">
+          <termSec><term>guardián</term></termSec>
+        </langSec>
+      </conceptEntry>
+    </body>
+  </text>
+</tbx>

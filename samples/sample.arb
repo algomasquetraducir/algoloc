@@ -1,0 +1,40 @@
+{
+  "@@locale": "en",
+  "appTitle": "AlgoLoc Demo",
+  "@appTitle": {
+    "description": "The title of the application"
+  },
+  "greeting": "Hello, {name}!",
+  "@greeting": {
+    "description": "Greeting shown to the user",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "farewell": "Goodbye, {name}! See you soon.",
+  "@farewell": {
+    "description": "Farewell message"
+  },
+  "itemsInCart": "{count, plural, =0{Your cart is empty} =1{You have 1 item} other{You have {count} items}}",
+  "@itemsInCart": {
+    "description": "Number of items in the shopping cart",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "saveButton": "Save",
+  "cancelButton": "Cancel",
+  "deleteButton": "Delete",
+  "editButton": "Edit",
+  "okButton": "OK",
+  "errorGeneric": "An unexpected error has occurred. Please try again.",
+  "errorNetwork": "Network connection lost.",
+  "confirmDelete": "Are you sure you want to delete this item?",
+  "settingsTitle": "Settings",
+  "languageLabel": "Language",
+  "themeLabel": "Theme"
+}

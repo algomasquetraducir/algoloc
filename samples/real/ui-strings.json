@@ -1,0 +1,9 @@
+{
+  "app.title": "Maturity Demo",
+  "app.tagline": "Public sample strings for AlgoLoc",
+  "actions.save": "Save changes",
+  "actions.cancel": "Cancel",
+  "actions.export_tmx": "Export translation memory",
+  "messages.empty": "No segments yet.",
+  "messages.done": "All segments validated."
+}

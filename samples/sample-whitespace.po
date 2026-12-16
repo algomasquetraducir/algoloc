@@ -1,0 +1,33 @@
+# AlgoLoc sample — whitespace QA (NBSP + line breaks)
+# Load this file, then enable Settings → Show spaces.
+# On main: · regular space | NBSP pill | → tab (with visual margin)
+# Line breaks are real multiline content (no ↵ marker on main yet).
+
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+# Double spaces between words (look for · ·)
+msgid "Double  space  between  words."
+msgstr "Doble  espacio  entre  palabras."
+
+# Non-breaking spaces (U+00A0 — look for blue °)
+msgid "Non-breaking spaces keep words together."
+msgstr "Los espacios duros mantienen unidas las palabras."
+
+# Tab between columns (look for →)
+msgid "Column one	Column two"
+msgstr "Columna uno	Columna dos"
+
+# Line break inside one segment (two lines in source and target)
+msgid ""
+"Line one in this segment.\n"
+"Line two in the same segment."
+msgstr ""
+"Línea uno en este segmento.\n"
+"Línea dos en el mismo segmento."
+
+# Mix: spaces, NBSP, tab, and line break
+msgid "Before after	tabbed, then break.\nNext line here."
+msgstr "Antes después	tabulado, luego salto.\nSiguiente línea aquí."

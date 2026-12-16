@@ -1,0 +1,22 @@
+# AlgoLoc maturity gettext demo.
+msgid ""
+msgstr ""
+"Project-Id-Version: algoloc-maturity 1.0\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Save changes"
+msgstr "Guardar cambios"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "No segments yet."
+msgstr "Todavía no hay segmentos."
+
+#. Translators: button on export dialog
+msgid "Export translation memory"
+msgstr "Exportar memoria de traducción"

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tmx version="1.4">
+  <header creationtool="AlgoLoc" creationtoolversion="1.0" creationdate="2026-01-01T00:00:00Z" datatype="plaintext" segtype="sentence" changeid="AlgoLoc" srclang="en-US" o-tmf="AlgoLoc" adminlang="en-US" targetlang="es-ES"></header>
+  <body>
+    <tu>
+      <prop type="x-context-pre">Intro</prop>
+      <prop type="x-context-post">Outro</prop>
+      <tuv xml:lang="en-US" creationid="AlgoLoc" changeid="AlgoLoc" creationdate="2026-01-01T00:00:00Z" lastusagedate="2026-01-01T00:00:00Z"><seg>Hello world</seg></tuv>
+      <tuv xml:lang="es-ES" creationid="AlgoLoc" changeid="AlgoLoc" creationdate="2026-01-01T00:00:00Z" lastusagedate="2026-01-01T00:00:00Z"><seg>Hola mundo</seg></tuv>
+    </tu>
+    <tu>
+      <tuv xml:lang="en-US" creationid="AlgoLoc" changeid="AlgoLoc" creationdate="2026-01-01T00:00:00Z" lastusagedate="2026-01-01T00:00:00Z"><seg>Save</seg></tuv>
+      <tuv xml:lang="es-ES" creationid="AlgoLoc" changeid="AlgoLoc" creationdate="2026-01-01T00:00:00Z" lastusagedate="2026-01-01T00:00:00Z"><seg>Guardar</seg></tuv>
+    </tu>
+  </body>
+</tmx>
