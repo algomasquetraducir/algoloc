@@ -3674,6 +3674,11 @@ msgctxt "shortcuts_platform_mac_hint"
 msgid "On a Mac, press Control (⌃), not Command (⌘)."
 msgstr "En un Mac, pulsa Control (⌃), no Comando (⌘)."
 
+#. Keyboard shortcuts modal: helper text shown on phones and tablets.
+msgctxt "shortcuts_touch_hint"
+msgid "Shortcuts need a physical keyboard. On a touch screen, use the buttons on each segment."
+msgstr "Los atajos necesitan un teclado físico. En una pantalla táctil, usa los botones de cada segmento."
+
 #. Keyboard shortcuts modal: helper text.
 msgctxt "shortcuts_recording_hint"
 msgid "Press the new key combination. Escape to cancel."

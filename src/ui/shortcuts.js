@@ -308,6 +308,13 @@ function renderShortcutsUI() {
         shortcutsEditor.appendChild(platformBadge);
     }
 
+    if (window.matchMedia?.('(hover: none) and (pointer: coarse)').matches) {
+        const touchHint = document.createElement('p');
+        touchHint.className = 'shortcuts-platform-hint';
+        touchHint.textContent = t('shortcuts_touch_hint');
+        shortcutsEditor.appendChild(touchHint);
+    }
+
     getShortcutsByCategory().forEach(({ category, actions }) => {
         const section = document.createElement('section');
         section.className = 'shortcuts-section';
