@@ -205,10 +205,13 @@ export function formatFixedShortcut(bindingKey, { platform } = {}) {
 /**
  * @param {KeyboardEvent|ShortcutBinding} event
  * @param {ShortcutBinding} config
+ * @param {{ platform?: string }} [options]
  * @returns {boolean}
  */
-export function shortcutEventMatches(event, config) {
+export function shortcutEventMatches(event, config, { platform } = {}) {
     if (!config?.key) return false;
+
+    if (isAltGraphText(event, platform)) return false;
 
     const configKey = normalizeShortcutKey(config.key);
     const eventKey = normalizeShortcutKey(event.key);
@@ -221,6 +224,21 @@ export function shortcutEventMatches(event, config) {
     }
 
     return event.ctrlKey === !!config.ctrlKey && event.metaKey === !!config.metaKey;
+}
+
+/**
+ * True when Ctrl+Alt is really AltGr typing a character (@, #, €) on Windows and Linux layouts.
+ * @param {KeyboardEvent|ShortcutBinding} event
+ * @param {string} [platform]
+ * @returns {boolean}
+ */
+function isAltGraphText(event, platform) {
+    if (typeof event.getModifierState === 'function' && event.getModifierState('AltGraph')) return true;
+    if (!event.ctrlKey || !event.altKey || isMacPlatform(platform)) return false;
+    if (typeof event.key !== 'string' || event.key.length !== 1) return false;
+
+    const codeKey = eventCodeToKey(event.code);
+    return codeKey !== '' && codeKey !== normalizeShortcutKey(event.key);
 }
 
 /**

@@ -205,5 +205,23 @@ assert(bindingNeedsModifier({ key: 'Enter', shiftKey: true }), 'shift alone is n
 assert(!bindingNeedsModifier({ key: 'F2' }), 'function key is fine on its own');
 assert(!bindingNeedsModifier({ key: 'a', altKey: true }), 'alt + letter is fine');
 
+console.log('\nAltGr typing');
+assert(
+    !shortcutEventMatches(
+        fakeKeyEvent({ key: '@', code: 'Digit2', ctrlKey: true, altKey: true }),
+        defaultShortcutConfig.insertTMMatch2,
+        { platform: 'win' }
+    ),
+    'AltGr+2 typing @ does not insert TM match 2'
+);
+assert(
+    shortcutEventMatches(
+        fakeKeyEvent({ key: '2', code: 'Digit2', ctrlKey: true, altKey: true }),
+        defaultShortcutConfig.insertTMMatch2,
+        { platform: 'win' }
+    ),
+    'Ctrl+Alt+2 still inserts TM match 2'
+);
+
 console.log(`\n${passed}/${total} passed${failed ? `, ${failed} failed` : ''}\n`);
 if (failed > 0) process.exit(1);
