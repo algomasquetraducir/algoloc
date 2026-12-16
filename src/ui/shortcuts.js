@@ -362,7 +362,7 @@ function renderShortcutsUI() {
 
     const refHint = document.createElement('p');
     refHint.className = 'shortcuts-reference-hint';
-    refHint.textContent = isMacPlatform()
+    refHint.textContent = isMacPlatform() && !isTouchOnly
         ? t('shortcuts_reference_mac_hint')
         : t('shortcuts_reference_hint');
     refSection.appendChild(refHint);
