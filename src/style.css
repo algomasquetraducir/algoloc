@@ -621,9 +621,9 @@
       overflow: hidden;
     }
 
-    .resizer-v { width: 10px; background-color: var(--bg-main); border-left: 1px solid var(--bg-tertiary); border-right: 1px solid var(--bg-tertiary); cursor: col-resize; z-index: 10; display: flex; align-items: center; justify-content: center; transition: background-color 0.2s; flex-shrink: 0; }
+    .resizer-v { width: 10px; background-color: var(--bg-main); border-left: 1px solid var(--bg-tertiary); border-right: 1px solid var(--bg-tertiary); cursor: col-resize; touch-action: none; z-index: 10; display: flex; align-items: center; justify-content: center; transition: background-color 0.2s; flex-shrink: 0; }
     .resizer-v::after { content: ''; width: 2px; height: 24px; background-color: var(--text-secondary); border-radius: 2px; opacity: 0.3; transition: all 0.2s; }
-    .resizer-h { height: 10px; background-color: var(--bg-main); border-top: 1px solid var(--bg-tertiary); border-bottom: 1px solid var(--bg-tertiary); cursor: row-resize; z-index: 10; display: flex; align-items: center; justify-content: center; transition: background-color 0.2s; flex-shrink: 0; }
+    .resizer-h { height: 10px; background-color: var(--bg-main); border-top: 1px solid var(--bg-tertiary); border-bottom: 1px solid var(--bg-tertiary); cursor: row-resize; touch-action: none; z-index: 10; display: flex; align-items: center; justify-content: center; transition: background-color 0.2s; flex-shrink: 0; }
     .resizer-h::after { content: ''; width: 24px; height: 2px; background-color: var(--text-secondary); border-radius: 2px; opacity: 0.3; transition: all 0.2s; }
     .resizer-v:hover, .resizer-v.resizing, .resizer-h:hover, .resizer-h.resizing { background-color: rgba(var(--accent-rgb), 0.06); }
     .resizer-v:hover::after, .resizer-h:hover::after, .resizer-v.resizing::after, .resizer-h.resizing::after { opacity: 1; background-color: var(--accent); }

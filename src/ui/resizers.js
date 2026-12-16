@@ -16,20 +16,20 @@ export function initEditorResizers() {
     let isResizingH = false;
     let splitMoved = false;
 
-    resizerV.addEventListener('mousedown', () => {
+    resizerV.addEventListener('pointerdown', () => {
         isResizingV = true;
         resizerV.classList.add('resizing');
         document.body.classList.add('is-col-resizing');
     });
 
-    resizerH.addEventListener('mousedown', () => {
+    resizerH.addEventListener('pointerdown', () => {
         isResizingH = true;
         splitMoved = false;
         resizerH.classList.add('resizing');
         document.body.classList.add('is-row-resizing');
     });
 
-    document.addEventListener('mousemove', (event) => {
+    document.addEventListener('pointermove', (event) => {
         if (isResizingV) {
             const newWidth = window.innerWidth - event.clientX;
             if (newWidth >= 250 && newWidth <= 600) {
@@ -48,7 +48,7 @@ export function initEditorResizers() {
         }
     });
 
-    document.addEventListener('mouseup', () => {
+    const stopResizing = () => {
         if (!isResizingV && !isResizingH) return;
 
         if (isResizingH && splitMoved) {
@@ -61,7 +61,10 @@ export function initEditorResizers() {
         resizerV.classList.remove('resizing');
         resizerH.classList.remove('resizing');
         document.body.classList.remove('is-col-resizing', 'is-row-resizing');
-    });
+    };
+
+    document.addEventListener('pointerup', stopResizing);
+    document.addEventListener('pointercancel', stopResizing);
 }
 
 /**
