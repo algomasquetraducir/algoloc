@@ -29,6 +29,7 @@ import {
     getShortcutsByCategory,
     bindingFromKeyboardEvent,
     usesCommandKeyOnCatAction,
+    bindingNeedsModifier,
     isGlobalShortcutEvent,
     fixedShortcutReference,
     shortcutSectionKeys,
@@ -178,6 +179,7 @@ function stopRecording() {
     recordingAction = null;
     globalShortcutsPaused = false;
     setRecordingBannerVisible(false);
+    setInlineNotice(document.querySelector('#shortcutsModal .shortcuts-modal-content'), '');
     document.querySelectorAll('.shortcuts-row .shortcut-edit-btn').forEach((btn) => {
         btn.disabled = false;
     });
@@ -226,6 +228,14 @@ function startRecording(action) {
         const binding = bindingFromKeyboardEvent(event);
         if (!binding) {
             if (display) display.textContent = t('shortcuts_press_keys');
+            return;
+        }
+
+        if (bindingNeedsModifier(binding)) {
+            setInlineNotice(
+                document.querySelector('#shortcutsModal .shortcuts-modal-content'),
+                t('shortcuts_needs_modifier')
+            );
             return;
         }
 
@@ -306,6 +316,13 @@ function renderShortcutsUI() {
         platformBadge.className = 'shortcuts-platform-hint';
         platformBadge.textContent = t('shortcuts_platform_mac_hint');
         shortcutsEditor.appendChild(platformBadge);
+    }
+
+    if (window.matchMedia?.('(hover: none) and (pointer: coarse)').matches) {
+        const touchHint = document.createElement('p');
+        touchHint.className = 'shortcuts-platform-hint';
+        touchHint.textContent = t('shortcuts_touch_hint');
+        shortcutsEditor.appendChild(touchHint);
     }
 
     getShortcutsByCategory().forEach(({ category, actions }) => {

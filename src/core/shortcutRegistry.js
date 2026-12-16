@@ -90,7 +90,8 @@ export const shortcutSectionKeys = {
 /** Category display order in the shortcuts panel. */
 export const shortcutCategoryOrder = ['navigation', 'validation', 'segment', 'tm_glossary', 'editor'];
 
-const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta']);
+const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']);
+const UNUSABLE_KEYS = new Set(['Unidentified', 'Process', 'Dead']);
 const TEXT_EDIT_KEYS = new Set(['c', 'v', 'x', 'z', 'a']);
 
 /**
@@ -204,10 +205,13 @@ export function formatFixedShortcut(bindingKey, { platform } = {}) {
 /**
  * @param {KeyboardEvent|ShortcutBinding} event
  * @param {ShortcutBinding} config
+ * @param {{ platform?: string }} [options]
  * @returns {boolean}
  */
-export function shortcutEventMatches(event, config) {
+export function shortcutEventMatches(event, config, { platform } = {}) {
     if (!config?.key) return false;
+
+    if (isAltGraphText(event, platform)) return false;
 
     const configKey = normalizeShortcutKey(config.key);
     const eventKey = normalizeShortcutKey(event.key);
@@ -220,6 +224,21 @@ export function shortcutEventMatches(event, config) {
     }
 
     return event.ctrlKey === !!config.ctrlKey && event.metaKey === !!config.metaKey;
+}
+
+/**
+ * True when Ctrl+Alt is really AltGr typing a character (@, #, €) on Windows and Linux layouts.
+ * @param {KeyboardEvent|ShortcutBinding} event
+ * @param {string} [platform]
+ * @returns {boolean}
+ */
+function isAltGraphText(event, platform) {
+    if (typeof event.getModifierState === 'function' && event.getModifierState('AltGraph')) return true;
+    if (!event.ctrlKey || !event.altKey || isMacPlatform(platform)) return false;
+    if (typeof event.key !== 'string' || event.key.length !== 1) return false;
+
+    const codeKey = eventCodeToKey(event.code);
+    return codeKey !== '' && codeKey !== normalizeShortcutKey(event.key);
 }
 
 /**
@@ -267,7 +286,7 @@ export function isGlobalShortcutEvent(event) {
  * @returns {ShortcutBinding|null}
  */
 export function bindingFromKeyboardEvent(event) {
-    if (MODIFIER_KEYS.has(event.key)) return null;
+    if (!event.key || MODIFIER_KEYS.has(event.key) || UNUSABLE_KEYS.has(event.key)) return null;
 
     return {
         ctrlKey: event.ctrlKey,
@@ -276,6 +295,16 @@ export function bindingFromKeyboardEvent(event) {
         shiftKey: event.shiftKey,
         key: event.key.length === 1 ? event.key.toLowerCase() : event.key
     };
+}
+
+/**
+ * A key on its own would fire while typing, so only function keys may skip the modifier.
+ * @param {ShortcutBinding} binding
+ * @returns {boolean}
+ */
+export function bindingNeedsModifier(binding) {
+    if (binding.ctrlKey || binding.metaKey || binding.altKey || binding.eitherModifier) return false;
+    return !/^F\d{1,2}$/.test(binding.key);
 }
 
 /**
@@ -330,18 +359,27 @@ export function mergeShortcutConfig(savedJson) {
 
     if (!savedJson) return finalConfig;
 
-    const savedConfig = JSON.parse(savedJson);
+    let savedConfig;
+    try {
+        savedConfig = JSON.parse(savedJson);
+    } catch {
+        return finalConfig;
+    }
+    if (!savedConfig || typeof savedConfig !== 'object') return finalConfig;
+
     if (savedConfig.toggleSegmentNote && !savedConfig.toggleSegmentComment) {
         savedConfig.toggleSegmentComment = savedConfig.toggleSegmentNote;
     }
 
     Object.keys(savedConfig).forEach((action) => {
-        if (Object.prototype.hasOwnProperty.call(defaultShortcutConfig, action)) {
-            finalConfig[action] = savedConfig[action];
+        const binding = savedConfig[action];
+        if (Object.prototype.hasOwnProperty.call(defaultShortcutConfig, action) && typeof binding?.key === 'string') {
+            finalConfig[action] = binding;
         }
     });
 
-    if (finalConfig.focusEditorFilter?.key?.toLowerCase() === 'f') {
+    const filterBinding = finalConfig.focusEditorFilter;
+    if (filterBinding.key.toLowerCase() === 'f' && !filterBinding.altKey && !filterBinding.shiftKey) {
         finalConfig.focusEditorFilter = { ...defaultShortcutConfig.focusEditorFilter };
     }
 
