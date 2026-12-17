@@ -11,7 +11,9 @@ import {
     isTextEditingChord,
     getShortcutsByCategory,
     bindingFromKeyboardEvent,
-    bindingNeedsModifier
+    bindingNeedsModifier,
+    isAppleTouchDevice,
+    isHandheldDevice
 } from '../src/core/shortcutRegistry.js';
 
 let passed = 0;
@@ -242,6 +244,14 @@ assertEqual(
     'Alt + F',
     'keeps a custom filter shortcut on F'
 );
+
+console.log('\nplatform detection');
+assert(isAppleTouchDevice({ platform: 'iPhone', maxTouchPoints: 5 }), 'iPhone is an Apple touch device');
+assert(isAppleTouchDevice({ platform: 'MacIntel', maxTouchPoints: 5 }), 'iPad reporting MacIntel is an Apple touch device');
+assert(!isAppleTouchDevice({ platform: 'MacIntel', maxTouchPoints: 0 }), 'Mac is not an Apple touch device');
+assert(!isAppleTouchDevice({ platform: 'Win32', maxTouchPoints: 10 }), 'Windows touch laptop is not an Apple touch device');
+assert(isHandheldDevice({ platform: 'Linux armv81', userAgent: 'Mozilla/5.0 (Linux; Android 14)' }), 'Android is handheld');
+assert(!isHandheldDevice({ platform: 'Win32', maxTouchPoints: 10, userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }), 'Windows touch laptop is not handheld');
 
 console.log(`\n${passed}/${total} passed${failed ? `, ${failed} failed` : ''}\n`);
 if (failed > 0) process.exit(1);

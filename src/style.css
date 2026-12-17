@@ -5905,6 +5905,12 @@ body.ai-job-locked #editor-container .text-box.target-editor {
   white-space: nowrap;
 }
 
+@media (max-width: 560px) {
+  .ai-wizard-modal-actions {
+    flex-wrap: wrap;
+  }
+}
+
 .ai-wizard-footer-error {
   margin: 0;
   font-size: var(--text-size-base);
