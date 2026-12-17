@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.2 · December 17, 2026
+
+- Changed `View > Count characters…` default expansion allowance from 30% to 0% so target counts match the source length 1:1 out of the box, stopped auto-saving the untouched default on startup, and updated the `−` / `+` buttons to step by 5%
+
 ## v1.1.1 · December 17, 2026
 
 - Added a quiet update indicator on the start screen header for returning users (a small ciruela dot on Changelog, accented clickable version badge, and localized "What's new" hover tooltip that clears once Changelog is opened; hidden for first-time visitors)
