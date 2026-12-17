@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://algoloc.algomasquetraducir.com/sitemap.xml

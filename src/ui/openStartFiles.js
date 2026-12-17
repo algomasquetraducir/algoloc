@@ -34,7 +34,20 @@ function readEntry(entry) {
                 resolve([]);
                 return;
             }
-            entry.file((file) => resolve([file]), () => resolve([]));
+            const relPath = String(entry.fullPath || '').replace(/^\/+/, '');
+            entry.file((file) => {
+                if (relPath && !file.webkitRelativePath) {
+                    try {
+                        Object.defineProperty(file, '_relativePath', {
+                            value: relPath,
+                            configurable: true
+                        });
+                    } catch {
+                        // Ignore read-only environments; pairing falls back to file.name.
+                    }
+                }
+                resolve([file]);
+            }, () => resolve([]));
             return;
         }
         if (!entry.isDirectory) {
@@ -122,7 +135,10 @@ export async function openStartFiles(fileList) {
             targetLang: targetEl?.value || targetEl?.dataset?.value || ''
         });
         const { openScreenshotFiles } = await import('./screenshotRoom.js');
-        await openScreenshotFiles(plan.needsSetup ? images : plan.pairs, { setup: plan.needsSetup });
+        await openScreenshotFiles(plan.needsSetup ? plan.unmatched : plan.pairs, {
+            setup: plan.needsSetup,
+            initialPairs: plan.needsSetup ? plan.pairs : []
+        });
         return;
     }
 

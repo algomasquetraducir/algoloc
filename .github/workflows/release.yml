@@ -145,7 +145,7 @@ jobs:
           # Resolving that SAN directly to FTP_SERVER's IP keeps strict TLS + CA verification on.
           TLS_HOST="dinahosting.espacioseguro.com"
 
-          for file in favicon.svg .htaccess index.html version.json; do
+          for file in favicon.svg og-card.png robots.txt sitemap.xml llms.txt .htaccess index.html version.json; do
             if [ -f "dist/$file" ]; then
               echo "Uploading $file..."
               curl --ipv4 --ssl-reqd --tlsv1.2 --ftp-pasv --fail --show-error --silent \

@@ -31,7 +31,7 @@ To run or modify the source code on your computer (requires [Node.js](https://no
 ```bash
 npm install
 npm run dev    # start local server at http://localhost:5183
-npm test       # run all 54 test suites
+npm test       # run all 56 test suites
 npm run build  # build the single-file offline version in dist/index.html
 ```
 
