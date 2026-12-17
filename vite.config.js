@@ -182,6 +182,8 @@ dns.setDefaultResultOrder('ipv4first');
  *                `npm run preview -- --port 9999`
  */
 export default defineConfig(({ command }) => {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
+  const appVersion = String(pkg.version || '').trim();
   const buildId =
     command === 'build'
       ? `al-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -190,7 +192,8 @@ export default defineConfig(({ command }) => {
   return {
     base: '',
     define: {
-      __ALGOLOC_BUILD_ID__: JSON.stringify(buildId)
+      __ALGOLOC_BUILD_ID__: JSON.stringify(buildId),
+      __ALGOLOC_APP_VERSION__: JSON.stringify(appVersion)
     },
     server: {
       host: '127.0.0.1',

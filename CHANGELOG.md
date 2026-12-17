@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.1 · December 17, 2026
+
+- Added a quiet update indicator on the start screen header for returning users (a small ciruela dot on Changelog, accented clickable version badge, and localized "What's new" hover tooltip that clears once Changelog is opened; hidden for first-time visitors)
+
 ## v1.1.0 · December 17, 2026
 
 - Redesigned Screenshot Review (LQA) onboarding and review flow: quiet mode switcher to a dedicated LQA drop card on the start screen, subfolder (`en/` + `es/`, `source/` + `target/`) and language-prefix auto-pairing, single-pair direct Review view, compact Review-style issue cards with explicit Save/Cancel and inline card delete, in-place `Mark as no issues` toggle, sticky bottom screen navigation with status picker, and reliable `Hide marks` / `Show marks` + download confirmation toast
