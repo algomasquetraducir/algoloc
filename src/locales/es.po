@@ -562,7 +562,7 @@ msgstr ".idml"
 #. Start screen drop zone and supported file formats grid: label or message.
 msgctxt "format_group_shots_folder"
 msgid "Choose a folder"
-msgstr "Elige una carpeta"
+msgstr "Elegir una carpeta"
 
 #. Start screen drop zone and supported file formats grid: label or message.
 msgctxt "editor_format_sample_docx"
@@ -4767,11 +4767,6 @@ msgstr[0] "1 problema"
 msgstr[1] "{n} problemas"
 
 #. Screenshot Room visual LQA tool: label or message.
-msgctxt "shot_no_issues"
-msgid "No issues"
-msgstr "Sin problemas"
-
-#. Screenshot Room visual LQA tool: label or message.
 msgctxt "shot_source_toggle"
 msgid "Source"
 msgstr "Origen"
@@ -4893,8 +4888,8 @@ msgstr "Captura siguiente (Flecha derecha)"
 
 #. Screenshot Room visual LQA tool: label or message.
 msgctxt "shot_tip_clear"
-msgid "Mark this screenshot as reviewed, with no issues (N)"
-msgstr "Marcar esta captura como revisada sin problemas (N)"
+msgid "Mark or unmark this screenshot as reviewed with no issues (N)"
+msgstr "Marca o desmarca esta captura como revisada sin problemas (N)"
 
 #. Screenshot Room visual LQA tool: label or message.
 msgctxt "shot_tip_peek"
@@ -4945,11 +4940,6 @@ msgstr "Destino"
 msgctxt "shot_pair"
 msgid "{current} of {total}"
 msgstr "{current} de {total}"
-
-#. Screenshot Room visual LQA tool: label or message.
-msgctxt "shot_empty"
-msgid "No issues logged on this screenshot yet."
-msgstr "Todavía no hay problemas registrados en esta captura."
 
 #. Screenshot Room visual LQA tool: label or message. Keep {n}.
 msgctxt "shot_mark"
@@ -5259,20 +5249,35 @@ msgctxt "resizer_tm_panel_aria"
 msgid "Resize translation memory panel"
 msgstr "Cambiar el alto del panel de memoria"
 
-#. Start screen drop zone and supported file formats grid: visual LQA strip description.
-msgctxt "editor_drop_lqa_lead"
-msgid "Screenshot review (LQA): compare original and translated screens and mark visual issues."
-msgstr "Revisión de capturas (LQA): compara pantallas originales y traducidas y señala errores visuales."
+#. Start screen drop zone: calm button below the LQA drop hero to browse for a screenshot folder.
+msgctxt "editor_drop_lqa_folder"
+msgid "Choose a folder"
+msgstr "Elegir una carpeta"
 
-#. Start screen drop zone and supported file formats grid: action link to open screenshot files.
-msgctxt "editor_drop_lqa_open"
-msgid "Open screenshots"
-msgstr "Abrir capturas"
+#. Start screen drop zone: heading of the swappable LQA screenshot drop card.
+msgctxt "editor_drop_lqa_title"
+msgid "Drop screenshots or a folder here, or click to choose files."
+msgstr "Suelta capturas o una carpeta aquí, o haz clic para elegir archivos."
 
-#. Start screen drop zone and supported file formats grid: action link to open sample LQA pair.
-msgctxt "editor_drop_lqa_sample"
-msgid "Try example"
-msgstr "Ver ejemplo"
+#. Start screen drop zone: quiet prompt below the file translation card to switch to screenshot LQA.
+msgctxt "editor_drop_lqa_switch_prompt"
+msgid "Want to run a linguistic quality review (LQA) with screenshots?"
+msgstr "¿Quieres hacer un control de calidad lingüístico (LQA) con capturas?"
+
+#. Start screen drop zone: button to switch the start card into screenshot LQA mode.
+msgctxt "editor_drop_lqa_switch_cta"
+msgid "Review screenshots"
+msgstr "Revisar capturas"
+
+#. Start screen drop zone: quiet prompt below the LQA card to switch back to file translation.
+msgctxt "editor_drop_files_switch_prompt"
+msgid "Translating a file instead?"
+msgstr "¿Prefieres traducir un archivo?"
+
+#. Start screen drop zone: button to switch the start card back to file translation mode.
+msgctxt "editor_drop_files_switch_cta"
+msgid "Back to file translation"
+msgstr "Volver a la traducción de archivos"
 
 #. Screenshot Room visual LQA tool: toolbar button.
 msgctxt "shot_hide_marks"
@@ -5281,13 +5286,96 @@ msgstr "Ocultar marcas"
 
 #. Screenshot Room visual LQA tool: hover tooltip.
 msgctxt "shot_tip_hide_marks"
-msgid "Temporarily hide pins and boxes on the target screenshot"
-msgstr "Oculta temporalmente los marcadores y recuadros sobre la captura de destino"
+msgid "Temporarily hide pins and boxes on the target screenshot (H)"
+msgstr "Oculta temporalmente los marcadores y recuadros sobre la captura de destino (H)"
 
-#. Screenshot Room visual LQA tool: button to return to the issue list.
-msgctxt "shot_all_issues"
-msgid "All issues"
-msgstr "Todos los problemas"
+#. Screenshot Room visual LQA tool: hover tooltip when marks are hidden.
+msgctxt "shot_tip_show_marks"
+msgid "Show pins and boxes on the target screenshot again (H)"
+msgstr "Muestra de nuevo los marcadores y recuadros sobre la captura de destino (H)"
+
+#. Screenshot Room visual LQA tool: compose form heading for a newly placed pin or area. Keep {n}.
+msgctxt "shot_form_new_title"
+msgid "New issue {n}"
+msgstr "Nuevo problema {n}"
+
+#. Screenshot Room visual LQA tool: compose form heading when editing an existing issue. Keep {n}.
+msgctxt "shot_form_edit_title"
+msgid "Edit issue {n}"
+msgstr "Editar problema {n}"
+
+#. Screenshot Room visual LQA tool: primary button to save the active issue form.
+msgctxt "shot_save"
+msgid "Save"
+msgstr "Guardar"
+
+#. Screenshot Room visual LQA tool: hover tooltip on the edit pencil button of a saved issue card.
+msgctxt "shot_edit_tip"
+msgid "Edit issue"
+msgstr "Editar el problema"
+
+#. Screenshot Room visual LQA tool: empty sidebar card heading before any issues are added.
+msgctxt "shot_empty_title"
+msgid "No issues yet"
+msgstr "Sin problemas todavía"
+
+#. Screenshot Room visual LQA tool: empty sidebar card instructions for first-time LQA reviewers.
+msgctxt "shot_empty_guide"
+msgid "Click anywhere on the Target screenshot to place a pin, or drag to mark an area. If everything looks good, mark it below."
+msgstr "Haz clic en cualquier punto de la captura de destino para colocar un marcador, o arrastra para señalar un área. Si todo está bien, márcala abajo."
+
+#. Screenshot Room visual LQA tool: sidebar button to mark a screen reviewed with no issues.
+msgctxt "shot_mark_clear"
+msgid "Mark as no issues"
+msgstr "Marcar sin problemas"
+
+#. Screenshot Room visual LQA tool: sidebar button when the screen is marked clear.
+msgctxt "shot_marked_clear"
+msgid "Marked as no issues"
+msgstr "Marcada sin problemas"
+
+#. Screenshot Room visual LQA tool: sidebar card heading when a screen is marked clear.
+msgctxt "shot_cleared_title"
+msgid "Marked as no issues"
+msgstr "Marcada sin problemas"
+
+#. Screenshot Room visual LQA tool: sidebar card note when a screen is marked clear.
+msgctxt "shot_cleared_guide"
+msgid "This screenshot is marked as clear. Click Target anytime to log an issue, or click again to undo."
+msgstr "Esta captura está marcada como correcta. Haz clic en el destino para añadir un problema o pulsa de nuevo para deshacer."
+
+#. Screenshot Room visual LQA tool: accessible label for the bottom screen selector dropdown.
+msgctxt "shot_screen_select_aria"
+msgid "Jump to screenshot"
+msgstr "Ir a una captura"
+
+#. Screenshot Room visual LQA tool: toast confirmation after downloading the HTML report.
+msgctxt "shot_report_downloaded"
+msgid "LQA report downloaded"
+msgstr "Informe LQA descargado"
+
+#. Start screen drop zone: subline inside LQA drop card describing what LQA does and local privacy.
+msgctxt "editor_drop_lqa_desc"
+msgid "Compare original and translated screens side by side, pin issues, and export a report. Your files stay on this computer."
+msgstr "Compara pantallas originales y traducidas lado a lado, marca problemas y exporta un informe. Tus archivos no salen de este ordenador."
+
+#. Start screen drop zone: pill label in the LQA drop card whose tooltip explains how pairing works.
+msgctxt "editor_drop_lqa_pairing_toggle"
+msgid "How screenshots are paired"
+msgstr "Cómo se emparejan las capturas"
+
+#. Start screen drop zone: hover/focus tooltip explaining screenshot auto-pairing and manual pairing fallback.
+msgctxt "editor_drop_lqa_pairing_tip"
+msgid ""
+"Subfolders: en/01.png + es/01.png, source/ + target/\n"
+"Filenames: Source_01 + Target_01, screen_en + screen_es\n"
+"\n"
+"Other names open a quick manual pairing step."
+msgstr ""
+"Subcarpetas: en/01.png + es/01.png, origen/ + destino/\n"
+"Nombres: Source_01 + Target_01, pantalla_en + pantalla_es\n"
+"\n"
+"Cualquier otro nombre abre un paso rápido para emparejarlas."
 
 #. Screenshot Room visual LQA tool: placeholder text in list and report when an issue has no comment.
 msgctxt "shot_no_comment"
@@ -5320,15 +5408,47 @@ msgid "Issues"
 msgstr "Problemas"
 
 
-#. Start screen drop zone and supported file formats grid: info tooltip explaining LQA screenshot pairing.
-msgctxt "editor_drop_lqa_help"
-msgid "Open two screenshots of the same screen (original and translation) or a folder. Files named Source_01.png and Target_01.png (or screen_en.png and screen_es.png) pair automatically; other files open a quick pairing step."
-msgstr "Abre dos capturas de la misma pantalla (origen y traducción) o una carpeta. Los archivos llamados Source_01.png y Target_01.png (o pantalla_en.png y pantalla_es.png) se emparejan solos; con otros nombres se abre un paso rápido para emparejarlos."
-
 #. Screenshot Room visual LQA tool: toolbar button when marks are hidden.
 msgctxt "shot_show_marks"
 msgid "Show marks"
 msgstr "Mostrar marcas"
+
+#. Screenshot Room visual LQA tool: setup status when pairs are balanced and ready. Plural forms (n). Keep {n}.
+msgctxt "shot_setup_ready"
+msgid "1 pair ready to review"
+msgid_plural "{n} pairs ready to review"
+msgstr[0] "1 par listo para revisar"
+msgstr[1] "{n} pares listos para revisar"
+
+#. Screenshot Room visual LQA tool: setup status when sides do not match yet. Keep {sources}, {targets}.
+msgctxt "shot_setup_counts"
+msgid "{sources} source, {targets} target. Match the same number on both sides."
+msgstr "{sources} de origen, {targets} de destino. Coloca el mismo número en ambos lados."
+
+#. Screenshot Room visual LQA tool: setup toolbar button to add more screenshots.
+msgctxt "shot_setup_add"
+msgid "Add screenshots"
+msgstr "Añadir capturas"
+
+#. Screenshot Room visual LQA tool: setup toolbar button to swap source and target columns.
+msgctxt "shot_setup_swap"
+msgid "Swap sides"
+msgstr "Intercambiar lados"
+
+#. Screenshot Room visual LQA tool: empty source slot placeholder in manual pairing.
+msgctxt "shot_setup_empty_source"
+msgid "Choose Source on an unassigned screenshot"
+msgstr "Elige Origen en una captura sin asignar"
+
+#. Screenshot Room visual LQA tool: empty target slot placeholder in manual pairing.
+msgctxt "shot_setup_empty_target"
+msgid "Choose Target on an unassigned screenshot"
+msgstr "Elige Destino en una captura sin asignar"
+
+#. Screenshot Room visual LQA tool: zoom button label with active percentage. Keep {pct}.
+msgctxt "shot_zoom_pct"
+msgid "Zoom ({pct}%)"
+msgstr "Ampliar ({pct} %)"
 
 #. QA checks panel: button label after QA has run at least once.
 msgctxt "editor_qa_run_again_btn"

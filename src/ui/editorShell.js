@@ -173,8 +173,41 @@ function initDropZone() {
     const dropZone = document.getElementById('main-drop-zone');
     const dropContainer = document.getElementById('drop-zone-container');
     const fileInput = document.getElementById('sourceFile');
+    const filesPane = document.getElementById('drop-mode-files');
+    const lqaPane = document.getElementById('drop-mode-lqa');
+    const modePrompt = document.getElementById('drop-mode-prompt');
+    const modeToggle = document.getElementById('drop-mode-toggle');
 
     const openFilePicker = () => fileInput?.click();
+    const openScreenshotPicker = () => document.getElementById('screenshotFilesInput')?.click();
+
+    const setDropMode = (mode) => {
+        const isLqa = mode === 'lqa';
+        if (dropZone) dropZone.dataset.dropMode = isLqa ? 'lqa' : 'files';
+        if (filesPane) filesPane.hidden = isLqa;
+        if (lqaPane) lqaPane.hidden = !isLqa;
+        const promptKey = isLqa ? 'editor_drop_files_switch_prompt' : 'editor_drop_lqa_switch_prompt';
+        const ctaKey = isLqa ? 'editor_drop_files_switch_cta' : 'editor_drop_lqa_switch_cta';
+        if (modePrompt) {
+            modePrompt.setAttribute('data-i18n', promptKey);
+            modePrompt.textContent = t(promptKey);
+        }
+        if (modeToggle) {
+            modeToggle.setAttribute('data-i18n', ctaKey);
+            modeToggle.textContent = t(ctaKey);
+        }
+        const shotNote = document.getElementById('drop-shot-note');
+        if (shotNote) {
+            shotNote.hidden = true;
+            shotNote.textContent = '';
+        }
+    };
+
+    modeToggle?.addEventListener('click', (event) => {
+        const nextMode = dropZone?.dataset.dropMode === 'lqa' ? 'files' : 'lqa';
+        setDropMode(nextMode);
+        if (event.detail > 0) modeToggle.blur();
+    });
 
     const handleFile = async (fileList) => {
         await openStartFiles(fileList);
@@ -182,6 +215,11 @@ function initDropZone() {
     };
 
     dropZone?.addEventListener('click', (event) => {
+        if (dropZone.dataset.dropMode === 'lqa') {
+            if (event.target.closest('.drop-lqa-folder-row, #drop-lqa-example-slot, .drop-lqa-pairing, button')) return;
+            openScreenshotPicker();
+            return;
+        }
         if (event.target.closest('#drop-example-slot, .format-chip')) return;
         openFilePicker();
     });
@@ -202,6 +240,13 @@ function initDropZone() {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             openFilePicker();
+        }
+    });
+
+    document.getElementById('drop-lqa-hero')?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openScreenshotPicker();
         }
     });
 

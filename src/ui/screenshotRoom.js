@@ -1,12 +1,15 @@
 // Screenshot LQA. Pictures open this room. A document does not.
 
-import source01 from '../../samples/screenshots/source-01.svg?raw';
-import source02 from '../../samples/screenshots/source-02.svg?raw';
-import target01 from '../../samples/screenshots/target-01.svg?raw';
-import target02 from '../../samples/screenshots/target-02.svg?raw';
 import { t, tp } from '../core/i18n.js';
 import { downloadBlob } from '../core/fileManager.js';
 import { createProject, getDb } from '../core/db.js';
+import { isImageFile } from '../core/screenshotPairs.js';
+import {
+    resolveEscapeAction,
+    shouldInterceptWheel,
+    clampPan,
+    formatZoomLabel
+} from '../core/screenshotState.js';
 import { createListPicker } from './listPicker.js';
 import {
     FEEDBACK_CATEGORIES,
@@ -20,11 +23,11 @@ import {
 } from '../core/feedbackTaxonomy.js';
 import { buildScreenshotReportHtml, reportFilename } from '../core/screenshotReport.js';
 import { createInfoHintButton } from './aiDomHelpers.js';
+import { hideTooltip } from './tooltip.js';
+import { showToast } from './toast.js';
 
-const SAMPLE_PAIRS = [
-    { sourceName: 'source-01.svg', targetName: 'target-01.svg', sourceText: source01, targetText: target01 },
-    { sourceName: 'source-02.svg', targetName: 'target-02.svg', sourceText: source02, targetText: target02 }
-];
+const EDIT_PENCIL_SVG =
+    '<svg class="feedback-item-edit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
 /** @type {Array<{ source: string, target: string, sourceName: string, targetName: string }>} */
 let pairs = [];
@@ -48,7 +51,10 @@ let spaceDown = false;
 let layoutMode = 'side';
 let peekingSource = false;
 let hideMarks = false;
-let deleteArmed = false;
+/** @type {number|null} */
+let deleteArmedId = null;
+/** @type {{ id: number, isNew: boolean, snapshot: { category: string, severity: string, text: string, shouldRead: string, updatedAt: number }|null }|null} */
+let editing = null;
 /** @type {number|null} */
 let activeId = null;
 let nextId = 1;
@@ -109,7 +115,8 @@ function resetSession() {
     layoutMode = 'side';
     peekingSource = false;
     hideMarks = false;
-    deleteArmed = false;
+    deleteArmedId = null;
+    editing = null;
     activeId = null;
     nextId = 1;
     marks = [];
@@ -163,6 +170,11 @@ function activeMark() {
     return marks.find((mark) => mark.id === activeId && mark.pair === pairIndex) || null;
 }
 
+function editingMark() {
+    if (!editing) return null;
+    return marks.find((mark) => mark.id === editing.id && mark.pair === pairIndex) || null;
+}
+
 function tipButton(action, label, tip, extra = '') {
     return `<button type="button" class="btn-secondary btn-panel-action" data-shot="${action}" data-tooltip="${escapeHtml(tip)}" aria-label="${escapeHtml(label)}"${extra}>${escapeHtml(label)}</button>`;
 }
@@ -173,7 +185,18 @@ function currentProjectDisplayTitle() {
 
 function paintChrome() {
     const back = document.getElementById('screenshot-room-back');
-    if (back) back.textContent = t(view === 'review' ? 'shot_back_pictures' : 'shot_back');
+    if (back) back.textContent = t(view === 'review' && pairs.length > 1 ? 'shot_back_pictures' : 'shot_back');
+    const subtitle = document.getElementById('screenshot-room-subtitle');
+    if (subtitle) {
+        const title = view !== 'setup' ? currentProjectDisplayTitle() : '';
+        const base = title && title !== t('shot_title') ? title : '';
+        const progress = view !== 'setup' && pairs.length > 1
+            ? t('shot_progress', { done: reviewedCount(), total: pairs.length })
+            : '';
+        const text = [base, progress].filter(Boolean).join(' · ');
+        subtitle.hidden = !text;
+        subtitle.textContent = text;
+    }
     const body = document.querySelector('.screenshot-room-body');
     const reviewing = view === 'review';
     body?.classList.toggle('is-overview', view !== 'review');
@@ -183,11 +206,6 @@ function paintChrome() {
     if (side) side.hidden = !reviewing;
     const report = document.getElementById('screenshot-room-report');
     if (report) report.hidden = view === 'setup';
-    const hint = document.getElementById('screenshot-hint');
-    if (hint) {
-        hint.hidden = true;
-        hint.textContent = '';
-    }
     const root = document.getElementById('screenshot-room');
     if (root && !root.hidden) {
         document.title = `${t('shot_title')} · AlgoLoc`;
@@ -224,12 +242,29 @@ function slotCard(item, side, index) {
       </figure>`;
 }
 
+function setupStatusText(ready) {
+    if (ready) return tp('shot_setup_ready', setupSources.length, { n: setupSources.length });
+    if (setupSources.length > 0 || setupTargets.length > 0) {
+        return t('shot_setup_counts', { sources: setupSources.length, targets: setupTargets.length });
+    }
+    return t('shot_setup_need');
+}
+
+function setupPlaceholder(side) {
+    const key = side === 'source' ? 'shot_setup_empty_source' : 'shot_setup_empty_target';
+    return `<div class="shot-setup-placeholder">${escapeHtml(t(key))}</div>`;
+}
+
 function paintSetup() {
     const stage = document.getElementById('screenshot-stage');
     if (!stage) return;
     stage.className = 'screenshot-stage is-setup';
     const ready = setupSources.length > 0 && setupSources.length === setupTargets.length;
-    const poolCards = pool.map((item) => `
+    const hasAssigned = setupSources.length > 0 || setupTargets.length > 0;
+    const poolSection = pool.length > 0
+        ? `
+      <h3 class="shot-setup-heading">${escapeHtml(t('shot_setup_pool'))}</h3>
+      <div class="shot-setup-pool">${pool.map((item) => `
       <figure class="shot-setup-card">
         <img src="${item.url}" alt="${escapeHtml(item.name)}">
         <figcaption>${escapeHtml(item.name)}</figcaption>
@@ -237,24 +272,38 @@ function paintSetup() {
           <button type="button" class="btn-secondary btn-panel-action" data-shot="to-source" data-id="${item.id}" data-tooltip="${escapeHtml(t('shot_use_source_tip'))}">${escapeHtml(t('shot_use_source'))}</button>
           <button type="button" class="btn-secondary btn-panel-action" data-shot="to-target" data-id="${item.id}" data-tooltip="${escapeHtml(t('shot_use_target_tip'))}">${escapeHtml(t('shot_use_target'))}</button>
         </span>
-      </figure>`).join('');
+      </figure>`).join('')}</div>`
+        : '';
+
+    const rowCount = Math.max(1, setupSources.length, setupTargets.length);
+    const pairRows = [];
+    for (let idx = 0; idx < rowCount; idx += 1) {
+        const srcItem = setupSources[idx];
+        const tgtItem = setupTargets[idx];
+        pairRows.push(`
+        <div class="shot-setup-pair-row">
+          ${srcItem ? slotCard(srcItem, 'source', idx) : setupPlaceholder('source')}
+          ${tgtItem ? slotCard(tgtItem, 'target', idx) : setupPlaceholder('target')}
+        </div>`);
+    }
+
     stage.innerHTML = `
       <div class="shot-overview-head">
         <p class="shot-overview-lead">${escapeHtml(t('shot_setup_lead'))}</p>
         <p class="shot-setup-names">${escapeHtml(t('shot_setup_names'))}</p>
-        <p class="shot-overview-progress">${escapeHtml(ready ? t('shot_progress', { done: 0, total: setupSources.length }) : t('shot_setup_need'))}</p>
+        <p class="shot-overview-progress">${escapeHtml(setupStatusText(ready))}</p>
+        <div class="shot-setup-toolbar">
+          <button type="button" class="btn-secondary btn-panel-action" data-shot="setup-add">${escapeHtml(t('shot_setup_add'))}</button>
+          <button type="button" class="btn-secondary btn-panel-action" data-shot="setup-swap"${hasAssigned ? '' : ' disabled'}>${escapeHtml(t('shot_setup_swap'))}</button>
+        </div>
       </div>
-      <h3 class="shot-setup-heading">${escapeHtml(t('shot_setup_pool'))}</h3>
-      <div class="shot-setup-pool">${poolCards || ''}</div>
-      <div class="shot-setup-columns">
-        <section class="shot-setup-column">
+      ${poolSection}
+      <div class="shot-setup-pairs">
+        <div class="shot-setup-pairs-head">
           <h3 class="shot-setup-heading">${escapeHtml(t('shot_source'))}</h3>
-          <div class="shot-setup-slots">${setupSources.map((item, idx) => slotCard(item, 'source', idx)).join('')}</div>
-        </section>
-        <section class="shot-setup-column">
           <h3 class="shot-setup-heading">${escapeHtml(t('shot_target'))}</h3>
-          <div class="shot-setup-slots">${setupTargets.map((item, idx) => slotCard(item, 'target', idx)).join('')}</div>
-        </section>
+        </div>
+        ${pairRows.join('')}
       </div>
       <div class="shot-setup-footer">
         <button type="button" class="btn-primary" data-shot="setup-review"${ready ? '' : ' disabled'}>${escapeHtml(t('shot_setup_review'))}</button>
@@ -273,11 +322,11 @@ function markShapes(side) {
     }).join('');
 }
 
-function cardHtml(side, src) {
+function cardHtml(side, src, fileName = '') {
     const label = t(side === 'source' ? 'shot_source' : 'shot_target');
     return `
       <figure class="shot-card" data-side="${side}">
-        <figcaption class="shot-card-label">${escapeHtml(label)}</figcaption>
+        <figcaption class="shot-card-label"><span class="shot-card-side">${escapeHtml(label)}</span>${fileName ? `<span class="shot-card-filename">${escapeHtml(fileName)}</span>` : ''}</figcaption>
         <div class="shot-frame" data-side="${side}"${side === 'target' ? ' tabindex="0"' : ''}>
           <div class="shot-zoom" style="transform: translate(${panX}px, ${panY}px) scale(${scale})">
             <img src="${src}" alt="${escapeHtml(label)}" draggable="false">
@@ -299,6 +348,38 @@ function stageStateClasses() {
     return classes.join(' ');
 }
 
+function buildScreenPicker() {
+    const options = pairs.map((pair, idx) => {
+        const name = pair.targetName || pair.sourceName || t('shot_pair', { current: idx + 1, total: pairs.length });
+        const kind = pairKind(idx);
+        const status = kind === 'clear' ? `✓ ${statusLabel(idx)}` : statusLabel(idx);
+        return {
+            value: String(idx),
+            label: `${idx + 1}/${pairs.length} · ${name} · ${status}`
+        };
+    });
+    return createListPicker({
+        id: 'shot-screen-picker',
+        value: String(pairIndex),
+        ariaLabel: t('shot_screen_select_aria'),
+        className: 'list-picker--shot list-picker--shot-nav',
+        options,
+        onChange: (value) => {
+            const nextIdx = Number(value);
+            if (!Number.isFinite(nextIdx) || nextIdx === pairIndex || nextIdx < 0 || nextIdx >= pairs.length) {
+                return;
+            }
+            settleActiveEdit();
+            pairIndex = nextIdx;
+            activeId = null;
+            deleteArmedId = null;
+            hideMarks = false;
+            resetZoom();
+            paint({ preserveFocus: false });
+        }
+    });
+}
+
 function paintStage() {
     const stage = document.getElementById('screenshot-stage');
     if (!stage) return;
@@ -307,33 +388,37 @@ function paintStage() {
     const marksHere = pairMarks();
     if (!marksHere.length) hideMarks = false;
     stage.className = stageStateClasses();
-    const clearBtn = marksHere.length
-        ? ''
-        : tipButton('clear', t('shot_no_issues'), t('shot_tip_clear'));
+    stage.style.setProperty('--shot-scale', String(scale));
     const peekBtn = layoutMode === 'single'
         ? tipButton('peek', t('shot_source_toggle'), t('shot_tip_peek'), ` aria-pressed="${peekingSource ? 'true' : 'false'}"`)
         : '';
     const toggleMarksLabel = hideMarks ? t('shot_show_marks') : t('shot_hide_marks');
+    const toggleMarksTip = hideMarks ? t('shot_tip_show_marks') : t('shot_tip_hide_marks');
+    const zoomLabel = formatZoomLabel(scale, t);
+    const pagerHtml = pairs.length > 1
+        ? `
+      <div class="shot-pager">
+        ${tipButton('prev', t('shot_prev'), t('shot_tip_prev'), pairIndex === 0 ? ' disabled' : '')}
+        <div class="shot-pager-picker-slot"></div>
+        ${tipButton('next', t('shot_next'), t('shot_tip_next'), pairIndex === pairs.length - 1 ? ' disabled' : '')}
+      </div>`
+        : '';
     stage.innerHTML = `
       <div class="shot-nav">
-        <div class="shot-nav-pair">
-          ${tipButton('prev', t('shot_prev'), t('shot_tip_prev'), pairIndex === 0 ? ' disabled' : '')}
-          <span class="shot-nav-count">${escapeHtml(t('shot_pair', { current: pairIndex + 1, total: pairs.length }))}</span>
-          ${tipButton('next', t('shot_next'), t('shot_tip_next'), pairIndex === pairs.length - 1 ? ' disabled' : '')}
-        </div>
+        <p class="shot-review-hint">${escapeHtml(t('shot_hint'))}</p>
         <div class="shot-nav-tools">
           ${tipButton('layout', t('shot_side'), t('shot_tip_side'), ` aria-pressed="${layoutMode === 'side' ? 'true' : 'false'}"`)}
           ${peekBtn}
-          ${tipButton('hide-marks', toggleMarksLabel, t('shot_tip_hide_marks'), ` aria-pressed="${hideMarks ? 'true' : 'false'}"${marksHere.length ? '' : ' disabled'}`)}
-          ${tipButton('zoom', t('shot_zoom'), t('shot_tip_zoom'), ` aria-pressed="${scale > 1 ? 'true' : 'false'}"`)}
-          ${clearBtn}
+          ${tipButton('hide-marks', toggleMarksLabel, toggleMarksTip, ` aria-pressed="${hideMarks ? 'true' : 'false'}"${marksHere.length ? '' : ' disabled'}`)}
+          ${tipButton('zoom', zoomLabel, t('shot_tip_zoom'), ` aria-pressed="${scale > 1 ? 'true' : 'false'}"`)}
         </div>
       </div>
-      <p class="shot-review-hint">${escapeHtml(t('shot_hint'))}</p>
       <div class="shot-cards">
-        ${cardHtml('source', pair.source)}
-        ${cardHtml('target', pair.target)}
-      </div>`;
+        ${cardHtml('source', pair.source, pair.sourceName)}
+        ${cardHtml('target', pair.target, pair.targetName)}
+      </div>${pagerHtml}`;
+    const pickerSlot = stage.querySelector('.shot-pager-picker-slot');
+    if (pickerSlot) pickerSlot.appendChild(buildScreenPicker());
 }
 
 function fieldLabel(text) {
@@ -358,211 +443,278 @@ function setHint(button, key) {
     button.setAttribute('aria-label', text);
 }
 
-function renderSidebarIssueList(form) {
-    const items = pairMarks();
-    if (!items.length) {
-        const empty = document.createElement('p');
-        empty.className = 'shot-empty';
-        empty.textContent = t('shot_empty');
+function renderSidebarCards(form) {
+    const allMarks = pairMarks();
+    const savedItems = allMarks.filter((item) => !(editing?.isNew && editing.id === item.id));
+    if (!savedItems.length) {
+        if (editing) return;
+        const isCleared = cleared.has(pairIndex);
+        const empty = document.createElement('div');
+        empty.className = `shot-empty-card${isCleared ? ' is-cleared' : ''}`;
+        const emptyTitle = document.createElement('p');
+        emptyTitle.className = 'rw-form-title';
+        emptyTitle.textContent = t(isCleared ? 'shot_cleared_title' : 'shot_empty_title');
+        const emptyGuide = document.createElement('p');
+        emptyGuide.className = 'shot-empty';
+        emptyGuide.textContent = t(isCleared ? 'shot_cleared_guide' : 'shot_empty_guide');
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'btn-secondary btn-panel-action shot-clear-btn';
+        clearBtn.dataset.shot = 'clear';
+        clearBtn.setAttribute('aria-pressed', isCleared ? 'true' : 'false');
+        clearBtn.setAttribute('data-cleared', isCleared ? 'true' : 'false');
+        clearBtn.setAttribute('data-tooltip', t('shot_tip_clear'));
+        clearBtn.textContent = t(isCleared ? 'shot_marked_clear' : 'shot_mark_clear');
+        empty.append(emptyTitle, emptyGuide, clearBtn);
         form.appendChild(empty);
         return;
     }
+
+    const section = document.createElement('div');
+    section.className = 'shot-cards-section';
     const heading = document.createElement('p');
     heading.className = 'rw-form-title';
-    heading.textContent = tp('shot_status_issues', items.length, { n: items.length });
-    form.appendChild(heading);
+    heading.textContent = tp('shot_status_issues', savedItems.length, { n: savedItems.length });
+    section.appendChild(heading);
 
-    const list = document.createElement('ul');
+    const list = document.createElement('div');
     list.className = 'shot-issue-list';
-    items.forEach((item, index) => {
-        const li = document.createElement('li');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'shot-issue-item';
-        btn.dataset.pin = String(item.id);
+    savedItems.forEach((item) => {
+        const number = allMarks.findIndex((m) => m.id === item.id) + 1;
+        const sevClass = item.category === 'kudos' ? 'kudos' : (item.severity || 'minor');
+        const card = document.createElement('article');
+        card.className = `shot-issue-card severity-${sevClass}${item.id === activeId ? ' is-active' : ''}`;
+        card.dataset.cardId = String(item.id);
+        card.tabIndex = 0;
 
+        const header = document.createElement('header');
+        header.className = 'shot-card-header';
+
+        const left = document.createElement('div');
+        left.className = 'shot-card-head-left';
         const badge = document.createElement('span');
         badge.className = 'shot-issue-badge';
-        badge.textContent = String(index + 1);
-
-        const body = document.createElement('span');
-        body.className = 'shot-issue-body';
-
+        badge.textContent = String(number);
         const meta = document.createElement('span');
         meta.className = 'shot-issue-meta';
         const cat = t(feedbackCategoryLabelKey(item.category));
         const sev = item.category === 'kudos' ? '' : ` · ${t(feedbackSeverityLabelKey(item.severity))}`;
         meta.textContent = `${cat}${sev}`;
+        left.append(badge, meta);
 
-        const text = document.createElement('span');
-        text.className = 'shot-issue-text';
-        const preview = String(item.text || '').trim() || String(item.shouldRead || '').trim();
-        text.textContent = preview || t('shot_no_comment');
-        if (!preview) text.classList.add('is-muted');
+        const actions = document.createElement('div');
+        actions.className = 'shot-card-actions';
 
-        body.append(meta, text);
-        btn.append(badge, body);
-        li.appendChild(btn);
-        list.appendChild(li);
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn-icon shot-card-edit';
+        editBtn.dataset.shot = 'edit-mark';
+        editBtn.dataset.id = String(item.id);
+        editBtn.setAttribute('data-tooltip', t('shot_edit_tip'));
+        editBtn.setAttribute('aria-label', t('shot_edit_tip'));
+        editBtn.innerHTML = EDIT_PENCIL_SVG;
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-icon shot-card-delete';
+        delBtn.dataset.shot = 'arm-delete-card';
+        delBtn.dataset.id = String(item.id);
+        delBtn.setAttribute('data-tooltip', t('shot_remove'));
+        delBtn.setAttribute('aria-label', t('shot_remove'));
+        delBtn.textContent = '✕';
+
+        actions.append(editBtn, delBtn);
+        header.append(left, actions);
+        card.appendChild(header);
+
+        const commentText = String(item.text || '').trim();
+        const shouldText = String(item.shouldRead || '').trim();
+        if (commentText || !shouldText) {
+            const bodyText = document.createElement('p');
+            bodyText.className = 'shot-card-comment';
+            bodyText.textContent = commentText || t('shot_no_comment');
+            if (!commentText) bodyText.classList.add('is-muted');
+            card.appendChild(bodyText);
+        }
+        if (shouldText) {
+            const shouldLine = document.createElement('p');
+            shouldLine.className = 'shot-card-should';
+            const labelStrong = document.createElement('strong');
+            labelStrong.textContent = `${t('shot_should')}: `;
+            shouldLine.append(labelStrong, document.createTextNode(shouldText));
+            card.appendChild(shouldLine);
+        }
+
+        const added = formatWhen(item.createdAt);
+        const updated = formatWhen(item.updatedAt);
+        const timeBits = [];
+        if (added) timeBits.push(t('shot_added', { when: added }));
+        if (updated && updated !== added) timeBits.push(t('shot_updated', { when: updated }));
+        if (timeBits.length) {
+            const timeEl = document.createElement('p');
+            timeEl.className = 'shot-meta';
+            timeEl.textContent = timeBits.join(' · ');
+            card.appendChild(timeEl);
+        }
+
+        if (deleteArmedId === item.id) {
+            const confirmWrap = document.createElement('div');
+            confirmWrap.className = 'shot-card-delete-confirm';
+            const ask = document.createElement('p');
+            ask.className = 'shot-delete-ask';
+            ask.textContent = t('shot_delete_ask');
+            const row = document.createElement('div');
+            row.className = 'shot-delete-row';
+            const yes = document.createElement('button');
+            yes.type = 'button';
+            yes.className = 'btn-secondary btn-panel-action rw-delete';
+            yes.dataset.shot = 'confirm-delete-card';
+            yes.dataset.id = String(item.id);
+            yes.textContent = t('shot_delete_yes');
+            const no = document.createElement('button');
+            no.type = 'button';
+            no.className = 'btn-secondary btn-panel-action';
+            no.dataset.shot = 'cancel-delete';
+            no.textContent = t('shot_delete_cancel');
+            row.append(yes, no);
+            confirmWrap.append(ask, row);
+            card.appendChild(confirmWrap);
+        }
+
+        list.appendChild(card);
     });
-    form.appendChild(list);
+    section.appendChild(list);
+    form.appendChild(section);
 }
 
 function paintForm() {
     const form = document.getElementById('screenshot-form');
     if (!form) return;
     form.replaceChildren();
-    const mark = activeMark();
-    if (!mark) {
-        renderSidebarIssueList(form);
-        return;
-    }
-    const number = pairMarks().findIndex((item) => item.id === mark.id) + 1;
-    const headRow = document.createElement('div');
-    headRow.className = 'shot-form-head';
-    const title = document.createElement('p');
-    title.className = 'rw-form-title';
-    title.textContent = t('shot_mark', { n: number });
-    const allIssuesBtn = document.createElement('button');
-    allIssuesBtn.type = 'button';
-    allIssuesBtn.className = 'shot-back-list-btn';
-    allIssuesBtn.dataset.shot = 'all-issues';
-    allIssuesBtn.textContent = t('shot_all_issues');
-    headRow.append(title, allIssuesBtn);
-    form.appendChild(headRow);
+    const mark = editingMark();
+    if (mark) {
+        const number = pairMarks().findIndex((item) => item.id === mark.id) + 1;
+        const compose = document.createElement('div');
+        compose.className = 'shot-compose-card';
 
-    const categoryHint = createInfoHintButton(t(feedbackCategoryHintKey(mark.category)));
-    const categoryPicker = createListPicker({
-        id: 'shot-category',
-        value: mark.category,
-        ariaLabel: t('shot_category'),
-        className: 'list-picker--shot',
-        options: FEEDBACK_CATEGORIES.map((id) => ({
-            value: id,
-            label: t(`feedback_category_${id}`)
-        })),
-        onChange: (value) => {
-            mark.category = value;
-            mark.updatedAt = Date.now();
-            setHint(categoryHint, feedbackCategoryHintKey(value));
-            const severityField = form.querySelector('[data-shot-severity-field]');
-            const hide = value === 'kudos';
-            if (severityField) {
-                severityField.hidden = hide;
-                severityField.classList.toggle('is-hidden', hide);
+        const title = document.createElement('p');
+        title.className = 'rw-form-title';
+        title.textContent = t(editing?.isNew ? 'shot_form_new_title' : 'shot_form_edit_title', { n: number });
+        compose.appendChild(title);
+
+        const categoryHint = createInfoHintButton(t(feedbackCategoryHintKey(mark.category)));
+        const categoryPicker = createListPicker({
+            id: 'shot-category',
+            value: mark.category,
+            ariaLabel: t('shot_category'),
+            className: 'list-picker--shot',
+            options: FEEDBACK_CATEGORIES.map((id) => ({
+                value: id,
+                label: t(`feedback_category_${id}`)
+            })),
+            onChange: (value) => {
+                mark.category = value;
+                mark.updatedAt = Date.now();
+                setHint(categoryHint, feedbackCategoryHintKey(value));
+                const severityField = form.querySelector('[data-shot-severity-field]');
+                const hide = value === 'kudos';
+                if (severityField) {
+                    severityField.hidden = hide;
+                    severityField.classList.toggle('is-hidden', hide);
+                }
             }
-            void persistNow();
-        }
-    });
-    const categoryField = document.createElement('div');
-    categoryField.className = 'shot-field';
-    const categoryRow = document.createElement('div');
-    categoryRow.className = 'shot-picker-row';
-    categoryRow.append(categoryPicker, categoryHint);
-    categoryField.append(fieldLabel(t('shot_category')), categoryRow);
-    form.appendChild(categoryField);
+        });
+        const categoryField = document.createElement('div');
+        categoryField.className = 'shot-field';
+        const categoryRow = document.createElement('div');
+        categoryRow.className = 'shot-picker-row';
+        categoryRow.append(categoryPicker, categoryHint);
+        categoryField.append(fieldLabel(t('shot_category')), categoryRow);
+        compose.appendChild(categoryField);
 
-    const severityHint = createInfoHintButton(t(feedbackSeverityHintKey(mark.severity)));
-    const severityField = document.createElement('div');
-    severityField.className = 'shot-field';
-    severityField.dataset.shotSeverityField = '1';
-    const hideSeverity = mark.category === 'kudos';
-    severityField.hidden = hideSeverity;
-    severityField.classList.toggle('is-hidden', hideSeverity);
-    const severityRow = document.createElement('div');
-    severityRow.className = 'shot-picker-row';
-    severityRow.append(createListPicker({
-        id: 'shot-severity',
-        value: mark.severity,
-        ariaLabel: t('shot_severity'),
-        className: 'list-picker--shot',
-        options: FEEDBACK_SEVERITIES.map((id) => ({
-            value: id,
-            label: t(`feedback_severity_${id}`)
-        })),
-        onChange: (value) => {
-            mark.severity = value;
-            mark.updatedAt = Date.now();
-            setHint(severityHint, feedbackSeverityHintKey(value));
-            void persistNow();
-        }
-    }), severityHint);
-    severityField.append(fieldLabel(t('shot_severity')), severityRow);
-    form.appendChild(severityField);
+        const severityHint = createInfoHintButton(t(feedbackSeverityHintKey(mark.severity)));
+        const severityField = document.createElement('div');
+        severityField.className = 'shot-field';
+        severityField.dataset.shotSeverityField = '1';
+        const hideSeverity = mark.category === 'kudos';
+        severityField.hidden = hideSeverity;
+        severityField.classList.toggle('is-hidden', hideSeverity);
+        const severityRow = document.createElement('div');
+        severityRow.className = 'shot-picker-row';
+        severityRow.append(createListPicker({
+            id: 'shot-severity',
+            value: mark.severity,
+            ariaLabel: t('shot_severity'),
+            className: 'list-picker--shot',
+            options: FEEDBACK_SEVERITIES.map((id) => ({
+                value: id,
+                label: t(`feedback_severity_${id}`)
+            })),
+            onChange: (value) => {
+                mark.severity = value;
+                mark.updatedAt = Date.now();
+                setHint(severityHint, feedbackSeverityHintKey(value));
+            }
+        }), severityHint);
+        severityField.append(fieldLabel(t('shot_severity')), severityRow);
+        compose.appendChild(severityField);
 
-    const commentWrap = document.createElement('label');
-    commentWrap.className = 'shot-field';
-    const commentLabel = fieldLabel(t('shot_comment'));
-    commentLabel.id = 'shot-comment-label';
-    commentWrap.appendChild(commentLabel);
-    const comment = document.createElement('textarea');
-    comment.id = 'shot-comment';
-    comment.value = mark.text || '';
-    comment.placeholder = t('shot_comment_placeholder');
-    comment.setAttribute('aria-labelledby', 'shot-comment-label');
-    commentWrap.appendChild(comment);
-    form.appendChild(commentWrap);
+        const commentWrap = document.createElement('label');
+        commentWrap.className = 'shot-field';
+        const commentLabel = fieldLabel(t('shot_comment'));
+        commentLabel.id = 'shot-comment-label';
+        commentWrap.appendChild(commentLabel);
+        const comment = document.createElement('textarea');
+        comment.id = 'shot-comment';
+        comment.value = mark.text || '';
+        comment.placeholder = t('shot_comment_placeholder');
+        comment.setAttribute('aria-labelledby', 'shot-comment-label');
+        commentWrap.appendChild(comment);
+        compose.appendChild(commentWrap);
 
-    const shouldWrap = document.createElement('div');
-    shouldWrap.className = 'shot-field';
-    const shouldHeader = document.createElement('div');
-    shouldHeader.className = 'shot-field-label-row';
-    const shouldLabel = document.createElement('label');
-    shouldLabel.className = 'shot-field-label';
-    shouldLabel.htmlFor = 'shot-should';
-    shouldLabel.id = 'shot-should-label';
-    shouldLabel.textContent = t('shot_should');
-    const shouldCount = document.createElement('span');
-    shouldCount.className = 'shot-char-count';
-    shouldCount.id = 'shot-should-count';
-    shouldCount.textContent = formatShouldCount(mark.shouldRead || '');
-    shouldHeader.append(shouldLabel, shouldCount);
-    const shouldInput = document.createElement('input');
-    shouldInput.type = 'text';
-    shouldInput.id = 'shot-should';
-    shouldInput.value = mark.shouldRead || '';
-    shouldInput.placeholder = t('shot_should_placeholder');
-    shouldInput.setAttribute('aria-labelledby', 'shot-should-label');
-    shouldWrap.append(shouldHeader, shouldInput);
-    form.appendChild(shouldWrap);
+        const shouldWrap = document.createElement('div');
+        shouldWrap.className = 'shot-field';
+        const shouldHeader = document.createElement('div');
+        shouldHeader.className = 'shot-field-label-row';
+        const shouldLabel = document.createElement('label');
+        shouldLabel.className = 'shot-field-label';
+        shouldLabel.htmlFor = 'shot-should';
+        shouldLabel.id = 'shot-should-label';
+        shouldLabel.textContent = t('shot_should');
+        const shouldCount = document.createElement('span');
+        shouldCount.className = 'shot-char-count';
+        shouldCount.id = 'shot-should-count';
+        shouldCount.textContent = formatShouldCount(mark.shouldRead || '');
+        shouldHeader.append(shouldLabel, shouldCount);
+        const shouldInput = document.createElement('input');
+        shouldInput.type = 'text';
+        shouldInput.id = 'shot-should';
+        shouldInput.value = mark.shouldRead || '';
+        shouldInput.placeholder = t('shot_should_placeholder');
+        shouldInput.setAttribute('aria-labelledby', 'shot-should-label');
+        shouldWrap.append(shouldHeader, shouldInput);
+        compose.appendChild(shouldWrap);
 
-    const meta = document.createElement('p');
-    meta.className = 'shot-meta';
-    const added = formatWhen(mark.createdAt);
-    const updated = formatWhen(mark.updatedAt);
-    const bits = [];
-    if (added) bits.push(t('shot_added', { when: added }));
-    if (updated && updated !== added) bits.push(t('shot_updated', { when: updated }));
-    meta.textContent = bits.join(' · ');
-    if (meta.textContent) form.appendChild(meta);
+        const actions = document.createElement('div');
+        actions.className = 'shot-form-actions';
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'submit';
+        saveBtn.className = 'btn-primary shot-save-btn';
+        saveBtn.id = 'shot-save-btn';
+        saveBtn.textContent = t('shot_save');
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn-secondary btn-panel-action';
+        cancelBtn.id = 'shot-cancel-btn';
+        cancelBtn.dataset.shot = 'cancel-edit';
+        cancelBtn.textContent = t('shot_delete_cancel');
+        actions.append(saveBtn, cancelBtn);
+        compose.appendChild(actions);
 
-    if (deleteArmed) {
-        const ask = document.createElement('p');
-        ask.className = 'shot-delete-ask';
-        ask.textContent = t('shot_delete_ask');
-        form.appendChild(ask);
-        const row = document.createElement('div');
-        row.className = 'shot-delete-row';
-        const yes = document.createElement('button');
-        yes.type = 'button';
-        yes.className = 'btn-secondary btn-panel-action rw-delete';
-        yes.dataset.shot = 'confirm-delete';
-        yes.textContent = t('shot_delete_yes');
-        const no = document.createElement('button');
-        no.type = 'button';
-        no.className = 'btn-secondary btn-panel-action';
-        no.dataset.shot = 'cancel-delete';
-        no.textContent = t('shot_delete_cancel');
-        row.append(yes, no);
-        form.appendChild(row);
-    } else {
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'btn-secondary btn-panel-action rw-delete';
-        remove.dataset.shot = 'arm-delete';
-        remove.textContent = t('shot_remove');
-        form.appendChild(remove);
+        form.appendChild(compose);
     }
+
+    renderSidebarCards(form);
 }
 
 function captureFocus() {
@@ -619,7 +771,7 @@ function paint({ preserveFocus = true } = {}) {
 }
 
 function readFormIntoMark() {
-    const mark = activeMark();
+    const mark = editingMark();
     if (!mark) return;
     const comment = document.getElementById('shot-comment');
     if (comment instanceof HTMLTextAreaElement) mark.text = comment.value;
@@ -635,14 +787,81 @@ function isMarkBlank(mark) {
     return Boolean(mark) && !String(mark.text || '').trim() && !String(mark.shouldRead || '').trim();
 }
 
-function removeActiveMark() {
-    marks = marks.filter((mark) => mark.id !== activeId);
-    activeId = null;
-    deleteArmed = false;
+function removeMarkById(id) {
+    marks = marks.filter((mark) => mark.id !== id);
+    if (activeId === id) activeId = null;
+    if (editing?.id === id) editing = null;
+    if (deleteArmedId === id) deleteArmedId = null;
+    if (!pairMarks().length) hideMarks = false;
     void persistNow();
 }
 
+function settleActiveEdit({ discardBlank = true } = {}) {
+    if (!editing) return;
+    readFormIntoMark();
+    const mark = editingMark();
+    const id = editing.id;
+    const wasNew = editing.isNew;
+    editing = null;
+    if (discardBlank && wasNew && isMarkBlank(mark)) {
+        removeMarkById(id);
+        return;
+    }
+    void persistNow();
+}
+
+function startEditMark(id, { isNew = false } = {}) {
+    if (editing && editing.id !== id) {
+        settleActiveEdit();
+    }
+    const mark = marks.find((item) => item.id === id && item.pair === pairIndex);
+    if (!mark) return;
+    const snapshot = isNew
+        ? null
+        : {
+            category: mark.category,
+            severity: mark.severity,
+            text: mark.text || '',
+            shouldRead: mark.shouldRead || '',
+            updatedAt: Number(mark.updatedAt || 0)
+        };
+    activeId = mark.id;
+    editing = { id: mark.id, isNew, snapshot };
+    deleteArmedId = null;
+    hideMarks = false;
+}
+
+function saveActiveEdit() {
+    const mark = editingMark();
+    if (!editing || !mark) return;
+    readFormIntoMark();
+    mark.updatedAt = Date.now();
+    activeId = mark.id;
+    editing = null;
+    deleteArmedId = null;
+    void persistNow();
+    paint({ preserveFocus: false });
+}
+
+function cancelActiveEdit() {
+    if (!editing) return;
+    const id = editing.id;
+    const wasNew = editing.isNew;
+    const snapshot = editing.snapshot;
+    editing = null;
+    deleteArmedId = null;
+    if (wasNew) {
+        removeMarkById(id);
+    } else if (snapshot) {
+        const mark = marks.find((item) => item.id === id);
+        if (mark) Object.assign(mark, snapshot);
+        void persistNow();
+    }
+    paint({ preserveFocus: false });
+}
+
 function addMark(partial) {
+    settleActiveEdit();
     cleared.delete(pairIndex);
     hideMarks = false;
     const now = Date.now();
@@ -664,11 +883,9 @@ function addMark(partial) {
         updatedAt: now,
         ...partial
     });
-    activeId = id;
-    deleteArmed = false;
+    startEditMark(id, { isNew: true });
     paint({ preserveFocus: false });
     document.getElementById('shot-comment')?.focus();
-    void persistNow();
 }
 
 function pointInZoom(event, zoom) {
@@ -719,8 +936,16 @@ function onPointerMove(event) {
     if (Math.hypot(dx, dy) > 6) drag.moved = true;
     if (drag.panning) {
         if (!drag.moved) return;
-        panX = drag.panX + dx;
-        panY = drag.panY + dy;
+        const rect = drag.zoom.closest('.shot-frame')?.getBoundingClientRect();
+        const clamped = clampPan({
+            panX: drag.panX + dx,
+            panY: drag.panY + dy,
+            scale,
+            frameWidth: rect?.width || 0,
+            frameHeight: rect?.height || 0
+        });
+        panX = clamped.panX;
+        panY = clamped.panY;
         applyTransform();
         return;
     }
@@ -750,6 +975,7 @@ function onPointerUp(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
     const done = drag;
     drag = null;
+    done.zoom.querySelector('.shot-draft')?.remove();
     if (done.panning) return;
     if (!done.moved) {
         addMark({ kind: 'pin', x: done.origin.x, y: done.origin.y });
@@ -757,6 +983,12 @@ function onPointerUp(event) {
     }
     if (!done.box || done.box.w < 0.01 || done.box.h < 0.01) return;
     addMark({ kind: 'area', ...done.box });
+}
+
+function onPointerCancel(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    drag.zoom.querySelector('.shot-draft')?.remove();
+    drag = null;
 }
 
 function moveItem(from, id) {
@@ -784,25 +1016,28 @@ async function finishSetup() {
     await createShotProject(packed, { fileName: title });
 }
 
-async function createShotProject(packed, { sample = false, fileName = '' } = {}) {
+async function createShotProject(packed, { sample = false, fileName = '', persist = true } = {}) {
     const title = fileName || (packed.length === 1 ? packed[0].targetName : t('shot_set_name', { count: packed.length }));
-    const id = await createProject({
-        name: title,
-        fileName: title,
-        format: 'screenshots',
-        sourceLang: '',
-        targetLang: '',
-        documentBlocks: null,
-        formatState: { sample, marks: [], cleared: [] }
-    });
-    await getDb().shotPairs.bulkAdd(packed.map((pair, index) => ({
-        projectId: id,
-        index,
-        sourceName: pair.sourceName || '',
-        targetName: pair.targetName || '',
-        sourceBlob: pair.sourceBlob,
-        targetBlob: pair.targetBlob
-    })));
+    let id = 0;
+    if (persist) {
+        id = await createProject({
+            name: title,
+            fileName: title,
+            format: 'screenshots',
+            sourceLang: '',
+            targetLang: '',
+            documentBlocks: null,
+            formatState: { sample, marks: [], cleared: [] }
+        });
+        await getDb().shotPairs.bulkAdd(packed.map((pair, index) => ({
+            projectId: id,
+            index,
+            sourceName: pair.sourceName || '',
+            targetName: pair.targetName || '',
+            sourceBlob: pair.sourceBlob,
+            targetBlob: pair.targetBlob
+        })));
+    }
     projectId = id;
     sampleFlag = sample;
     projectTitle = title;
@@ -814,9 +1049,11 @@ async function createShotProject(packed, { sample = false, fileName = '' } = {})
     }));
     marks = [];
     cleared = new Set();
-    view = 'overview';
+    view = pairs.length === 1 ? 'review' : 'overview';
     pairIndex = 0;
     activeId = null;
+    editing = null;
+    deleteArmedId = null;
     reveal();
 }
 
@@ -825,11 +1062,6 @@ function reveal() {
     document.getElementById('editor-app')?.classList.remove('resource-window-open');
     const root = document.getElementById('screenshot-room');
     root?.removeAttribute('hidden');
-    const hint = document.getElementById('screenshot-hint');
-    if (hint) {
-        hint.hidden = true;
-        hint.textContent = '';
-    }
     if (
         typeof window !== 'undefined' &&
         typeof window.history?.pushState === 'function' &&
@@ -870,24 +1102,43 @@ export async function openStoredScreenshots(id) {
     marks = Array.isArray(project.formatState?.marks) ? project.formatState.marks.map((mark) => ({ ...mark })) : [];
     cleared = new Set(project.formatState?.cleared || []);
     nextId = marks.reduce((max, mark) => Math.max(max, Number(mark.id) || 0), 0) + 1;
-    view = 'overview';
+    view = pairs.length === 1 ? 'review' : 'overview';
     reveal();
+}
+
+function createSetupItem(file) {
+    const url = URL.createObjectURL(file);
+    ownedUrls.push(url);
+    setupSeq += 1;
+    return { id: setupSeq, name: file.name, url, blob: file };
+}
+
+/**
+ * Appends additional image files to the manual pairing pool while in Setup view.
+ * @param {FileList|File[]} fileList
+ */
+function appendSetupFiles(fileList) {
+    const images = [...(fileList || [])].filter(isImageFile);
+    if (!images.length) return;
+    images.forEach((file) => {
+        pool.push(createSetupItem(file));
+    });
+    paint();
 }
 
 /**
  * @param {Array<{ source: File, target: File }>|File[]} items
- * @param {{ setup?: boolean }} [options]
+ * @param {{ setup?: boolean, initialPairs?: Array<{ source: File, target: File }>, persist?: boolean }} [options]
  */
-export async function openScreenshotFiles(items, { setup = false } = {}) {
+export async function openScreenshotFiles(items, { setup = false, initialPairs = [], persist = true } = {}) {
     releaseOwnedUrls();
     resetSession();
     if (setup) {
-        pool = items.map((file) => {
-            const url = URL.createObjectURL(file);
-            ownedUrls.push(url);
-            setupSeq += 1;
-            return { id: setupSeq, name: file.name, url, blob: file };
+        (initialPairs || []).forEach((pair) => {
+            if (pair?.source) setupSources.push(createSetupItem(pair.source));
+            if (pair?.target) setupTargets.push(createSetupItem(pair.target));
         });
+        pool = (items || []).map(createSetupItem);
         view = 'setup';
         reveal();
         return;
@@ -905,7 +1156,7 @@ export async function openScreenshotFiles(items, { setup = false } = {}) {
             targetBlob: pair.target
         };
     });
-    await createShotProject(packed);
+    await createShotProject(packed, { persist });
 }
 
 /** Opens the sample set, restoring marks when this browser already has them. */
@@ -918,6 +1169,7 @@ export async function openScreenshotRoom() {
         await openStoredScreenshots(existing.id);
         return;
     }
+    const { SAMPLE_PAIRS } = await import('./screenshotSamples.js');
     const packed = [];
     for (const pair of SAMPLE_PAIRS) {
         const sourceBlob = new Blob([pair.sourceText], { type: 'image/svg+xml' });
@@ -943,7 +1195,7 @@ export async function openScreenshotRoom() {
 export function closeScreenshotRoom({ fromHistory = false } = {}) {
     const root = document.getElementById('screenshot-room');
     if (!root || root.hidden) return;
-    readFormIntoMark();
+    settleActiveEdit();
     void persistNow();
     root.hidden = true;
     document.getElementById('editor-app')?.classList.remove('screenshot-room-open');
@@ -962,10 +1214,62 @@ export function closeScreenshotRoom({ fromHistory = false } = {}) {
 }
 
 function applyTransform() {
+    const stage = document.getElementById('screenshot-stage');
+    const frame = stage?.querySelector('.shot-frame');
+    const rect = frame?.getBoundingClientRect();
+    const clamped = clampPan({
+        panX,
+        panY,
+        scale,
+        frameWidth: rect?.width || 0,
+        frameHeight: rect?.height || 0
+    });
+    if (rect?.width && rect?.height) {
+        panX = clamped.panX;
+        panY = clamped.panY;
+    }
     document.querySelectorAll('#screenshot-stage .shot-zoom').forEach((el) => {
         el.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
     });
-    document.getElementById('screenshot-stage')?.classList.toggle('is-zoomed', scale > 1);
+    if (stage) {
+        stage.style.setProperty('--shot-scale', String(scale));
+        stage.classList.toggle('is-zoomed', scale > 1);
+    }
+    const zoomBtn = stage?.querySelector('[data-shot="zoom"]');
+    if (zoomBtn) {
+        const zoomLabel = formatZoomLabel(scale, t);
+        zoomBtn.textContent = zoomLabel;
+        zoomBtn.setAttribute('aria-label', zoomLabel);
+        zoomBtn.setAttribute('aria-pressed', scale > 1 ? 'true' : 'false');
+    }
+}
+
+function toggleHideMarks(triggerButton = null) {
+    if (!pairMarks().length) return;
+    hideMarks = !hideMarks;
+    const stage = document.getElementById('screenshot-stage');
+    stage?.classList.toggle('is-marks-hidden', hideMarks);
+    const btn = triggerButton || stage?.querySelector('[data-shot="hide-marks"]');
+    if (btn) {
+        btn.setAttribute('aria-pressed', hideMarks ? 'true' : 'false');
+        const nextLabel = hideMarks ? t('shot_show_marks') : t('shot_hide_marks');
+        const nextTip = hideMarks ? t('shot_tip_show_marks') : t('shot_tip_hide_marks');
+        btn.textContent = nextLabel;
+        btn.setAttribute('aria-label', nextLabel);
+        btn.setAttribute('data-tooltip', nextTip);
+    }
+    hideTooltip();
+}
+
+function toggleCurrentPairClear() {
+    if (pairMarks().length) return;
+    settleActiveEdit();
+    if (cleared.has(pairIndex)) cleared.delete(pairIndex);
+    else cleared.add(pairIndex);
+    activeId = null;
+    deleteArmedId = null;
+    void persistNow();
+    paint({ preserveFocus: false });
 }
 
 function syncPeekState(active) {
@@ -979,27 +1283,29 @@ function syncPeekState(active) {
 function onNavClick(event) {
     const button = event.target.closest('[data-shot]');
     if (!button || button.disabled) return;
-    readFormIntoMark();
     const action = button.dataset.shot;
     if (action === 'open') {
+        settleActiveEdit();
         pairIndex = Number(button.dataset.pair) || 0;
         view = 'review';
         activeId = null;
-        deleteArmed = false;
+        deleteArmedId = null;
         hideMarks = false;
         resetZoom();
     }
     if (action === 'prev' && pairIndex > 0) {
+        settleActiveEdit();
         pairIndex -= 1;
         activeId = null;
-        deleteArmed = false;
+        deleteArmedId = null;
         hideMarks = false;
         resetZoom();
     }
     if (action === 'next' && pairIndex < pairs.length - 1) {
+        settleActiveEdit();
         pairIndex += 1;
         activeId = null;
-        deleteArmed = false;
+        deleteArmedId = null;
         hideMarks = false;
         resetZoom();
     }
@@ -1012,14 +1318,7 @@ function onNavClick(event) {
         return;
     }
     if (action === 'hide-marks') {
-        if (!pairMarks().length) return;
-        hideMarks = !hideMarks;
-        const stage = document.getElementById('screenshot-stage');
-        stage?.classList.toggle('is-marks-hidden', hideMarks);
-        button.setAttribute('aria-pressed', hideMarks ? 'true' : 'false');
-        const nextLabel = hideMarks ? t('shot_show_marks') : t('shot_hide_marks');
-        button.textContent = nextLabel;
-        button.setAttribute('aria-label', nextLabel);
+        toggleHideMarks(button);
         return;
     }
     if (action === 'zoom') {
@@ -1027,29 +1326,36 @@ function onNavClick(event) {
         else scale = 2;
     }
     if (action === 'clear' && !pairMarks().length) {
-        cleared.add(pairIndex);
-        activeId = null;
-        view = 'overview';
-        void persistNow();
-    }
-    if (action === 'all-issues') {
-        activeId = null;
-        deleteArmed = false;
-        paint({ preserveFocus: false });
-        document.querySelector('#screenshot-form .shot-issue-item')?.focus();
+        toggleCurrentPairClear();
         return;
     }
-    if (action === 'arm-delete') {
-        readFormIntoMark();
-        if (isMarkBlank(activeMark())) {
-            removeActiveMark();
-        } else {
-            deleteArmed = true;
-        }
+    if (action === 'cancel-edit') {
+        cancelActiveEdit();
+        return;
     }
-    if (action === 'cancel-delete') deleteArmed = false;
-    if (action === 'confirm-delete') {
-        removeActiveMark();
+    if (action === 'edit-mark') {
+        startEditMark(Number(button.dataset.id), { isNew: false });
+        paint({ preserveFocus: false });
+        document.getElementById('shot-comment')?.focus();
+        return;
+    }
+    if (action === 'arm-delete-card') {
+        settleActiveEdit();
+        const id = Number(button.dataset.id);
+        deleteArmedId = id;
+        activeId = id;
+        paint({ preserveFocus: false });
+        return;
+    }
+    if (action === 'cancel-delete') {
+        deleteArmedId = null;
+        paint({ preserveFocus: false });
+        return;
+    }
+    if (action === 'confirm-delete-card') {
+        removeMarkById(Number(button.dataset.id));
+        paint({ preserveFocus: false });
+        return;
     }
     if (action === 'to-source' || action === 'to-target') {
         const item = moveItem(pool, Number(button.dataset.id));
@@ -1059,6 +1365,13 @@ function onNavClick(event) {
         const list = button.dataset.side === 'source' ? setupSources : setupTargets;
         const item = moveItem(list, Number(button.dataset.id));
         if (item) pool.push(item);
+    }
+    if (action === 'setup-add') {
+        document.getElementById('screenshotSetupAddInput')?.click();
+        return;
+    }
+    if (action === 'setup-swap') {
+        [setupSources, setupTargets] = [setupTargets, setupSources];
     }
     if (action === 'setup-review') {
         void finishSetup();
@@ -1086,7 +1399,7 @@ async function pictureMarkup(url) {
 }
 
 async function downloadReport() {
-    readFormIntoMark();
+    settleActiveEdit();
     const pictures = new Map();
     await Promise.all(pairs.flatMap((pair) => [pair.source, pair.target]).map(async (url) => {
         pictures.set(url, await pictureMarkup(url));
@@ -1103,6 +1416,7 @@ async function downloadReport() {
         tp
     });
     downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), reportFilename(displayTitle));
+    showToast(t('shot_report_downloaded'));
 }
 
 /** Repaints copy after a language change, when the room is open. */
@@ -1132,12 +1446,6 @@ export function initScreenshotRoom() {
     });
 
     const filesInput = document.getElementById('screenshotFilesInput');
-    const openFilesPicker = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        filesInput?.click();
-    };
-    document.getElementById('drop-lqa-open')?.addEventListener('click', openFilesPicker);
     filesInput?.addEventListener('change', () => {
         const files = [...(filesInput.files || [])];
         filesInput.value = '';
@@ -1145,12 +1453,21 @@ export function initScreenshotRoom() {
         void import('./openStartFiles.js').then((mod) => mod.openStartFiles(files));
     });
 
+    const setupAddInput = document.getElementById('screenshotSetupAddInput');
+    setupAddInput?.addEventListener('change', () => {
+        const files = [...(setupAddInput.files || [])];
+        setupAddInput.value = '';
+        if (!files.length) return;
+        appendSetupFiles(files);
+    });
+
     document.getElementById('screenshot-room-back')?.addEventListener('click', () => {
-        if (view === 'review') {
-            readFormIntoMark();
+        if (view === 'review' && pairs.length > 1) {
+            settleActiveEdit();
             view = 'overview';
             activeId = null;
-            deleteArmed = false;
+            deleteArmedId = null;
+            hideMarks = false;
             resetZoom();
             void persistNow();
             paint({ preserveFocus: false });
@@ -1165,10 +1482,9 @@ export function initScreenshotRoom() {
     stage?.addEventListener('click', (event) => {
         const pin = event.target.closest('[data-pin]');
         if (pin) {
-            readFormIntoMark();
-            activeId = Number(pin.dataset.pin);
-            deleteArmed = false;
-            paint();
+            startEditMark(Number(pin.dataset.pin), { isNew: false });
+            paint({ preserveFocus: false });
+            document.getElementById('shot-comment')?.focus();
             return;
         }
         if (event.target.closest('[data-shot]')) onNavClick(event);
@@ -1176,38 +1492,51 @@ export function initScreenshotRoom() {
     stage?.addEventListener('pointerdown', onPointerDown);
     stage?.addEventListener('pointermove', onPointerMove);
     stage?.addEventListener('pointerup', onPointerUp);
-    stage?.addEventListener('pointercancel', onPointerUp);
+    stage?.addEventListener('pointercancel', onPointerCancel);
     stage?.addEventListener('wheel', (event) => {
         if (view !== 'review') return;
+        const overFrame = Boolean(event.target instanceof Element && event.target.closest('.shot-frame'));
+        if (!shouldInterceptWheel({
+            overFrame,
+            scale,
+            deltaY: event.deltaY,
+            ctrlOrMeta: event.ctrlKey || event.metaKey
+        })) {
+            return;
+        }
         event.preventDefault();
         const next = scale * (event.deltaY < 0 ? 1.12 : 0.9);
         scale = Math.min(4, Math.max(1, next));
-        if (scale === 1) {
-            panX = 0;
-            panY = 0;
-        }
+        if (scale <= 1.01) resetZoom();
         applyTransform();
-        const zoomBtn = stage.querySelector('[data-shot="zoom"]');
-        if (zoomBtn) zoomBtn.setAttribute('aria-pressed', scale > 1 ? 'true' : 'false');
     }, { passive: false });
     const form = document.getElementById('screenshot-form');
+    form?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        saveActiveEdit();
+    });
     form?.addEventListener('input', () => {
         readFormIntoMark();
-        const mark = activeMark();
-        if (mark) mark.updatedAt = Date.now();
-        void persistNow();
+    });
+    form?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && editingMark()) {
+            event.preventDefault();
+            saveActiveEdit();
+        }
     });
     form?.addEventListener('click', (event) => {
-        const pin = event.target.closest('[data-pin]');
-        if (pin) {
-            readFormIntoMark();
-            activeId = Number(pin.dataset.pin);
-            deleteArmed = false;
-            paint({ preserveFocus: false });
-            document.getElementById('shot-comment')?.focus();
+        if (event.target.closest('[data-shot]')) {
+            onNavClick(event);
             return;
         }
-        if (event.target.closest('[data-shot]')) onNavClick(event);
+        const card = event.target.closest('.shot-issue-card[data-card-id]');
+        if (card) {
+            settleActiveEdit();
+            activeId = Number(card.dataset.cardId);
+            deleteArmedId = null;
+            hideMarks = false;
+            paint({ preserveFocus: false });
+        }
     });
     document.addEventListener('keydown', (event) => {
         const root = document.getElementById('screenshot-room');
@@ -1215,31 +1544,46 @@ export function initScreenshotRoom() {
         const typing = inField(event.target);
         if (event.key === 'Escape') {
             if (event.target instanceof Element && event.target.closest('.list-picker')) return;
-            if (view === 'review' && activeId) {
-                readFormIntoMark();
-                if (isMarkBlank(activeMark())) {
-                    event.preventDefault();
-                    removeActiveMark();
-                    paint({ preserveFocus: false });
-                    return;
-                }
-                if (typing) {
-                    event.preventDefault();
-                    if (event.target instanceof HTMLElement) event.target.blur();
-                    return;
-                }
-            }
-            if (typing) return;
+            const escapeAction = resolveEscapeAction({
+                view,
+                activeId,
+                editing: Boolean(editingMark()),
+                isBlank: isMarkBlank(editingMark()),
+                typing,
+                deleteArmed: deleteArmedId != null,
+                singlePair: pairs.length === 1
+            });
+            if (escapeAction === 'noop') return;
             event.preventDefault();
-            if (deleteArmed) {
-                deleteArmed = false;
+            if (escapeAction === 'delete-blank') {
+                if (editing) removeMarkById(editing.id);
+                paint({ preserveFocus: false });
+                return;
+            }
+            if (escapeAction === 'blur-input') {
+                if (event.target instanceof HTMLElement) event.target.blur();
+                return;
+            }
+            if (escapeAction === 'cancel-delete') {
+                deleteArmedId = null;
                 paint();
                 return;
             }
-            if (view === 'review') {
-                readFormIntoMark();
+            if (escapeAction === 'commit-edit') {
+                saveActiveEdit();
+                return;
+            }
+            if (escapeAction === 'deselect-mark') {
+                activeId = null;
+                paint({ preserveFocus: false });
+                return;
+            }
+            if (escapeAction === 'to-overview') {
+                settleActiveEdit();
                 view = 'overview';
                 activeId = null;
+                deleteArmedId = null;
+                hideMarks = false;
                 resetZoom();
                 void persistNow();
                 paint({ preserveFocus: false });
@@ -1262,21 +1606,45 @@ export function initScreenshotRoom() {
             if (!peekingSource) syncPeekState(true);
             return;
         }
+        if ((event.key === 'h' || event.key === 'H') && !event.ctrlKey && !event.metaKey && !event.altKey && pairMarks().length) {
+            event.preventDefault();
+            toggleHideMarks();
+            return;
+        }
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === '+' || event.key === '=')) {
+            event.preventDefault();
+            scale = Math.min(4, Number((scale * 1.25).toFixed(2)));
+            applyTransform();
+            return;
+        }
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === '-') {
+            event.preventDefault();
+            scale = Math.max(1, Number((scale / 1.25).toFixed(2)));
+            if (scale <= 1.02) resetZoom();
+            applyTransform();
+            return;
+        }
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === '0' && scale > 1) {
+            event.preventDefault();
+            resetZoom();
+            applyTransform();
+            return;
+        }
         if ((event.key === 'Delete' || event.key === 'Backspace') && activeId) {
             event.preventDefault();
-            readFormIntoMark();
-            if (isMarkBlank(activeMark())) {
-                removeActiveMark();
+            if (editing && editing.id === activeId && editing.isNew && isMarkBlank(editingMark())) {
+                removeMarkById(activeId);
                 paint({ preserveFocus: false });
                 return;
             }
-            if (!deleteArmed) {
-                deleteArmed = true;
+            if (deleteArmedId !== activeId) {
+                settleActiveEdit();
+                deleteArmedId = activeId;
                 paintForm();
                 return;
             }
-            removeActiveMark();
-            paint();
+            removeMarkById(activeId);
+            paint({ preserveFocus: false });
             return;
         }
         if (event.key === 'Enter' && event.target instanceof Element && event.target.closest('.shot-frame[data-side="target"]')) {
@@ -1286,19 +1654,16 @@ export function initScreenshotRoom() {
         }
         if ((event.key === 'n' || event.key === 'N') && !pairMarks().length) {
             event.preventDefault();
-            cleared.add(pairIndex);
-            view = 'overview';
-            void persistNow();
-            paint({ preserveFocus: false });
+            toggleCurrentPairClear();
             return;
         }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
-        readFormIntoMark();
+        settleActiveEdit();
         if (event.key === 'ArrowLeft' && pairIndex > 0) pairIndex -= 1;
         if (event.key === 'ArrowRight' && pairIndex < pairs.length - 1) pairIndex += 1;
         activeId = null;
-        deleteArmed = false;
+        deleteArmedId = null;
         hideMarks = false;
         resetZoom();
         paint();

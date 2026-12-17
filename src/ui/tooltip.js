@@ -44,6 +44,7 @@ export function showTooltip(text, anchorEl, { placement = 'auto' } = {}) {
     activeAnchor = anchorEl;
     el.textContent = text;
     el.classList.toggle('is-multiline', text.includes('\n'));
+    el.classList.toggle('is-wide', anchorEl.hasAttribute('data-tooltip-wide'));
     el.classList.remove('hidden');
     el.style.left = '-9999px';
     el.style.top = '0';
@@ -66,6 +67,7 @@ export function hideTooltip() {
     activeAnchor = null;
     tooltipEl?.classList.add('hidden');
     tooltipEl?.classList.remove('is-multiline');
+    tooltipEl?.classList.remove('is-wide');
     if (scrollListener) {
         window.removeEventListener('scroll', scrollListener, true);
         window.removeEventListener('resize', scrollListener);

@@ -135,24 +135,25 @@
                     </div>
                     <p id="drop-zone-live" class="visually-hidden" aria-live="polite"></p>
                     <div id="drop-recents" class="drop-recents is-hidden" hidden></div>
-                    <div class="drop-zone welcome-drop" id="main-drop-zone">
-                        <div class="drop-zone-hero" id="drop-zone-hero" role="button" tabindex="0">
-                            <div class="drop-icon-slot" aria-hidden="true">
-                                <svg class="drop-icon-svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                                    <polyline points="17 8 12 3 7 8"/>
-                                    <line x1="12" y1="3" x2="12" y2="15"/>
-                                </svg>
+                    <div class="drop-zone welcome-drop" id="main-drop-zone" data-drop-mode="files">
+                        <div class="drop-mode-pane" id="drop-mode-files">
+                            <div class="drop-zone-hero" id="drop-zone-hero" role="button" tabindex="0">
+                                <div class="drop-icon-slot" aria-hidden="true">
+                                    <svg class="drop-icon-svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                        <polyline points="17 8 12 3 7 8"/>
+                                        <line x1="12" y1="3" x2="12" y2="15"/>
+                                    </svg>
+                                </div>
+                                <div class="drop-zone-hero-fallback">
+                                    <h2 class="drop-title" data-i18n="editor_drop_title">Drop a file here, or click to choose one.</h2>
+                                    <p class="drop-desc" data-i18n="editor_drop_desc">Your files stay on this computer.</p>
+                                </div>
                             </div>
-                            <div class="drop-zone-hero-fallback">
-                                <h2 class="drop-title" data-i18n="editor_drop_title">Drop a file here, or click to choose one.</h2>
-                                <p class="drop-desc" data-i18n="editor_drop_desc">Your files stay on this computer.</p>
+                            <div class="drop-example-slot" id="drop-example-slot">
+                                <p class="drop-example-invite" id="drop-example-invite" data-i18n="editor_example_invite">You can try this example:</p>
+                                <button type="button" class="drop-example" id="drop-sample-link" data-i18n="editor_example_name">AlgoLoc mini-tour (HTML)</button>
                             </div>
-                        </div>
-                        <div class="drop-example-slot" id="drop-example-slot">
-                            <p class="drop-example-invite" id="drop-example-invite" data-i18n="editor_example_invite">You can try this example:</p>
-                            <button type="button" class="drop-example" id="drop-sample-link" data-i18n="editor_example_name">AlgoLoc mini-tour (HTML)</button>
-                        </div>
                         <div class="format-block">
                         <p class="format-rows-heading" id="drop-supported-heading" data-i18n="editor_drop_supported_heading">Supported files</p>
                         <div class="format-groups" role="group" aria-labelledby="drop-supported-heading">
@@ -207,19 +208,48 @@
                             </div>
                         </div>
                         </div>
+                        </div>
+                        <div class="drop-mode-pane" id="drop-mode-lqa" hidden>
+                            <div class="drop-zone-hero" id="drop-lqa-hero" role="button" tabindex="0">
+                                <div class="drop-icon-slot" aria-hidden="true">
+                                    <svg class="drop-icon-svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="4" width="18" height="16" rx="2"/>
+                                        <circle cx="9" cy="10" r="1.5"/>
+                                        <path d="M21 16l-5-5L5 20"/>
+                                    </svg>
+                                </div>
+                                <div class="drop-zone-hero-fallback">
+                                    <h2 class="drop-title" data-i18n="editor_drop_lqa_title">Drop screenshots or a folder here, or click to choose files.</h2>
+                                    <p class="drop-desc" data-i18n="editor_drop_lqa_desc">Compare original and translated screens side by side, pin issues, and export a report. Your files stay on this computer.</p>
+                                </div>
+                            </div>
+                            <div class="drop-lqa-folder-row">
+                                <button type="button" class="drop-lqa-folder-btn" id="screenshot-choose-folder">
+                                    <svg class="drop-lqa-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+                                    </svg>
+                                    <span data-i18n="editor_drop_lqa_folder">Choose a folder</span>
+                                </button>
+                            </div>
+                            <div class="drop-example-slot" id="drop-lqa-example-slot">
+                                <p class="drop-example-invite" data-i18n="editor_example_invite">You can try this example:</p>
+                                <button type="button" class="drop-example" id="drop-lqa-sample" data-format-sample="screenshots" data-i18n="shot_example">Sample screenshots</button>
+                            </div>
+                            <div class="drop-lqa-pairing">
+                                <button type="button" class="drop-lqa-pairing-hint" id="drop-lqa-pairing-tip" data-i18n-tooltip="editor_drop_lqa_pairing_tip" data-i18n-aria-label="editor_drop_lqa_pairing_toggle" data-tooltip-wide>
+                                    <svg class="drop-lqa-pairing-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="9"/>
+                                        <line x1="12" y1="11" x2="12" y2="16"/>
+                                        <circle cx="12" cy="8" r="0.75" fill="currentColor" stroke="none"/>
+                                    </svg>
+                                    <span data-i18n="editor_drop_lqa_pairing_toggle">How screenshots are paired</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
                     <div class="drop-lqa-strip" id="drop-lqa-strip">
-                        <span class="drop-lqa-lead-wrap">
-                            <span class="drop-lqa-text" data-i18n="editor_drop_lqa_lead">Screenshot review (LQA): compare original and translated screens and mark visual issues.</span>
-                            <button type="button" class="ai-hint-btn drop-lqa-info" id="drop-lqa-info" data-i18n-tooltip="editor_drop_lqa_help" data-i18n-aria-label="editor_drop_lqa_help" aria-label="Screenshot pairing help"><svg class="icon-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg></button>
-                        </span>
-                        <span class="drop-lqa-actions">
-                            <button type="button" class="drop-lqa-link" id="drop-lqa-open" data-i18n="editor_drop_lqa_open">Open screenshots</button>
-                            <span class="drop-lqa-sep" aria-hidden="true">·</span>
-                            <button type="button" class="drop-lqa-link" id="screenshot-choose-folder" data-i18n="format_group_shots_folder">Choose a folder</button>
-                            <span class="drop-lqa-sep" aria-hidden="true">·</span>
-                            <button type="button" class="drop-lqa-link" id="drop-lqa-sample" data-format-sample="screenshots" data-i18n="editor_drop_lqa_sample">Try example</button>
-                        </span>
+                        <span class="drop-lqa-text" id="drop-mode-prompt" data-i18n="editor_drop_lqa_switch_prompt">Want to run a linguistic quality review (LQA) with screenshots?</span>
+                        <button type="button" class="drop-lqa-link" id="drop-mode-toggle" data-i18n="editor_drop_lqa_switch_cta">Review screenshots</button>
                     </div>
                     <p class="drop-shot-note" id="drop-shot-note" hidden></p>
                 </div>
@@ -390,10 +420,10 @@
                 <button type="button" class="btn-secondary btn-panel-action" id="screenshot-room-back" data-i18n="shot_back">Back to start</button>
                 <div class="screenshot-room-heading">
                     <h2 id="screenshot-room-title" class="screenshot-room-title" data-i18n="shot_title">Screenshots</h2>
+                    <span id="screenshot-room-subtitle" class="screenshot-room-subtitle" hidden></span>
                 </div>
                 <button type="button" class="btn-secondary btn-panel-action" id="screenshot-room-report" data-i18n="shot_report">Download report</button>
             </div>
-            <p class="screenshot-hint" id="screenshot-hint" hidden></p>
             <div class="screenshot-room-body">
                 <div class="screenshot-stage" id="screenshot-stage"></div>
                 <aside class="screenshot-side">
@@ -405,6 +435,7 @@
         <input type="file" id="sourceFile" multiple accept=".po,.json,.html,.docx,.pptx,.xlsx,.odt,.ods,.odp,.csv,.properties,.resx,.wxl,.arb,.ts,.mo,.md,.idml,.dita,.ditamap,.epub,.txt,.xliff,.sdlxliff,.mxliff,.mqxliff,.mqxlz,.algoloc,.png,.jpg,.jpeg,.webp,.gif,.svg" class="visually-hidden">
         <input type="file" id="screenshotFolderInput" class="visually-hidden" webkitdirectory directory multiple aria-hidden="true" tabindex="-1">
         <input type="file" id="screenshotFilesInput" class="visually-hidden" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.svg" aria-hidden="true" tabindex="-1">
+        <input type="file" id="screenshotSetupAddInput" class="visually-hidden" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.svg" aria-hidden="true" tabindex="-1">
         <input type="file" id="projectFile" accept=".algoloc" class="visually-hidden">
         <input type="file" id="tmFileInput" accept=".tmx" class="visually-hidden">
         <input type="file" id="tmReferenceFileInput" accept=".tmx" class="visually-hidden">
