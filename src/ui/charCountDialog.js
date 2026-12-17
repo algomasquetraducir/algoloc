@@ -10,8 +10,9 @@ import {
 } from '../core/charCount.js';
 import { makeModalDraggable } from './interface.js';
 
-const STORAGE_KEY = 'algoloc.charAllowance';
-const DEFAULT_ALLOWANCE = 30;
+const STORAGE_KEY = 'algoloc.charAllowance.v2';
+const DEFAULT_ALLOWANCE = 0;
+const ALLOWANCE_STEP = 5;
 
 /** @type {number} */
 let liveTimer = 0;
@@ -72,13 +73,14 @@ function syncAllowanceButtons() {
 
 /**
  * @param {number} value
+ * @param {{ persist?: boolean }} [options]
  */
-function writeAllowance(value) {
+function writeAllowance(value, { persist = true } = {}) {
     const input = document.getElementById('charCountAllowance');
     if (!(input instanceof HTMLInputElement)) return;
     const next = Math.min(MAX_ALLOWANCE, Math.max(0, Math.round(value)));
     input.value = String(next);
-    rememberAllowance(next);
+    if (persist) rememberAllowance(next);
     syncAllowanceButtons();
 }
 
@@ -185,7 +187,7 @@ export function openCharCountDialog({ fromHistory = false } = {}) {
     if (!modal) return;
     const allowance = document.getElementById('charCountAllowance');
     if (allowance instanceof HTMLInputElement && allowance.value === '') {
-        writeAllowance(storedAllowance());
+        writeAllowance(storedAllowance(), { persist: false });
     }
     if (modal.classList.contains('hidden')) clearFields();
     renderCounts();
@@ -234,7 +236,7 @@ export function initCharCountDialog() {
     const modal = document.getElementById('charCountModal');
     const allowance = document.getElementById('charCountAllowance');
     if (allowance instanceof HTMLInputElement) {
-        writeAllowance(storedAllowance());
+        writeAllowance(storedAllowance(), { persist: false });
         allowance.addEventListener('input', () => {
             const digits = allowance.value.replace(/\D/g, '');
             if (digits !== allowance.value) allowance.value = digits;
@@ -245,15 +247,16 @@ export function initCharCountDialog() {
             renderCounts();
         });
         allowance.addEventListener('blur', () => {
-            writeAllowance(parseAllowance(allowance.value) ?? storedAllowance());
+            const parsed = parseAllowance(allowance.value);
+            writeAllowance(parsed ?? storedAllowance(), { persist: parsed != null });
             renderCounts();
         });
     }
     document.getElementById('charCountAllowanceDec')?.addEventListener('click', () => {
-        stepAllowance(-1);
+        stepAllowance(-ALLOWANCE_STEP);
     });
     document.getElementById('charCountAllowanceInc')?.addEventListener('click', () => {
-        stepAllowance(1);
+        stepAllowance(ALLOWANCE_STEP);
     });
 
     document.getElementById('charCountSource')?.addEventListener('input', renderCounts);
