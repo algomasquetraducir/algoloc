@@ -118,8 +118,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v1.1.0"
-msgstr "v1.1.0"
+msgid "v1.1.1"
+msgstr "v1.1.1"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -130,6 +130,11 @@ msgstr "Changelog"
 msgctxt "workspace_changelog_tooltip"
 msgid "View changelog"
 msgstr "View changelog"
+
+#. App shell and start screen header: hover tooltip on Changelog and version when returning after an app update. Keep {version}.
+msgctxt "workspace_updated_tooltip"
+msgid "Updated to {version}. Click to see what's new."
+msgstr "Updated to {version}. Click to see what's new."
 
 #. Main translation editor and top bar: hover tooltip.
 msgctxt "editor_brand_return_tooltip"

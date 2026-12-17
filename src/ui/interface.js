@@ -318,6 +318,7 @@ export function setLanguage(lang) {
         })
         .catch(() => {});
     import('./screenshotRoom.js').then((mod) => mod.refreshScreenshotLanguage()).catch(() => {});
+    import('./appInit.js').then((mod) => mod.refreshUpdateNoticeLanguage()).catch(() => {});
     import('./charCountDialog.js').then((mod) => mod.refreshCharCountCopy()).catch(() => {});
     // Re-render complex components if necessary
     const { documentBlocks } = getState();
