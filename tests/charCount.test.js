@@ -1,5 +1,6 @@
-// Character budget: round up, and the ?characters bookmark query.
+// Character budget: round up, ?characters bookmark query, and Count characters dialog defaults.
 
+import { JSDOM } from 'jsdom';
 import {
     characterBudget,
     characterFit,
@@ -70,6 +71,94 @@ assertEqual(
     '?room=memory&project=2&characters',
     'the bookmark flag keeps the other params'
 );
+
+// --- Dialog UI tests (0% default, non-persisting init, 5% stepper, custom input) ---
+const dom = new JSDOM(`<!DOCTYPE html>
+<html lang="en">
+<body>
+  <div id="charCountModal" class="modal hidden">
+    <div class="modal-content char-count-modal-content">
+      <div class="char-count-header">
+        <h2 id="charCountTitle">Count characters</h2>
+        <div class="char-count-rule">
+          <span id="charCountRuleBefore">Translation may be at most</span>
+          <span class="char-count-stepper">
+            <button type="button" id="charCountAllowanceDec">−</button>
+            <input type="text" id="charCountAllowance" value="0">
+            <button type="button" id="charCountAllowanceInc">+</button>
+          </span>
+          <span id="charCountRuleAfter">% longer than the source</span>
+        </div>
+        <button type="button" id="charCountCloseBtn">&times;</button>
+      </div>
+      <textarea id="charCountSource"></textarea>
+      <p id="charCountSourceReadout">0</p>
+      <textarea id="charCountTarget"></textarea>
+      <p id="charCountTargetReadout">0</p>
+      <p id="charCountLive"></p>
+    </div>
+  </div>
+</body>
+</html>`, { url: 'https://algoloc.test/' });
+
+global.window = dom.window;
+global.document = dom.window.document;
+global.HTMLElement = dom.window.HTMLElement;
+global.HTMLButtonElement = dom.window.HTMLButtonElement;
+global.HTMLTextAreaElement = dom.window.HTMLTextAreaElement;
+global.HTMLInputElement = dom.window.HTMLInputElement;
+global.Event = dom.window.Event;
+global.requestAnimationFrame = () => 1;
+
+const lsMap = new Map([['algoloc.charAllowance', '30']]);
+global.localStorage = {
+    getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+    setItem: (k, v) => lsMap.set(k, String(v)),
+    removeItem: (k) => lsMap.delete(k)
+};
+
+const { initCharCountDialog, openCharCountDialog } = await import('../src/ui/charCountDialog.js');
+
+initCharCountDialog();
+
+const allowanceInput = document.getElementById('charCountAllowance');
+const decBtn = document.getElementById('charCountAllowanceDec');
+const incBtn = document.getElementById('charCountAllowanceInc');
+const sourceBox = document.getElementById('charCountSource');
+const targetBox = document.getElementById('charCountTarget');
+const sourceReadout = document.getElementById('charCountSourceReadout');
+const targetReadout = document.getElementById('charCountTargetReadout');
+
+assertEqual(allowanceInput.value, '0', 'fresh init defaults allowance to 0% even with legacy algoloc.charAllowance=30');
+assertEqual(decBtn.disabled, true, 'minus button starts disabled at 0%');
+assertEqual(localStorage.getItem('algoloc.charAllowance.v2'), null, 'init does not auto-persist untouched default');
+
+openCharCountDialog();
+sourceBox.value = '1234567890';
+sourceBox.dispatchEvent(new Event('input', { bubbles: true }));
+assertEqual(sourceReadout.textContent, '10', 'Source readout shows exact 10 characters');
+assertEqual(targetReadout.textContent, '0 / 10 · 10 left', 'Target readout matches 1:1 budget at 0%');
+
+incBtn.click();
+assertEqual(allowanceInput.value, '5', 'clicking + steps allowance from 0 to 5');
+assertEqual(decBtn.disabled, false, 'minus button enables above 0%');
+assertEqual(localStorage.getItem('algoloc.charAllowance.v2'), '5', 'stepping persists allowance under v2 key');
+assertEqual(targetReadout.textContent, '0 / 11 · 11 left', 'Target budget reflects 5% allowance (ceil(10.5) = 11)');
+
+targetBox.value = '12345678';
+targetBox.dispatchEvent(new Event('input', { bubbles: true }));
+assertEqual(targetReadout.textContent, '8 / 11 · 3 left', 'Target readout updates live as target text is typed');
+
+allowanceInput.value = '12';
+allowanceInput.dispatchEvent(new Event('input', { bubbles: true }));
+assertEqual(localStorage.getItem('algoloc.charAllowance.v2'), '12', 'typing custom integer 12 works and persists');
+decBtn.click();
+assertEqual(allowanceInput.value, '7', 'clicking - steps custom 12 down by 5 to 7');
+decBtn.click();
+assertEqual(allowanceInput.value, '2', 'clicking - steps 7 down by 5 to 2');
+decBtn.click();
+assertEqual(allowanceInput.value, '0', 'clicking - below 5 clamps cleanly to 0');
+assertEqual(decBtn.disabled, true, 'minus button disables again at 0');
 
 console.log(`\ncharCount: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
