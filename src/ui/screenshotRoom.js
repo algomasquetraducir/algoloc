@@ -1433,11 +1433,6 @@ function inField(target) {
 /** Wires the screenshot sample, file/folder pickers, and the review room. */
 export function initScreenshotRoom() {
     const folderInput = document.getElementById('screenshotFolderInput');
-    document.getElementById('screenshot-choose-folder')?.addEventListener('click', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        folderInput?.click();
-    });
     folderInput?.addEventListener('change', () => {
         const files = [...(folderInput.files || [])];
         folderInput.value = '';

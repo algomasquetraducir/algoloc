@@ -216,7 +216,7 @@ function initDropZone() {
 
     dropZone?.addEventListener('click', (event) => {
         if (dropZone.dataset.dropMode === 'lqa') {
-            if (event.target.closest('.drop-lqa-folder-row, #drop-lqa-example-slot, .drop-lqa-pairing, button')) return;
+            if (event.target.closest('#drop-lqa-example-slot, .drop-lqa-pairing, button')) return;
             openScreenshotPicker();
             return;
         }

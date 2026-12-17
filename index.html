@@ -3,9 +3,70 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="AlgoLoc is a free, open-source, local-first localization and CAT tool in your browser with translation memory, glossary, QA, constructive review, visual LQA, and optional AI.">
-    <title data-i18n="title">AlgoLoc</title>
+    <meta name="description" content="AlgoLoc is a free, open-source, local-first CAT tool in your browser for 28 file formats with translation memory, glossaries, QA, Constructive Review, Screenshot LQA, and optional AI. No installs, no accounts, no tracking.">
+    <title data-i18n="title">AlgoLoc: Free, local-first CAT tool in your browser</title>
+    <link rel="canonical" href="https://algoloc.algomasquetraducir.com/">
+    <meta name="robots" content="index, follow">
+    <meta name="author" content="Pablo Muñoz Sánchez">
+    <meta name="theme-color" content="#f7f6f1" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1f1d1a" media="(prefers-color-scheme: dark)">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="AlgoLoc">
+    <meta property="og:url" content="https://algoloc.algomasquetraducir.com/">
+    <meta property="og:title" content="AlgoLoc: Free, local-first CAT tool in your browser">
+    <meta property="og:description" content="Translate 28 file formats locally in your browser with translation memory, glossaries, QA checks, Constructive Review, Screenshot LQA, and optional Cloud or Local AI. Open source (GPL-3.0), no accounts, works offline.">
+    <meta property="og:image" content="https://algoloc.algomasquetraducir.com/og-card.png">
+    <meta property="og:image:secure_url" content="https://algoloc.algomasquetraducir.com/og-card.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="AlgoLoc browser CAT tool and Screenshot LQA workspace preview">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:locale:alternate" content="es_ES">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="AlgoLoc: Free, local-first CAT tool in your browser">
+    <meta name="twitter:description" content="Translate 28 file formats locally in your browser with TM, glossaries, QA, Constructive Review, Screenshot LQA, and optional AI. Free and open source.">
+    <meta name="twitter:image" content="https://algoloc.algomasquetraducir.com/og-card.png">
+    <meta name="twitter:image:alt" content="AlgoLoc browser CAT tool and Screenshot LQA workspace preview">
     <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "AlgoLoc",
+      "url": "https://algoloc.algomasquetraducir.com/",
+      "softwareVersion": "1.1.0",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
+      "inLanguage": ["en", "es"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "description": "Free, open-source, local-first CAT tool in your browser for 28 file formats with translation memory, glossaries, QA checks, Constructive Review, visual Screenshot LQA, and optional Cloud or Local AI.",
+      "featureList": [
+        "28 translation and localization formats including DOCX, XLSX, PPTX, XLIFF, SDLXLIFF, PO, JSON, IDML, and EPUB",
+        "Local-first privacy with IndexedDB storage and standalone offline HTML download",
+        "Built-in translation memory (TMX), glossary (TBX/CSV), term extraction, and QA checks",
+        "Constructive Review and Screenshot Review (LQA) with annotated HTML reports",
+        "Optional BYOK Cloud AI and local Ollama/LM Studio integration"
+      ],
+      "image": "https://algoloc.algomasquetraducir.com/og-card.png",
+      "codeRepository": "https://github.com/algomasquetraducir/algoloc",
+      "author": {
+        "@type": "Person",
+        "name": "Pablo Muñoz Sánchez"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Algo más que traducir",
+        "url": "https://algomasquetraducir.substack.com/"
+      }
+    }
+    </script>
     <style>
       /* Critical boot styles — prevent unstyled flash before the JS bundle loads */
       :root { --bg-main: #f7f6f1; --accent: #6e4a86; --text-primary: #161513; --text-secondary: #5c5a53; }
@@ -30,6 +91,14 @@
     </style>
 </head>
 <body>
+
+    <noscript>
+        <main class="noscript-summary">
+            <h1>AlgoLoc: Free, local-first CAT tool in your browser</h1>
+            <p>AlgoLoc is a free, open-source browser-based computer-assisted translation (CAT) tool for translators, teachers, and localization reviewers. Work locally across 28 file formats with translation memory (TMX), glossaries (TBX/CSV), QA checks, Constructive Review, Screenshot LQA, and optional Cloud or Local AI.</p>
+            <p>No installs, accounts, cookies, or tracking. <a href="https://github.com/algomasquetraducir/algoloc">View source on GitHub</a> or <a href="https://github.com/algomasquetraducir/algoloc/releases/latest">download the standalone offline HTML build</a>.</p>
+        </main>
+    </noscript>
 
     <div id="app-boot" role="status" aria-live="polite" aria-busy="true">
         <div class="app-boot-spinner" aria-hidden="true"></div>
@@ -88,7 +157,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <span class="header-version" data-i18n="workspace_version">v1.0.2</span>
+                <span class="header-version" data-i18n="workspace_version">v1.1.0</span>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -222,14 +291,6 @@
                                     <h2 class="drop-title" data-i18n="editor_drop_lqa_title">Drop screenshots or a folder here, or click to choose files.</h2>
                                     <p class="drop-desc" data-i18n="editor_drop_lqa_desc">Compare original and translated screens side by side, pin issues, and export a report. Your files stay on this computer.</p>
                                 </div>
-                            </div>
-                            <div class="drop-lqa-folder-row">
-                                <button type="button" class="drop-lqa-folder-btn" id="screenshot-choose-folder">
-                                    <svg class="drop-lqa-folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
-                                    </svg>
-                                    <span data-i18n="editor_drop_lqa_folder">Choose a folder</span>
-                                </button>
                             </div>
                             <div class="drop-example-slot" id="drop-lqa-example-slot">
                                 <p class="drop-example-invite" data-i18n="editor_example_invite">You can try this example:</p>

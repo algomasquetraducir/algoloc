@@ -1,7 +1,7 @@
 {
   "name": "algoloc",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Free, open-source, privacy-first CAT tool in the browser",
   "license": "GPL-3.0-or-later",
   "homepage": "https://algoloc.algomasquetraducir.com",

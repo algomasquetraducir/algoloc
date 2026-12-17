@@ -1061,39 +1061,6 @@
     #drop-mode-lqa .drop-desc {
       text-wrap: balance;
     }
-    .drop-lqa-folder-row {
-      margin: 12px auto 0;
-      text-align: center;
-    }
-    .drop-lqa-folder-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 6px;
-      border: 0;
-      border-radius: 4px;
-      background: none;
-      color: var(--accent);
-      font-family: inherit;
-      font-size: var(--text-size-base);
-      font-weight: 600;
-      line-height: 1.4;
-      cursor: pointer;
-    }
-    .drop-lqa-folder-btn:hover {
-      text-decoration: underline;
-      text-underline-offset: 3px;
-    }
-    .drop-lqa-folder-btn:focus { outline: none; }
-    .drop-lqa-folder-btn:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-    .drop-lqa-folder-icon {
-      width: 15px;
-      height: 15px;
-      flex-shrink: 0;
-    }
     .drop-lqa-pairing {
       width: 100%;
       margin: 18px auto 0;

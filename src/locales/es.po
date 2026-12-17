@@ -118,8 +118,8 @@ msgstr "Figtree y Fraunces (SIL Open Font License 1.1): tipografía."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v1.0.2"
-msgstr "v1.0.2"
+msgid "v1.1.0"
+msgstr "v1.1.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -5253,11 +5253,6 @@ msgstr "Cambiar el ancho del panel lateral"
 msgctxt "resizer_tm_panel_aria"
 msgid "Resize translation memory panel"
 msgstr "Cambiar el alto del panel de memoria"
-
-#. Start screen drop zone: calm button below the LQA drop hero to browse for a screenshot folder.
-msgctxt "editor_drop_lqa_folder"
-msgid "Choose a folder"
-msgstr "Elegir una carpeta"
 
 #. Start screen drop zone: heading of the swappable LQA screenshot drop card.
 msgctxt "editor_drop_lqa_title"

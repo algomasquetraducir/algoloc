@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.0 · December 17, 2026
+
+- Redesigned Screenshot Review (LQA) onboarding and review flow: quiet mode switcher to a dedicated LQA drop card on the start screen, subfolder (`en/` + `es/`, `source/` + `target/`) and language-prefix auto-pairing, single-pair direct Review view, compact Review-style issue cards with explicit Save/Cancel and inline card delete, in-place `Mark as no issues` toggle, sticky bottom screen navigation with status picker, and reliable `Hide marks` / `Show marks` + download confirmation toast
+- Fixed iPhone and iPad `MacIntel` platform detection so touch devices show generic shortcut hints, handheld-specific local AI notes, and wrapping wizard footer buttons (thanks to @manuelsanchez2 in #6)
+- Added Open Graph preview card (`og-card.png`), Twitter Card tags, Schema.org `SoftwareApplication` JSON-LD metadata, `<noscript>` overview, `robots.txt`, `sitemap.xml`, and `llms.txt` for clean LinkedIn/social link previews and search/AI discoverability
+
 ## v1.0.2 · December 16, 2026
 
 - Fixed narrow laptop and tablet layout clipping in the glossary and TM panel headers, and stacked the side panel below the editor on viewports under 780 px

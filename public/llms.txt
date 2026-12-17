@@ -1,0 +1,23 @@
+# AlgoLoc
+
+> Free, open-source, local-first browser CAT tool and visual LQA suite by Pablo Muñoz Sánchez (Algo más que traducir).
+
+AlgoLoc runs completely client-side in any modern web browser, with zero installs, no accounts, and no server uploads. All translation files, translation memories, and glossaries remain on the user's computer in IndexedDB, or can be saved as portable `.algoloc` bundles.
+
+- **Live Web App:** https://algoloc.algomasquetraducir.com/
+- **Offline Single-File HTML:** https://github.com/algomasquetraducir/algoloc/releases/latest
+- **Source Code (GPL-3.0):** https://github.com/algomasquetraducir/algoloc
+- **Publication / Author:** https://algomasquetraducir.substack.com/
+
+## Who it is for
+- **Translation students & educators:** zero-cost, uncluttered CAT environment for teaching localization workflows without software licenses.
+- **Freelance translators & post-editors:** quick browser workflow for small and medium projects with TM, glossary, QA, and optional AI.
+- **Linguistic QA (LQA) & localization reviewers:** dedicated **Screenshot Review (LQA)** room to compare source and target screens side by side, pin/annotate visual issues, and download standalone HTML LQA reports, plus segment-level **Constructive Review** reports.
+
+## Key Capabilities
+- **28 Supported Formats:** Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), OpenDocument (`.odt`, `.ods`, `.odp`), HTML, Markdown, `.txt`, `.po`/`.mo`, XLIFF / SDLXLIFF / MXLIFF / MQXLIFF / MQXLZ, JSON, CSV, Java `.properties`, `.resx`, WiX `.wxl`, Flutter `.arb`, Qt `.ts`, DITA (`.dita`, `.ditamap`), InDesign `.idml`, EPUB, plus `.algoloc` project bundles.
+- **Local Resources:** built-in TMX translation memory manager (concordance search, fuzzy matching, auto-propagation) and TBX/CSV glossary manager with automatic term highlighting and term extraction.
+- **QA & Utilities:** live inline tag protection, automated QA checks, character expansion counter, and customizable keyboard shortcuts.
+- **Screenshot LQA:** drag and drop images or folders (`en/` + `es/`, `source/` + `target/`, `Source_01` + `Target_01`, or manual pairing), inspect side by side with zoom/pan, log severity-tagged issues, and export self-contained HTML reports.
+- **Optional AI (Privacy-First):** Bring-your-own-key Cloud AI (OpenRouter, Gemini, Anthropic, OpenAI, Groq, or custom OpenAI-compatible endpoints) or 100% offline Local AI via Ollama or LM Studio.
+- **Extensible Interface:** ships in English and Spanish (`.po` gettext catalogs) and supports importing custom UI translations directly in Settings.
