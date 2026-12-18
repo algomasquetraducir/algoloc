@@ -5,6 +5,7 @@ import { getState, pushToUndoStack } from '../core/state.js';
 import { t } from '../core/i18n.js';
 import { getEditorRenderOptions } from '../core/tagDisplayPrefs.js';
 import { formatFixedShortcut } from '../core/shortcutRegistry.js';
+import { describeInlineToken } from '../core/tags/tagA11y.js';
 import {
     INLINE_CLIPBOARD_MIME,
     getEditorTagProfile,
@@ -42,25 +43,27 @@ import { showPrompt } from '../core/fileManager.js';
 
 /**
  * Render options for source column chips (short Traduversia tooltip + aria).
- * @returns {{ showSpaces: boolean, chipAriaLabel: string, chipTitle: string }}
+ * @returns {{ showSpaces: boolean, chipAriaLabel: string, buildChipAriaLabel: (token: string, classified: import('../core/tags/tagProfiles.js').ClassifiedToken) => string, chipTitle: string }}
  */
 export function getSourceEditorRenderOptions() {
     const insertShortcut = formatFixedShortcut('insertNextTag');
     return {
         ...getEditorRenderOptions(),
         chipAriaLabel: t('editor_tag_chip_source_aria'),
+        buildChipAriaLabel: (token, classified) => describeInlineToken(token, classified, t),
         chipTitle: t('editor_tag_chip_source_title', { shortcut: insertShortcut })
     };
 }
 
 /**
  * Render options for target editors (accessibility hint for editable tag chips).
- * @returns {{ showSpaces: boolean, chipAriaLabel: string }}
+ * @returns {{ showSpaces: boolean, chipAriaLabel: string, buildChipAriaLabel: (token: string, classified: import('../core/tags/tagProfiles.js').ClassifiedToken) => string }}
  */
 export function getTargetEditorRenderOptions() {
     return {
         ...getEditorRenderOptions(),
-        chipAriaLabel: t('editor_tag_chip_edit_aria')
+        chipAriaLabel: t('editor_tag_chip_edit_aria'),
+        buildChipAriaLabel: (token, classified) => describeInlineToken(token, classified, t)
     };
 }
 
@@ -264,7 +267,7 @@ export function seedFormatTagsOnFocus(row, targetBox) {
         const alreadySeeded = hasEmptyFormatSeed(box, uniform, profile);
         if (box && !hasContent && !alreadySeeded) {
             const seed = `<${uniform}></${uniform}>`;
-            box.innerHTML = renderInlineTokens(seed, profile, getEditorRenderOptions());
+            box.innerHTML = renderInlineTokens(seed, profile, getTargetEditorRenderOptions());
         }
         scheduleCaretInEmptyFormatSeed(row, box);
     } else {
@@ -949,7 +952,7 @@ function completeTagDrop(targetBox, clientX, clientY) {
             dragState.sourceOffset,
             dropOffset,
             profile,
-            getEditorRenderOptions()
+            getTargetEditorRenderOptions()
         );
         if (merged === null) {
             clearTagDragState();
@@ -1128,7 +1131,7 @@ function applyFormatAction(row, targetBox, tagName) {
     }
 
     pushToUndoStack();
-    const merged = applyFormatWrap(targetBox, tagName, profile, getEditorRenderOptions());
+    const merged = applyFormatWrap(targetBox, tagName, profile, getTargetEditorRenderOptions());
     if (merged === null) return false;
 
     clearActiveCanonicalSelection(targetBox);
@@ -1163,9 +1166,12 @@ export function bindTagEditorEvents(container) {
     container.addEventListener('selectstart', (event) => {
         const targetBox = eventTargetElement(event.target)?.closest('.text-box.target-editor');
         if (!targetBox) return;
-        // Shift+arrow / Shift+click extend use native selection; custom mouse drag uses mousedown.
+        // Shift+arrow / Shift+click extend and OS Voice Control programmatic selections use native selection;
+        // suppress only while our custom mouse pointer drag is active.
         if (event.shiftKey) return;
-        event.preventDefault();
+        if (textSelectState || pointerTagDrag) {
+            event.preventDefault();
+        }
     });
 
     container.addEventListener('mouseup', (event) => {
@@ -1332,7 +1338,7 @@ export function bindTagEditorEvents(container) {
             return;
         }
 
-        const merged = insertCanonicalAtSelection(targetBox, plain, profile, getEditorRenderOptions());
+        const merged = insertCanonicalAtSelection(targetBox, plain, profile, getTargetEditorRenderOptions());
         const row = targetBox.closest('.segment-row');
         if (row) {
             row.dataset.targetPlain = merged;

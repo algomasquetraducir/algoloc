@@ -87,6 +87,7 @@ export function applyGlossaryHighlightsToRow(row, entries, { sourceLang } = {}) 
     sourceBox.innerHTML = renderSourceWithGlossaryHighlights(sourcePlain, spans, profile, {
         showSpaces: sourceOptions.showSpaces,
         chipAriaLabel: sourceOptions.chipAriaLabel,
+        buildChipAriaLabel: sourceOptions.buildChipAriaLabel,
         chipTitle: sourceOptions.chipTitle,
         buildHitAriaLabel: (entry, matchedText) =>
             t('glossary_term_hit_aria')

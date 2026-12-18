@@ -54,7 +54,8 @@ import {
     refreshFormatToolbarActiveState,
     getSourceEditorRenderOptions,
     getTargetEditorRenderOptions,
-    releasePinnedTargetSelection
+    releasePinnedTargetSelection,
+    rerenderAllSegmentTags
 } from './tagEditor.js';
 import { updateStatsDisplay } from './stats.js';
 import { updateExportMenuState } from './export.js';
@@ -72,7 +73,17 @@ import {
 } from './glossaryHighlight.js';
 import { hideGlossaryTooltip } from './glossaryTooltip.js';
 import { runValidatePropagationFromRow, runPropagationFromRow, confirmBeforeValidatePropagation, handlePropagateButtonClick } from './autoPropagation.js';
-import { buildStatusCornerHtml, refreshSegmentStatusCorner, maybeUnvalidateOnEdit, captureValidatedTargetPlain, applyAiDraftDatasets, refreshAiDraftBadge } from './segmentInsert.js';
+import {
+    buildStatusCornerHtml,
+    refreshSegmentStatusCorner,
+    maybeUnvalidateOnEdit,
+    captureValidatedTargetPlain,
+    applyAiDraftDatasets,
+    refreshAiDraftBadge,
+    resolveSegmentStatusText,
+    syncSegmentStatusA11y
+} from './segmentInsert.js';
+import { scheduleSegmentAnnouncement, resetSegmentAnnouncer } from './segmentAnnouncer.js';
 import { syncAiMetaUserEdited, normalizeAiMeta } from '../core/ai/aiProvenance.js';
 import { getDb } from '../core/db.js';
 import { runSafe, ErrorContext, handleAppError } from '../core/errorBoundary.js';
@@ -567,6 +578,7 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
         row.classList.add('is-attribute-value');
     }
     row.dataset.segmentId = String(seg.id);
+    row.dataset.displayId = String(displayId);
     row.dataset.blockId = String(seg.blockId);
     row.dataset.sentenceIndex = String(seg.sentenceIndex);
     row.dataset.contextLabel = seg.contextLabel || '';
@@ -623,19 +635,22 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
     // Only AI in that corner when an AI draft is present (hide import Fuzzy).
     const fuzzyForStatus = seg.aiDraft ? '' : importFuzzyBadge;
 
+    const targetAriaLabel = t('editor_target_textbox_aria', { num: displayId });
+    const segmentStatusSr = resolveSegmentStatusText(validated, targetPlain);
+
     row.innerHTML = `
       <div class="segment-id"><span class="segment-id-num">${displayId}</span></div>
       <div class="segment-main-wrapper">
         <div class="segment-content">
           <div class="segment-col segment-source">
-            <div class="text-box source-readonly">${renderInlineTokens(sourcePlain, profile, getSourceEditorRenderOptions())}</div>
+            <div class="text-box source-readonly" id="seg-src-${seg.id}">${renderInlineTokens(sourcePlain, profile, getSourceEditorRenderOptions())}</div>
             <div class="segment-meta segment-meta-source">
               <div class="char-count">${sourcePlain.length}</div>
             </div>
           </div>
           <div class="segment-col segment-target">
             <div class="target-cell">
-              <div class="text-box target-editor" contenteditable="true" spellcheck="true" autocorrect="off" autocapitalize="off">${renderInlineTokens(targetPlain, profile, targetRenderOptions)}</div>
+              <div class="text-box target-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${escapeHtml(targetAriaLabel)}" aria-describedby="seg-src-${seg.id} seg-status-${seg.id}" spellcheck="true" autocorrect="off" autocapitalize="off">${renderInlineTokens(targetPlain, profile, targetRenderOptions)}</div>
               ${renderJoinSuffixRail(displayJoinSuffix, renderOptions.showSpaces)}
             </div>
             <div class="segment-meta segment-meta-target">
@@ -658,6 +673,7 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
         ${buildNotePanelHtml(savedNote)}
       </div>
       <div class="segment-status${seg.aiDraft ? ' has-ai-draft-corner' : ''}">
+        <span class="visually-hidden" id="seg-status-${seg.id}" data-segment-status-sr>${escapeHtml(segmentStatusSr)}</span>
         ${aiCornerHtml}
         ${fuzzyForStatus}
         <div class="status-actions">
@@ -721,6 +737,7 @@ export async function renderSegments() {
         container.innerHTML = '';
         displaySegmentCounter = 0;
         lastRenderedProjectId = null;
+        resetSegmentAnnouncer();
         import('./qaPanel.js').then((module) => module.resetQaCache());
         syncRepetitionsViewFilterOption(false);
         syncAiDraftsViewFilterOption(false);
@@ -729,6 +746,7 @@ export async function renderSegments() {
 
     try {
         const isNewProject = currentProjectId !== lastRenderedProjectId;
+        if (isNewProject) resetSegmentAnnouncer();
         const segments = await fetchProjectSegments(currentProjectId);
         const fragment = document.createDocumentFragment();
         displaySegmentCounter = 0;
@@ -845,7 +863,7 @@ function refreshPanelsForActiveSegment() {
         import('./aiSuggestionBox.js')
             .then((mod) => mod.closeSuggestionBoxIfSegmentChanged({}))
             .catch(() => {});
-        return;
+        return Promise.resolve();
     }
 
     const blockId = Number(active.dataset.blockId);
@@ -853,8 +871,8 @@ function refreshPanelsForActiveSegment() {
     const sourcePlain = active.dataset.sourcePlain || '';
     const segmentId = Number(active.dataset.segmentId);
     const validated = active.dataset.validated === 'true';
-    refreshTmPanelForSegment(sourcePlain, { blockId, sentenceIndex });
-    refreshGlossaryPanelForSegment(sourcePlain);
+    const tmPromise = refreshTmPanelForSegment(sourcePlain, { blockId, sentenceIndex });
+    const glossaryPromise = refreshGlossaryPanelForSegment(sourcePlain);
     refreshAiPanelForSegment(sourcePlain, { blockId, sentenceIndex, segmentId, validated });
     import('./aiSuggestionBox.js')
         .then((mod) =>
@@ -862,6 +880,7 @@ function refreshPanelsForActiveSegment() {
         )
         .catch(() => {});
     import('./feedbackPanel.js').then((module) => module.scheduleFeedbackRefreshIfActive());
+    return Promise.allSettled([tmPromise, glossaryPromise]);
 }
 
 /**
@@ -894,7 +913,10 @@ function activateSegmentRow(row) {
     });
 
     hideGlossaryTooltip();
-    refreshPanelsForActiveSegment();
+    const panelsReady = refreshPanelsForActiveSegment();
+    if (!wasActive) {
+        void scheduleSegmentAnnouncement(segmentRowKey(row), panelsReady);
+    }
     import('./qaPanel.js').then((module) => module.syncQaRowIndicators()).catch(() => {});
     // Focus moves onto the new target after this returns. Re-apply then so a
     // row you just left can drop out of the current segment filter.
@@ -1000,6 +1022,7 @@ async function toggleSegmentValidation(row) {
         delete row.dataset.validatedTargetPlain;
         checkIcon?.classList.remove('validated');
         validateBtn?.setAttribute('aria-pressed', 'false');
+        syncSegmentStatusA11y(row);
 
         showAutosaveSaving();
 
@@ -1032,6 +1055,7 @@ async function toggleSegmentValidation(row) {
     captureValidatedTargetPlain(row);
     checkIcon?.classList.add('validated');
     validateBtn?.setAttribute('aria-pressed', 'true');
+    syncSegmentStatusA11y(row);
     applyAiDraftDatasets(row, false, null);
     refreshAiDraftBadge(row);
 
@@ -1082,11 +1106,12 @@ export async function copySourceToTarget(row) {
 
     pushToUndoStack();
     const profile = getEditorTagProfile();
-    const renderOptions = getEditorRenderOptions();
+    const renderOptions = getTargetEditorRenderOptions();
     targetBox.innerHTML = renderInlineTokens(sourcePlain, profile, renderOptions);
     row.dataset.targetPlain = sourcePlain;
     refreshRowCharCount(row);
     handleSegmentEditSideEffects(row);
+    syncSegmentStatusA11y(row);
     await persistTargetNow(row, { showBadge: true });
     refreshSegmentStatusCorner(row);
     targetBox.focus();
@@ -1117,7 +1142,7 @@ function scheduleWhitespaceDecorate(targetBox) {
         if (targetBox !== document.activeElement && !targetBox.contains(document.activeElement)) return;
 
         const profile = getEditorTagProfile();
-        const renderOptions = getEditorRenderOptions();
+        const renderOptions = getTargetEditorRenderOptions();
         const sel = window.getSelection();
         const caretCollapsed = !sel || sel.isCollapsed;
         if (!caretCollapsed) return;
@@ -1143,7 +1168,7 @@ function scheduleWhitespaceDecorate(targetBox) {
  */
 function commitTargetEditorProjection(targetBox, row, options = {}) {
     const profile = getEditorTagProfile();
-    const renderOptions = getEditorRenderOptions();
+    const renderOptions = getTargetEditorRenderOptions();
     const sel = window.getSelection();
     const caretCollapsed = !sel || sel.isCollapsed;
 
@@ -1157,6 +1182,7 @@ function commitTargetEditorProjection(targetBox, row, options = {}) {
     refreshRowCharCount(row);
     handleSegmentEditSideEffects(row);
     refreshSegmentStatusCorner(row);
+    syncSegmentStatusA11y(row);
 
     if (caretCollapsed) releasePinnedTargetSelection(targetBox);
     if (renderOptions.showSpaces && caretCollapsed) {
@@ -1185,6 +1211,7 @@ export function applySegmentPlainFromHistory(targetBox, row, plain) {
     refreshRowCharCount(row);
     handleSegmentEditSideEffects(row);
     refreshSegmentStatusCorner(row);
+    syncSegmentStatusA11y(row);
     scheduleSilentSave(row);
 }
 
@@ -1264,6 +1291,7 @@ async function restoreBatchEdit(batch, side) {
         const targetBox = row.querySelector('.text-box.target-editor');
         notePlainWithoutUndo(targetBox, snap.plain);
         refreshSegmentStatusCorner(row);
+        syncSegmentStatusA11y(row);
         if (row.classList.contains('state-active') && targetBox) {
             setCanonicalCaretOffset(targetBox, snap.plain.length, getEditorTagProfile());
         }
@@ -1281,6 +1309,21 @@ export function bindEditorContainerEvents() {
 
     const container = document.getElementById('editor-container');
     if (!container) return;
+
+    document.addEventListener('algoloc-language-changed', () => {
+        const rows = document.querySelectorAll('#editor-container .segment-row');
+        if (!rows.length) return;
+        rows.forEach((row) => {
+            const displayId = row.dataset.displayId || row.querySelector('.segment-id-num')?.textContent || '';
+            const targetBox = row.querySelector('.text-box.target-editor');
+            if (targetBox && displayId) {
+                targetBox.setAttribute('aria-label', t('editor_target_textbox_aria', { num: displayId }));
+            }
+            syncSegmentStatusA11y(row);
+        });
+        rerenderAllSegmentTags();
+        void refreshActiveSegmentGlossaryHighlights();
+    });
 
     document.addEventListener('keydown', (event) => {
         if (event.defaultPrevented || event.altKey) return;
@@ -1355,6 +1398,18 @@ export function bindEditorContainerEvents() {
         if (!targetBox) return;
         if (composingTargets.has(targetBox) || isCompositionInputEvent(event)) return;
 
+        // OS / Edit-menu undo & redo (e.g. macOS Voice Control "Undo that") → canonical history.
+        if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+            event.preventDefault();
+            pendingDiacriticTargets.delete(targetBox);
+            const row = targetBox.closest('.segment-row');
+            if (row) {
+                if (event.inputType === 'historyRedo') void redoActiveTargetEdit(targetBox, row);
+                else void undoActiveTargetEdit(targetBox, row);
+            }
+            return;
+        }
+
         // Enter / Shift+Enter → canonical newline (avoid <div>/<br> DOM that breaks chips).
         if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
             event.preventDefault();
@@ -1406,7 +1461,7 @@ export function bindEditorContainerEvents() {
         if (!isBackward && !isForward) return;
 
         const profile = getEditorTagProfile();
-        const renderOptions = getEditorRenderOptions();
+        const renderOptions = getTargetEditorRenderOptions();
         const sel = window.getSelection();
         const collapsed = !sel || sel.isCollapsed || !targetBox.contains(sel.anchorNode);
 
@@ -1446,6 +1501,7 @@ export function bindEditorContainerEvents() {
             refreshRowCharCount(row);
             handleSegmentEditSideEffects(row);
             refreshSegmentStatusCorner(row);
+            syncSegmentStatusA11y(row);
             scheduleSilentSave(row);
         }
         scheduleWhitespaceDecorate(targetBox);
@@ -1518,7 +1574,7 @@ export function bindEditorContainerEvents() {
 
         const row = targetBox.closest('.segment-row');
         const profile = getEditorTagProfile();
-        const renderOptions = getEditorRenderOptions();
+        const renderOptions = getTargetEditorRenderOptions();
         refreshInlineTokensInElement(targetBox, profile, renderOptions);
         if (row) {
             let canonical = extractPlainTextFromElement(targetBox, profile);

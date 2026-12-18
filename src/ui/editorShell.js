@@ -27,6 +27,7 @@ import { initProjectLangPairUi } from './projectLangPairUi.js';
 import { initProjectRecents, putAwayCurrentProject } from './projectRecents.js';
 import { closeScreenshotRoom } from './screenshotRoom.js';
 import { isProjectDownloaded } from '../core/projectDownload.js';
+import { bindEditorMenus, bindEditorTablist } from './editorNavA11y.js';
 
 /** Maps tab ids to their content panel element ids. */
 const TAB_CONTENT_IDS = {
@@ -49,6 +50,7 @@ export function activateEditorTab(tabId) {
         const isActive = id === tabId;
         button.classList.toggle('active', isActive);
         button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        button.setAttribute('tabindex', isActive ? '0' : '-1');
     });
 
     Object.entries(TAB_CONTENT_IDS).forEach(([id, contentId]) => {
@@ -289,42 +291,13 @@ function initEditorMenus() {
     const menuBar = document.querySelector('#editor-app .menu-bar');
     if (!menuBar) return;
 
-    menuBar.querySelectorAll('.dropdown > .menu-btn').forEach((button) => {
-        button.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const dropdown = button.closest('.dropdown');
-            if (!dropdown) return;
-
-            const willOpen = !dropdown.classList.contains('is-open');
-            menuBar.querySelectorAll('.dropdown.is-open').forEach((el) => el.classList.remove('is-open'));
-            if (willOpen) dropdown.classList.add('is-open');
-        });
-    });
-
-    document.addEventListener('click', (event) => {
-        if (event.target.closest('#editor-app .menu-bar .dropdown')) return;
-        menuBar.querySelectorAll('.dropdown.is-open').forEach((el) => el.classList.remove('is-open'));
-    });
-
-    const closeMenus = () => {
-        menuBar.querySelectorAll('.dropdown.is-open').forEach((el) => el.classList.remove('is-open'));
-    };
+    const { closeMenus } = bindEditorMenus(menuBar);
 
     document.getElementById('editor-open-shortcuts-btn')?.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         closeMenus();
         openShortcutsModal();
-    });
-
-    menuBar.querySelectorAll('.dropdown-content button.menu-item, .dropdown-content a:not(.menu-check-item)').forEach((item) => {
-        if (item.id === 'editor-open-shortcuts-btn') return;
-        item.addEventListener('click', (event) => {
-            if (item.classList.contains('menu-item-disabled')) return;
-            event.stopPropagation();
-            closeMenus();
-        });
     });
 }
 
@@ -338,6 +311,13 @@ function initEditorTabs() {
             }
         });
     });
+
+    const tablist = document.querySelector('#editor-app .tabs-header[role="tablist"]');
+    if (tablist) {
+        bindEditorTablist(tablist, (tabId) => {
+            if (TAB_CONTENT_IDS[tabId]) activateEditorTab(tabId);
+        });
+    }
 }
 
 /** Initializes the editor shell (layout chrome + segment filter widget). */

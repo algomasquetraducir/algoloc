@@ -286,7 +286,7 @@ export async function buildGlossaryLookupHtml(query) {
  * @param {string} sourceText
  */
 export function refreshGlossaryPanelForSegment(sourceText) {
-    renderGlossaryPanel(sourceText);
+    return renderGlossaryPanel(sourceText);
 }
 
 /**

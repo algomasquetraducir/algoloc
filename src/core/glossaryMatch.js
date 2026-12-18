@@ -22,6 +22,7 @@ import { expandTermVariantsForMatching } from './glossaryInflection.js';
  * @typedef {object} GlossaryHighlightOptions
  * @property {boolean} [showSpaces]
  * @property {string} [chipAriaLabel]
+ * @property {(token: string, classified: object) => string} [buildChipAriaLabel]
  * @property {string} [chipTitle]
  * @property {(entry: object, matchedText: string) => string} [buildHitAriaLabel]
  */
@@ -48,11 +49,11 @@ function renderTextWithOptionalSpaces(text, showSpaces) {
     let html = '';
     for (const char of text) {
         if (char === ' ') {
-            html += '<span class="vis-space" data-ws="space" title="Space"> </span>';
+            html += '<span class="vis-space" data-ws="space"> </span>';
         } else if (char === '\u00A0') {
-            html += '<span class="vis-nbsp" data-ws="nbsp" title="Non-breaking space">\u00A0</span>';
+            html += '<span class="vis-nbsp" data-ws="nbsp">\u00A0</span>';
         } else if (char === '\t') {
-            html += '<span class="vis-tab" data-ws="tab" title="Tab">\t</span>';
+            html += '<span class="vis-tab" data-ws="tab">\t</span>';
         } else {
             html += escapeHtml(char);
         }
@@ -65,9 +66,10 @@ function renderTextWithOptionalSpaces(text, showSpaces) {
  * @param {object} classified
  * @param {string} [chipAriaLabel]
  * @param {string} [chipTitle]
+ * @param {(token: string, classified: object) => string} [buildChipAriaLabel]
  * @returns {string}
  */
-function renderChipHtml(token, classified, chipAriaLabel, chipTitle) {
+function renderChipHtml(token, classified, chipAriaLabel, chipTitle, buildChipAriaLabel) {
     const className = classified.kind === 'var' ? 'inline-var' : 'inline-tag';
     const attrs = [
         `class="${className}"`,
@@ -81,8 +83,12 @@ function renderChipHtml(token, classified, chipAriaLabel, chipTitle) {
         attrs.push(`data-tag-id="${escapeAttr(classified.tagId)}"`);
     }
 
-    if (chipAriaLabel) {
-        attrs.push(`aria-label="${escapeAttr(chipAriaLabel)}"`);
+    const resolvedAriaLabel = typeof buildChipAriaLabel === 'function'
+        ? buildChipAriaLabel(token, classified)
+        : chipAriaLabel;
+    if (resolvedAriaLabel) {
+        attrs.push('role="img"');
+        attrs.push(`aria-label="${escapeAttr(resolvedAriaLabel)}"`);
     }
 
     if (chipTitle) {
@@ -257,6 +263,7 @@ export function renderSourceWithGlossaryHighlights(plainText, spans, profile = D
     const resolved = resolveProfile(profile);
     const showSpaces = options.showSpaces ?? getShowSpaces();
     const chipAriaLabel = options.chipAriaLabel || '';
+    const buildChipAriaLabel = options.buildChipAriaLabel;
     const chipTitle = options.chipTitle || '';
     const buildHitAriaLabel = options.buildHitAriaLabel
         ?? ((entry, matchedText) => `${matchedText}: ${entry.target || ''}`);
@@ -297,7 +304,7 @@ export function renderSourceWithGlossaryHighlights(plainText, spans, profile = D
         const classified = resolved.classify(part);
 
         if (classified) {
-            html += renderChipHtml(part, classified, chipAriaLabel, chipTitle);
+            html += renderChipHtml(part, classified, chipAriaLabel, chipTitle, buildChipAriaLabel);
             offset += part.length;
             continue;
         }
