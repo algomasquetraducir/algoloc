@@ -116,34 +116,34 @@
                 <span class="header-logo-divider" aria-hidden="true"></span>
                 <nav class="menu-bar" data-i18n-aria-label="editor_menus_aria" aria-label="Editor menus">
                     <div class="dropdown dropdown--file-menu">
-                        <button type="button" class="menu-btn" id="editor-file-menu-btn" data-i18n="editor_file_menu">File</button>
-                        <div class="dropdown-content">
-                            <button type="button" class="menu-item" id="editor-load-file-btn" data-i18n="editor_load_file">Open file</button>
-                            <button type="button" class="menu-item menu-item-disabled" id="editor-export-file-btn" data-i18n="editor_export_final_file">Export final file</button>
-                            <div class="dropdown-divider"></div>
-                            <button type="button" class="menu-item menu-item-disabled" id="editor-load-project-btn" data-i18n="editor_load_algoloc_project">Open AlgoLoc project</button>
-                            <button type="button" class="menu-item menu-item-disabled" id="editor-save-project-btn" data-i18n="editor_save_algoloc_project">Save AlgoLoc project</button>
+                        <button type="button" class="menu-btn" id="editor-file-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="editor-file-menu" data-i18n="editor_file_menu">File</button>
+                        <div class="dropdown-content" id="editor-file-menu" role="menu" aria-labelledby="editor-file-menu-btn">
+                            <button type="button" class="menu-item" id="editor-load-file-btn" role="menuitem" tabindex="-1" data-i18n="editor_load_file">Open file</button>
+                            <button type="button" class="menu-item menu-item-disabled" id="editor-export-file-btn" role="menuitem" tabindex="-1" aria-disabled="true" data-i18n="editor_export_final_file">Export final file</button>
+                            <div class="dropdown-divider" role="separator"></div>
+                            <button type="button" class="menu-item menu-item-disabled" id="editor-load-project-btn" role="menuitem" tabindex="-1" aria-disabled="true" data-i18n="editor_load_algoloc_project">Open AlgoLoc project</button>
+                            <button type="button" class="menu-item menu-item-disabled" id="editor-save-project-btn" role="menuitem" tabindex="-1" aria-disabled="true" data-i18n="editor_save_algoloc_project">Save AlgoLoc project</button>
                         </div>
                     </div>
                     <div class="dropdown">
-                        <button type="button" class="menu-btn" id="editor-view-menu-btn" data-i18n="editor_view_menu">View</button>
-                        <div class="dropdown-content" id="editor-view-menu">
-                            <a href="#" id="view-toggle-pane" class="menu-check-item is-checked" data-i18n="editor_view_pane">Memory and glossary</a>
-                            <a href="#" id="view-toggle-review" class="menu-check-item" data-i18n="editor_view_review">Review</a>
-                            <a href="#" id="view-toggle-qa" class="menu-check-item is-checked" data-i18n="editor_view_qa">QA</a>
-                            <a href="#" id="view-toggle-ai" class="menu-check-item is-checked" data-i18n="editor_view_ai">AI</a>
-                            <div class="dropdown-divider"></div>
-                            <a href="#" id="editor-count-characters-btn" data-i18n="count_characters_menu">Count characters…</a>
+                        <button type="button" class="menu-btn" id="editor-view-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="editor-view-menu" data-i18n="editor_view_menu">View</button>
+                        <div class="dropdown-content" id="editor-view-menu" role="menu" aria-labelledby="editor-view-menu-btn">
+                            <a href="#" id="view-toggle-pane" class="menu-check-item is-checked" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-i18n="editor_view_pane">Memory and glossary</a>
+                            <a href="#" id="view-toggle-review" class="menu-check-item" role="menuitemcheckbox" aria-checked="false" tabindex="-1" data-i18n="editor_view_review">Review</a>
+                            <a href="#" id="view-toggle-qa" class="menu-check-item is-checked" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-i18n="editor_view_qa">QA</a>
+                            <a href="#" id="view-toggle-ai" class="menu-check-item is-checked" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-i18n="editor_view_ai">AI</a>
+                            <div class="dropdown-divider" role="separator"></div>
+                            <a href="#" id="editor-count-characters-btn" role="menuitem" tabindex="-1" data-i18n="count_characters_menu">Count characters…</a>
                         </div>
                     </div>
                     <div class="dropdown">
-                        <button type="button" class="menu-btn" id="editor-settings-menu-btn" data-i18n="editor_settings_menu">Settings</button>
-                        <div class="dropdown-content">
-                            <a href="#" id="editor-open-settings-btn" data-i18n="editor_settings_preferences">Preferences…</a>
-                            <a href="#" id="editor-open-shortcuts-btn" data-i18n="editor_settings_shortcuts">Keyboard shortcuts…</a>
-                            <a href="#" data-theme-toggle>Dark mode</a>
-                            <a href="#" id="editor-about-btn" data-i18n="workspace_about_btn">About</a>
-                            <a href="#" id="editor-changelog-btn" data-i18n="workspace_changelog_btn">Changelog</a>
+                        <button type="button" class="menu-btn" id="editor-settings-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="editor-settings-menu" data-i18n="editor_settings_menu">Settings</button>
+                        <div class="dropdown-content" id="editor-settings-menu" role="menu" aria-labelledby="editor-settings-menu-btn">
+                            <a href="#" id="editor-open-settings-btn" role="menuitem" tabindex="-1" data-i18n="editor_settings_preferences">Preferences…</a>
+                            <a href="#" id="editor-open-shortcuts-btn" role="menuitem" tabindex="-1" data-i18n="editor_settings_shortcuts">Keyboard shortcuts…</a>
+                            <a href="#" data-theme-toggle role="menuitem" tabindex="-1">Dark mode</a>
+                            <a href="#" id="editor-about-btn" role="menuitem" tabindex="-1" data-i18n="workspace_about_btn">About</a>
+                            <a href="#" id="editor-changelog-btn" role="menuitem" tabindex="-1" data-i18n="workspace_changelog_btn">Changelog</a>
                         </div>
                     </div>
                 </nav>
@@ -364,16 +364,16 @@
             <div class="pane-right is-hidden" id="pane-right">
                 <div class="tabs-header" role="tablist">
                     <div class="tabs-header-primary">
-                        <button type="button" class="tab-btn active" role="tab" data-editor-tab="tm-glossary" aria-selected="true" data-i18n="editor_tab_tm_glossary">TM/Glossary</button>
+                        <button type="button" class="tab-btn active" id="tab-btn-tm-glossary" role="tab" data-editor-tab="tm-glossary" aria-selected="true" aria-controls="tab-tm-glos" tabindex="0" data-i18n="editor_tab_tm_glossary">TM/Glossary</button>
                     </div>
                     <div class="tabs-header-mode">
-                        <button type="button" class="tab-btn is-mode-hidden" role="tab" data-editor-tab="feedback" aria-selected="false" hidden data-i18n="editor_tab_feedback">Review</button>
-                        <button type="button" class="tab-btn" role="tab" data-editor-tab="qa" aria-selected="false" data-i18n="editor_tab_qa">QA</button>
-                        <button type="button" class="tab-btn" role="tab" data-editor-tab="ai" aria-selected="false" data-i18n="editor_tab_ai">AI</button>
+                        <button type="button" class="tab-btn is-mode-hidden" id="tab-btn-feedback" role="tab" data-editor-tab="feedback" aria-selected="false" aria-controls="tab-feedback" tabindex="-1" hidden data-i18n="editor_tab_feedback">Review</button>
+                        <button type="button" class="tab-btn" id="tab-btn-qa" role="tab" data-editor-tab="qa" aria-selected="false" aria-controls="tab-qa" tabindex="-1" data-i18n="editor_tab_qa">QA</button>
+                        <button type="button" class="tab-btn" id="tab-btn-ai" role="tab" data-editor-tab="ai" aria-selected="false" aria-controls="tab-ai" tabindex="-1" data-i18n="editor_tab_ai">AI</button>
                     </div>
                 </div>
 
-                <div class="tab-content-area" id="tab-tm-glos">
+                <div class="tab-content-area" id="tab-tm-glos" role="tabpanel" aria-labelledby="tab-btn-tm-glossary">
                     <div class="tm-glos-search-bar" role="search">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                         <input type="text" id="tm-glos-search-input" data-i18n-placeholder="tm_glossary_search_placeholder" data-i18n-aria-label="tm_glossary_search_placeholder" autocomplete="off">
@@ -419,7 +419,7 @@
                     </div>
                 </div>
 
-                <div class="tab-content-area is-hidden" id="tab-qa" role="tabpanel">
+                <div class="tab-content-area is-hidden" id="tab-qa" role="tabpanel" aria-labelledby="tab-btn-qa">
                     <div class="mode-panel qa-panel" id="qa-panel">
                         <div class="mode-panel-body qa-panel-body">
                             <div class="qa-checks-collapse is-expanded" id="qa-checks-collapse">
@@ -442,7 +442,7 @@
                     </div>
                 </div>
 
-                <div class="tab-content-area is-hidden" id="tab-ai" role="tabpanel">
+                <div class="tab-content-area is-hidden" id="tab-ai" role="tabpanel" aria-labelledby="tab-btn-ai">
                     <div class="mode-panel ai-panel" id="ai-panel">
                         <div class="mode-panel-body">
                             <div id="ai-panel-body" class="ai-panel-body"></div>
@@ -450,7 +450,7 @@
                     </div>
                 </div>
 
-                <div class="tab-content-area is-hidden" id="tab-feedback" role="tabpanel">
+                <div class="tab-content-area is-hidden" id="tab-feedback" role="tabpanel" aria-labelledby="tab-btn-feedback">
                     <div class="mode-panel feedback-panel" id="feedback-panel">
                         <div class="panel-header is-hidden" hidden>
                             <span data-i18n="editor_tab_feedback">Review</span>
@@ -463,6 +463,8 @@
 
             </div>
         </main>
+
+        <div id="editor-segment-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 
         <section id="resource-window" class="resource-window" hidden aria-labelledby="resource-window-title">
             <div class="resource-window-bar">

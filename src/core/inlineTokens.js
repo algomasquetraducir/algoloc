@@ -59,7 +59,7 @@ export function getEditorTagProfile() {
 }
 
 /**
- * @typedef {{ showSpaces?: boolean, skipFocusGuard?: boolean, caretOffset?: number, chipAriaLabel?: string, keepEmptyFormatPairs?: boolean }} RenderInlineOptions
+ * @typedef {{ showSpaces?: boolean, skipFocusGuard?: boolean, caretOffset?: number, chipAriaLabel?: string, buildChipAriaLabel?: (token: string, classified: import('./tags/tagProfiles.js').ClassifiedToken) => string, chipTitle?: string, keepEmptyFormatPairs?: boolean }} RenderInlineOptions
  */
 
 /**
@@ -123,9 +123,12 @@ export function sanitizeGhostFormatTags(text, profile = DEFAULT_TAG_PROFILE) {
 /**
  * @param {string} token
  * @param {import('./tags/tagProfiles.js').ClassifiedToken} classified
+ * @param {string} [chipAriaLabel]
+ * @param {string} [chipTitle]
+ * @param {(token: string, classified: import('./tags/tagProfiles.js').ClassifiedToken) => string} [buildChipAriaLabel]
  * @returns {string}
  */
-function renderChipHtml(token, classified, chipAriaLabel, chipTitle) {
+function renderChipHtml(token, classified, chipAriaLabel, chipTitle, buildChipAriaLabel) {
     const className = classified.kind === 'var' ? 'inline-var' : 'inline-tag';
     const attrs = [
         `class="${className}"`,
@@ -139,8 +142,12 @@ function renderChipHtml(token, classified, chipAriaLabel, chipTitle) {
         attrs.push(`data-tag-id="${escapeAttr(classified.tagId)}"`);
     }
 
-    if (chipAriaLabel) {
-        attrs.push(`aria-label="${escapeAttr(chipAriaLabel)}"`);
+    const resolvedAriaLabel = typeof buildChipAriaLabel === 'function'
+        ? buildChipAriaLabel(token, classified)
+        : chipAriaLabel;
+    if (resolvedAriaLabel) {
+        attrs.push('role="img"');
+        attrs.push(`aria-label="${escapeAttr(resolvedAriaLabel)}"`);
     }
 
     if (chipTitle) {
@@ -165,11 +172,11 @@ function renderTextWithOptionalSpaces(text, showSpaces, spaceClass = 'vis-space'
         if (char === ' ') {
             // Editable host: caret sits inside the span so the · (::before) stays visible.
             // Do not use contenteditable=false — that forced unwrap/ZWSP and hid markers.
-            html += `<span class="${spaceClass}" data-ws="space" title="Space"> </span>`;
+            html += `<span class="${spaceClass}" data-ws="space"> </span>`;
         } else if (char === '\u00A0') {
-            html += '<span class="vis-nbsp" data-ws="nbsp" title="Non-breaking space">\u00A0</span>';
+            html += '<span class="vis-nbsp" data-ws="nbsp">\u00A0</span>';
         } else if (char === '\t') {
-            html += '<span class="vis-tab" data-ws="tab" title="Tab">\t</span>';
+            html += '<span class="vis-tab" data-ws="tab">\t</span>';
         } else {
             html += escapeHtml(char);
         }
@@ -328,13 +335,13 @@ export function renderJoinSuffixRail(suffix, showSpaces = getShowSpaces()) {
  * @param {boolean} [showSpaces=false]
  * @returns {string}
  */
-function renderChipMode(text, profile, showSpaces = false, chipAriaLabel, chipTitle) {
+function renderChipMode(text, profile, showSpaces = false, chipAriaLabel, chipTitle, buildChipAriaLabel) {
     const parts = String(text).split(compileTokenPattern(profile));
 
     return parts.map((part) => {
         const classified = profile.classify(part);
         if (!classified) return renderTextWithOptionalSpaces(part, showSpaces);
-        return renderChipHtml(part, classified, chipAriaLabel, chipTitle);
+        return renderChipHtml(part, classified, chipAriaLabel, chipTitle, buildChipAriaLabel);
     }).join('');
 }
 
@@ -362,7 +369,14 @@ export function renderInlineTokens(text, profile = DEFAULT_TAG_PROFILE, options 
     const resolved = resolveProfile(profile);
     const showSpaces = options.showSpaces ?? getShowSpaces();
     const plain = collapseSpacesAroundTabs(text);
-    return renderChipMode(plain, resolved, showSpaces, options.chipAriaLabel, options.chipTitle);
+    return renderChipMode(
+        plain,
+        resolved,
+        showSpaces,
+        options.chipAriaLabel,
+        options.chipTitle,
+        options.buildChipAriaLabel
+    );
 }
 
 /**

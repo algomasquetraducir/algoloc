@@ -5495,3 +5495,107 @@ msgctxt "workspace_about_offline"
 msgid "Need to work completely offline? Download the standalone HTML file from"
 msgstr "Need to work completely offline? Download the standalone HTML file from"
 
+#. Main translation editor: accessible label for a segment's target textbox. Keep {num}.
+msgctxt "editor_target_textbox_aria"
+msgid "Segment {num}, target"
+msgstr "Segment {num}, target"
+
+#. Main translation editor: screen-reader status label for an empty segment.
+msgctxt "editor_segment_status_empty"
+msgid "Empty"
+msgstr "Empty"
+
+#. Main translation editor: screen-reader status label for a segment with a draft translation.
+msgctxt "editor_segment_status_draft"
+msgid "Draft"
+msgstr "Draft"
+
+#. Main translation editor: screen-reader status label for a validated segment.
+msgctxt "editor_segment_status_validated"
+msgid "Validated"
+msgstr "Validated"
+
+#. Inline tag accessibility: spoken label for a variable or placeholder chip. Keep {name}.
+msgctxt "editor_tag_aria_var"
+msgid "Placeholder {name}"
+msgstr "Placeholder {name}"
+
+#. Inline tag accessibility: spoken label for an opening markup tag chip. Keep {name}.
+msgctxt "editor_tag_aria_open"
+msgid "Opening tag {name}"
+msgstr "Opening tag {name}"
+
+#. Inline tag accessibility: spoken label for a closing markup tag chip. Keep {name}.
+msgctxt "editor_tag_aria_close"
+msgid "Closing tag {name}"
+msgstr "Closing tag {name}"
+
+#. Inline tag accessibility: spoken label for a standalone or self-closing tag chip. Keep {name}.
+msgctxt "editor_tag_aria_standalone"
+msgid "Tag {name}"
+msgstr "Tag {name}"
+
+#. Inline tag accessibility: spoken label for a line break tag chip.
+msgctxt "editor_tag_aria_linebreak"
+msgid "Line break tag"
+msgstr "Line break tag"
+
+#. Inline tag accessibility: spoken label for an opening formatting tag chip. Keep {format}.
+msgctxt "editor_tag_aria_format_open"
+msgid "Start {format}"
+msgstr "Start {format}"
+
+#. Inline tag accessibility: spoken label for a closing formatting tag chip. Keep {format}.
+msgctxt "editor_tag_aria_format_close"
+msgid "End {format}"
+msgstr "End {format}"
+
+#. Inline tag accessibility: spoken format name for bold tags.
+msgctxt "editor_tag_format_bold"
+msgid "bold"
+msgstr "bold"
+
+#. Inline tag accessibility: spoken format name for italic tags.
+msgctxt "editor_tag_format_italic"
+msgid "italic"
+msgstr "italic"
+
+#. Inline tag accessibility: spoken format name for underline tags.
+msgctxt "editor_tag_format_underline"
+msgid "underline"
+msgstr "underline"
+
+#. Inline tag accessibility: spoken format name for superscript tags.
+msgctxt "editor_tag_format_superscript"
+msgid "superscript"
+msgstr "superscript"
+
+#. Inline tag accessibility: spoken format name for subscript tags.
+msgctxt "editor_tag_format_subscript"
+msgid "subscript"
+msgstr "subscript"
+
+#. Inline tag accessibility: spoken format name for code tags.
+msgctxt "editor_tag_format_code"
+msgid "code"
+msgstr "code"
+
+#. Inline tag accessibility: spoken format name for strikethrough tags.
+msgctxt "editor_tag_format_strikethrough"
+msgid "strikethrough"
+msgstr "strikethrough"
+
+#. Live segment announcer: TM match summary read on segment focus. Plural forms (n). Keep {count} and {score}.
+msgctxt "editor_announce_tm_matches"
+msgid "1 TM match, {score}%"
+msgid_plural "{count} TM matches, best {score}%"
+msgstr[0] "1 TM match, {score}%"
+msgstr[1] "{count} TM matches, best {score}%"
+
+#. Live segment announcer: glossary match summary read on segment focus. Plural forms (n). Keep {count}.
+msgctxt "editor_announce_glossary_terms"
+msgid "1 glossary term"
+msgid_plural "{count} glossary terms"
+msgstr[0] "1 glossary term"
+msgstr[1] "{count} glossary terms"
+

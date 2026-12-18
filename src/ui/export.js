@@ -318,6 +318,7 @@ export function updateExportMenuState() {
         const el = document.getElementById(id);
         if (!el) return;
         el.classList.toggle('menu-item-disabled', !hasProject);
+        el.setAttribute('aria-disabled', hasProject ? 'false' : 'true');
     });
 }
 

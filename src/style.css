@@ -183,9 +183,14 @@
       white-space: nowrap;
       transition: all 0.2s;
     }
-    .menu-btn:hover, .dropdown:hover .menu-btn {
+    .menu-btn:hover, .dropdown:hover:not(.is-hover-suppressed) .menu-btn, .dropdown.is-open .menu-btn {
       background-color: rgba(var(--accent-rgb), 0.06);
       color: var(--text-primary);
+    }
+    .menu-btn:focus { outline: none; }
+    .menu-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
     .menu-btn:active {
       transform: translateY(1px);
@@ -198,7 +203,7 @@
       border: 1px solid var(--bg-tertiary); border-radius: 6px; z-index: 200;
       top: 100%; left: 0; padding: 6px 0;
     }
-    .dropdown:hover .dropdown-content,
+    .dropdown:hover:not(.is-hover-suppressed) .dropdown-content,
     .dropdown.is-open .dropdown-content { display: block; }
     .dropdown--file-menu .dropdown-content { min-width: 268px; }
     .dropdown-content::before {
@@ -228,9 +233,15 @@
       background-color: rgba(var(--accent-rgb), 0.06);
       color: var(--text-primary);
     }
+    .dropdown-content a:focus,
+    .dropdown-content button.menu-item:focus {
+      outline: none;
+    }
+    .dropdown-content a:focus-visible,
     .dropdown-content button.menu-item:focus-visible {
       outline: 2px solid var(--accent);
-      outline-offset: 2px;
+      outline-offset: -2px;
+      background-color: rgba(var(--accent-rgb), 0.08);
     }
     .dropdown-content a.menu-check-item.is-checked::before {
       content: '✓\00a0';
@@ -1676,7 +1687,8 @@
     .btn-icon:hover { background-color: rgba(var(--accent-rgb), 0.12); color: var(--accent); opacity: 1;}
     .btn-icon:focus { outline: none; }
     .btn-icon:focus-visible {
-      outline: none;
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
       color: var(--accent);
       opacity: 1;
       background-color: rgba(var(--accent-rgb), 0.12);
@@ -1723,6 +1735,12 @@
       justify-content: center;
       cursor: pointer;
       flex-shrink: 0;
+      border-radius: 4px;
+    }
+    .status-check-btn:focus { outline: none; }
+    .status-check-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
 
     /* Import-fuzzy / AI draft badges in the status column (normal flow, not absolute) */
@@ -1769,6 +1787,12 @@
       border: none;
       cursor: pointer;
       flex-shrink: 0;
+      border-radius: 4px;
+    }
+    .status-propagate-btn:focus { outline: none; }
+    .status-propagate-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
     .status-propagate-btn:disabled {
       cursor: not-allowed;
@@ -1895,6 +1919,11 @@
     .btn-format { background: transparent; border: 1px solid transparent; color: var(--text-secondary); min-width: 24px; height: 24px; padding: 0 6px; border-radius: 4px; cursor: pointer; font-size: 12px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
     .btn-format:hover, .btn-format.is-active { color: var(--accent); background: var(--bg-tertiary); border-color: var(--bg-tertiary); }
     .btn-format:focus { outline: none; }
+    .btn-format:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      color: var(--accent);
+    }
     .btn-format.is-active { box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.35); }
     .btn-format strong, .btn-format em { font: inherit; color: inherit; }
     .btn-format-sup sup { font-size: 0.62em; vertical-align: super; line-height: 0; position: relative; top: -0.1em; font-weight: 700; }
@@ -1932,6 +1961,7 @@
     }
     .vis-space::before, .vis-join::before {
       content: '·';
+      content: '·' / '';
       color: var(--accent);
       font-weight: 700;
       font-size: var(--text-size-base);
@@ -1948,6 +1978,7 @@
     }
     .vis-nbsp::before {
       content: 'NBSP';
+      content: 'NBSP' / '';
       color: var(--accent);
       font-family: var(--font-mono);
       font-size: var(--text-size-sm, 13px);
@@ -1963,6 +1994,7 @@
     }
     .vis-tab::before {
       content: '→';
+      content: '→' / '';
       color: var(--accent);
       font-size: var(--text-size-base);
       font-weight: 700;

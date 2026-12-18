@@ -26,6 +26,36 @@ import { buildSegmentKey, isRepeatGroupInSync } from '../core/autoPropagation.js
 export const PROPAGATE_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>';
 
 /**
+ * Returns the localized screen-reader status label for a segment.
+ * @param {boolean} validated
+ * @param {string} targetPlain
+ * @returns {string}
+ */
+export function resolveSegmentStatusText(validated, targetPlain) {
+    if (validated) return t('editor_segment_status_validated');
+    if (String(targetPlain ?? '').trim()) return t('editor_segment_status_draft');
+    return t('editor_segment_status_empty');
+}
+
+/**
+ * Keeps the hidden screen-reader validation status element in sync with row state.
+ * Only writes DOM when text changes to avoid unnecessary accessibility mutations.
+ * @param {HTMLElement|null|undefined} row
+ */
+export function syncSegmentStatusA11y(row) {
+    if (!row) return;
+    const statusSr = row.querySelector('[data-segment-status-sr]');
+    if (!statusSr) return;
+    const nextText = resolveSegmentStatusText(
+        row.dataset.validated === 'true',
+        row.dataset.targetPlain || ''
+    );
+    if (statusSr.textContent !== nextText) {
+        statusSr.textContent = nextText;
+    }
+}
+
+/**
  * Tooltip for the source row. `others` is the repeat group size minus this segment.
  * @param {string} baseKey
  * @param {number} others
@@ -208,6 +238,7 @@ export function maybeUnvalidateOnEdit(row) {
     }
 
     updateStatsDisplay();
+    syncSegmentStatusA11y(row);
     return true;
 }
 
@@ -327,6 +358,7 @@ export async function insertIntoActiveSegment(text, { mode = 'replace', aiDraft 
     } else if (maybeUnvalidateOnEdit(row)) {
         validated = false;
     }
+    syncSegmentStatusA11y(row);
     import('./editorFilter.js').then(({ applyEditorFilters }) => applyEditorFilters());
 
     const charCount = row.querySelector('.segment-meta-target .char-count');
@@ -504,5 +536,6 @@ export async function writeTargetToSegmentRow(row, text, options = {}) {
     }
 
     refreshSegmentStatusCorner(row);
+    syncSegmentStatusA11y(row);
     return true;
 }

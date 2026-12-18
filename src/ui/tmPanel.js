@@ -27,6 +27,7 @@ import { fetchProjectSegments, getBlockSourceText } from '../core/projectStore.j
 import { insertIntoActiveSegment, getActiveSegmentTarget } from './segmentInsert.js';
 import { resolveTmInsertText } from '../core/segmentation.js';
 import { extractTags, getEditorTagProfile, renderInlineTokens } from '../core/inlineTokens.js';
+import { describeInlineToken } from '../core/tags/tagA11y.js';
 import { ensureEmptyTmGlossary } from '../core/resourceSession.js';
 import { bindPanelFileDrop } from './resourcePanelDrop.js';
 import { syncTmGlossarySplit } from './resizers.js';
@@ -122,7 +123,10 @@ function htmlWithChips(masked, dict) {
     while (match) {
         html += escapeHtml(source.slice(last, match.index));
         const token = dict.get(`TAGPLACEHOLDER${match[1]}END`) || '';
-        html += renderInlineTokens(token, profile, { showSpaces: false });
+        html += renderInlineTokens(token, profile, {
+            showSpaces: false,
+            buildChipAriaLabel: (tok, cls) => describeInlineToken(tok, cls, t)
+        });
         last = match.index + match[0].length;
         match = re.exec(source);
     }
@@ -435,7 +439,7 @@ export async function buildTmLookupHtml(query) {
  * @param {{ blockId: number, sentenceIndex: number } | null} [position]
  */
 export function refreshTmPanelForSegment(sourceText, position = null) {
-    renderTmPanel(sourceText, position);
+    return renderTmPanel(sourceText, position);
 }
 
 /**
