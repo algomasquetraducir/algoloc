@@ -2,7 +2,12 @@
 // Builds tooltip labels and refreshes shortcut hints across the editor UI.
 
 import { t } from '../core/i18n.js';
-import { formatFixedShortcut, getShortcutLabelKey } from '../core/shortcutRegistry.js';
+import {
+    defaultShortcutConfig,
+    formatFixedShortcut,
+    formatShortcut,
+    getShortcutLabelKey
+} from '../core/shortcutRegistry.js';
 import { getFormattedShortcut, getShortcutConfig } from './shortcuts.js';
 
 /** Maps editor buttons to shortcut action ids. */
@@ -143,10 +148,35 @@ function refreshInsertShortcutTooltips() {
     });
 }
 
+/** Updates the shortcut helper copy inside the Add term modal. */
+export function refreshAddTermShortcutHint() {
+    const hint = document.getElementById('addTermShortcutHint');
+    if (!hint) return;
+    const shortcut = getFormattedShortcut('addGlossaryTerm')
+        || formatShortcut(defaultShortcutConfig.addGlossaryTerm);
+    hint.textContent = t('add_term_shortcut_hint', { shortcut });
+}
+
+/** Updates shortcut tooltip and ARIA shortcut metadata on the Glossary + Term button. */
+function refreshGlossaryShortcutTooltips() {
+    const addTermBtn = document.getElementById('btn-glos-add-term');
+    if (addTermBtn) {
+        addTermBtn.setAttribute('data-tooltip', tooltipLabel('glossary_add_term_tooltip', 'addGlossaryTerm'));
+        const addTermShortcut = getFormattedShortcut('addGlossaryTerm');
+        if (addTermShortcut) {
+            addTermBtn.setAttribute('aria-keyshortcuts', addTermShortcut);
+        } else {
+            addTermBtn.removeAttribute('aria-keyshortcuts');
+        }
+    }
+    refreshAddTermShortcutHint();
+}
+
 /** Called after shortcuts are saved, language changes, or panels re-render. */
 export function refreshShortcutDisplays() {
     refreshEditorShortcutTooltips();
     refreshInsertShortcutTooltips();
+    refreshGlossaryShortcutTooltips();
 }
 
 /**

@@ -320,6 +320,7 @@ export function setLanguage(lang) {
     import('./screenshotRoom.js').then((mod) => mod.refreshScreenshotLanguage()).catch(() => {});
     import('./appInit.js').then((mod) => mod.refreshUpdateNoticeLanguage()).catch(() => {});
     import('./charCountDialog.js').then((mod) => mod.refreshCharCountCopy()).catch(() => {});
+    import('./shortcutTooltips.js').then((mod) => mod.refreshShortcutDisplays()).catch(() => {});
     // Re-render complex components if necessary
     const { documentBlocks } = getState();
     const rendered = documentBlocks && documentBlocks.length > 0 ? renderTranslations() : null;

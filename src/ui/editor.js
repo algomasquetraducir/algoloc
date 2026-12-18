@@ -112,7 +112,6 @@ let editorEventsBound = false;
 /** @type {number|null} */
 let lastRenderedProjectId = null;
 
-const CONTEXT_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>';
 const NOTE_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>';
 const COPY_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
 const AI_SUGGEST_ICON_SVG =
@@ -768,10 +767,7 @@ export async function renderSegments() {
                 contextHeader.className = 'context-header';
                 contextHeader.dataset.blockId = String(seg.blockId);
                 contextHeader.innerHTML = `
-              <span class="context-badge">
-                ${CONTEXT_ICON_SVG}
-                ${escapeHtml(seg.contextLabel || `block-${seg.blockId}`)}
-              </span>
+              <span class="context-badge">${escapeHtml(seg.contextLabel || `block-${seg.blockId}`)}</span>
               <div class="context-line"></div>
             `;
                 fragment.appendChild(contextHeader);

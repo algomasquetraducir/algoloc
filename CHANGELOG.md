@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.1.3 · December 18, 2026
+
+- Added a customizable `Ctrl+Shift+E` shortcut and active-selection prefill for `+ Term` (from either Source or Target) with smart field focus, `Enter` / `Ctrl+Enter` to save, a quiet shortcut tip inside the modal, live `+ Term` tooltip, and an updated Tour hint (suggested by Pablo Pérez)
+- Simplified segment context headers by removing the `<>` icon and outer box border so only translatable segments are framed on the canvas
+
 ## v1.1.2 · December 17, 2026
 
 - Changed `View > Count characters…` default expansion allowance from 30% to 0% so target counts match the source length 1:1 out of the box, stopped auto-saving the untouched default on startup, and updated the `−` / `+` buttons to step by 5%

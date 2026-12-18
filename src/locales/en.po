@@ -118,8 +118,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v1.1.2"
-msgstr "v1.1.2"
+msgid "v1.1.3"
+msgstr "v1.1.3"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -3434,6 +3434,11 @@ msgctxt "add_term_modal_title"
 msgid "Add term"
 msgstr "Add term"
 
+#. Glossary sidebar panel and Add term modal: helper tip below Source and Target inputs. Keep {shortcut}.
+msgctxt "add_term_shortcut_hint"
+msgid "Select a term before pressing {shortcut} to prefill it; copy the other side first to paste and save with Enter."
+msgstr "Select a term before pressing {shortcut} to prefill it; copy the other side first to paste and save with Enter."
+
 #. Glossary sidebar panel and Add term modal: label or message.
 msgctxt "add_term_source_label"
 msgid "Source"
@@ -3878,6 +3883,11 @@ msgstr "Go to filter"
 msgctxt "shortcut_focusTmGlossarySearch"
 msgid "Go to TM and glossary search"
 msgstr "Go to TM and glossary search"
+
+#. Keyboard shortcuts modal: label or message.
+msgctxt "shortcut_addGlossaryTerm"
+msgid "Add glossary term"
+msgstr "Add glossary term"
 
 #. Keyboard shortcuts modal: button label.
 msgctxt "import_shortcuts_btn"
