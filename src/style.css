@@ -1619,9 +1619,8 @@
     /* Segments Container */
     .editor-container { flex: 1; overflow-y: auto; overflow-x: clip; display: none; flex-direction: column; gap: 8px; padding: 0 40px 60px 40px; }
 
-    .context-header { margin-top: 8px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .context-badge { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); background-color: var(--bg-secondary); border: 1px solid var(--bg-tertiary); padding: 4px 8px; border-radius: 4px; user-select: all; display: flex; align-items: center; gap: 6px; }
-    .context-badge svg { width: 14px; height: 14px; stroke: var(--text-secondary); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .context-header { margin-top: 8px; margin-bottom: 2px; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .context-badge { font-family: var(--font-mono); font-size: 11px; line-height: 1.3; color: var(--text-secondary); padding: 1px 0; user-select: all; }
     .context-line { flex: 1; height: 1px; background-color: var(--bg-tertiary); }
 
     /* Segments Restyled */
@@ -3469,6 +3468,10 @@ body.is-row-resizing {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 18px;
+}
+
+.add-term-shortcut-hint {
+  margin: -8px 0 0;
 }
 
 .add-term-field {

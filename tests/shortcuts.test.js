@@ -50,7 +50,7 @@ function fakeKeyEvent(props) {
 console.log('\n── shortcuts.test.js ──\n');
 
 console.log('defaultShortcutConfig');
-assertEqual(Object.keys(defaultShortcutConfig).length, 23, '23 customizable actions');
+assertEqual(Object.keys(defaultShortcutConfig).length, 24, '24 customizable actions');
 
 console.log('\nformatShortcut');
 assertEqual(
@@ -103,6 +103,14 @@ assert(
 assert(
     shortcutEventMatches(fakeKeyEvent({ key: 'T', ctrlKey: true, shiftKey: true }), defaultShortcutConfig.focusTmGlossarySearch),
     'Ctrl+Shift+T matches TM/glossary search'
+);
+assert(
+    shortcutEventMatches(fakeKeyEvent({ key: 'E', ctrlKey: true, shiftKey: true }), defaultShortcutConfig.addGlossaryTerm),
+    'Ctrl+Shift+E matches add glossary term'
+);
+assert(
+    !shortcutEventMatches(fakeKeyEvent({ key: 'E', metaKey: true, shiftKey: true }), defaultShortcutConfig.addGlossaryTerm),
+    'Cmd+Shift+E does not match add glossary term (physical Ctrl on Mac)'
 );
 assert(
     !shortcutEventMatches(fakeKeyEvent({ key: 'S', metaKey: true, shiftKey: true }), defaultShortcutConfig.copyOriginal),
@@ -182,6 +190,11 @@ console.log('\ngetShortcutsByCategory');
 const groups = getShortcutsByCategory();
 assert(groups.some((g) => g.category === 'navigation'), 'has navigation group');
 assert(groups.some((g) => g.category === 'tm_glossary'), 'has tm_glossary group');
+assert(
+    groups.find((g) => g.category === 'tm_glossary')?.actions.includes('addGlossaryTerm'),
+    'tm_glossary group includes addGlossaryTerm'
+);
+assertEqual(detectShortcutConflicts(defaultShortcutConfig).length, 0, 'no conflicts in default shortcuts');
 
 console.log('\nbindingFromKeyboardEvent');
 assertEqual(

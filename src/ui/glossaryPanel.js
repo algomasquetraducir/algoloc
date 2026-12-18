@@ -360,6 +360,16 @@ async function handleGlossaryFile(file, { origin = 'Main' } = {}) {
     }
 }
 
+/**
+ * Opens the add-term modal and refreshes the glossary panel after saving.
+ * @param {{ source?: string, target?: string }} [prefill]
+ */
+export function openGlossaryAddTermModal(prefill) {
+    openAddTermModal(async () => {
+        await renderGlossaryPanel(getActiveSegmentSourcePlain());
+    }, prefill);
+}
+
 /** Wires glossary panel UI, panel drop, and delegated insert actions. */
 export function initGlossaryPanel() {
     if (panelEventsBound) return;
@@ -369,11 +379,14 @@ export function initGlossaryPanel() {
     const glossaryContent = document.getElementById('glossary-content');
     const glossaryFileInput = document.getElementById('glossaryFileInput');
     const glossaryReferenceFileInput = document.getElementById('glossaryReferenceFileInput');
+    const addTermBtn = document.getElementById('btn-glos-add-term');
 
-    document.getElementById('btn-glos-add-term')?.addEventListener('click', () => {
-        openAddTermModal(async () => {
-            await renderGlossaryPanel(getActiveSegmentSourcePlain());
-        });
+    addTermBtn?.addEventListener('mousedown', (event) => {
+        // Keep active editor text selection intact until click opens the modal.
+        event.preventDefault();
+    });
+    addTermBtn?.addEventListener('click', () => {
+        openGlossaryAddTermModal();
     });
 
     document.getElementById('btn-glos-add-reference')?.addEventListener('click', () => {

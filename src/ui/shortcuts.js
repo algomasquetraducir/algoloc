@@ -17,6 +17,7 @@ import { insertTmMatchTarget } from './tmPanel.js';
 import { handlePropagateButtonClick } from './autoPropagation.js';
 import { focusEditorFilterInput } from './editorFilter.js';
 import { focusTmGlossarySearch } from './resourceSearch.js';
+import { readSelectedTermFromEditor } from '../core/editorSelection.js';
 import {
     SHORTCUT_STORAGE_KEY,
     LEGACY_SHORTCUT_STORAGE_KEY,
@@ -392,6 +393,25 @@ function getCurrentFocusedIndex() {
     return getCurrentFocusedSegment();
 }
 
+function canOpenGlossaryAddTerm() {
+    const headerArea = document.getElementById('editor-header-area');
+    if (!headerArea || headerArea.classList.contains('is-hidden')) return false;
+    if (document.getElementById('editor-app')?.classList.contains('screenshot-room-open')) return false;
+    if (isBlockingModalOpen()) return false;
+    return true;
+}
+
+function triggerAddGlossaryTermShortcut() {
+    if (!canOpenGlossaryAddTerm()) return false;
+    const selection = readSelectedTermFromEditor();
+    const prefill = {
+        source: selection.side === 'source' ? selection.text : '',
+        target: selection.side === 'target' ? selection.text : ''
+    };
+    void import('./glossaryPanel.js').then((mod) => mod.openGlossaryAddTermModal(prefill));
+    return true;
+}
+
 async function handleShortcutAction(action) {
     if (action === 'focusEditorFilter') {
         focusEditorFilterInput();
@@ -400,6 +420,11 @@ async function handleShortcutAction(action) {
 
     if (action === 'focusTmGlossarySearch') {
         await focusTmGlossarySearch();
+        return;
+    }
+
+    if (action === 'addGlossaryTerm') {
+        triggerAddGlossaryTermShortcut();
         return;
     }
 
@@ -643,6 +668,13 @@ export function initShortcutsUI() {
                 event.preventDefault();
                 event.stopPropagation();
                 void focusTmGlossarySearch();
+                return;
+            }
+
+            if (action === 'addGlossaryTerm') {
+                if (!triggerAddGlossaryTermShortcut()) return;
+                event.preventDefault();
+                event.stopPropagation();
                 return;
             }
 
