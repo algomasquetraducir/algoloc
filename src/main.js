@@ -3,6 +3,7 @@ import './fonts.css';
 import './style.css';
 import { applyTextSize } from './core/displayPrefs.js';
 import { applyTheme, bindThemeToggle } from './core/themePrefs.js';
+import { applyVoiceEnabledBodyClass } from './core/voice/voicePrefs.js';
 import { getState } from './core/state.js';
 import { registerCustomLocale } from './core/i18n.js';
 import { getSavedUiLanguage, loadSavedCustomLocale } from './core/localePrefs.js';
@@ -41,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const lang = getSavedUiLanguage() || getState('currentLanguage') || 'en';
             setLanguage(lang);
             applyTheme();
+            applyVoiceEnabledBodyClass();
             bindThemeToggle();
 
             initAppRouter();

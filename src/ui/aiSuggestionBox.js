@@ -1318,26 +1318,9 @@ function createBusyRow(messageKey, options = {}) {
     help.textContent = t(messageKey);
     copy.appendChild(help);
 
-    if (options.coach) {
-        const fallback = document.createElement('p');
-        fallback.className = 'ai-suggestion-busy-coach';
-        fallback.textContent = t('ai_working_coach_bubble');
-        copy.appendChild(fallback);
-        row.classList.add('ai-suggestion-busy--with-coach');
-    }
-
+    void options;
     status.appendChild(copy);
     row.appendChild(status);
-
-    if (options.coach) {
-        row.appendChild(
-            buildTipCharacterBlock({
-                bubbleKey: 'ai_working_coach_bubble',
-                className: 'brand-tip-block ai-suggestion-wait-coach',
-                layout: 'horizontal'
-            })
-        );
-    }
     return row;
 }
 

@@ -118,8 +118,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v1.1.3"
-msgstr "v1.1.3"
+msgid "v1.2.0"
+msgstr "v1.2.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -1493,6 +1493,26 @@ msgctxt "ai_error_provider_failed"
 msgid "The provider could not complete this request."
 msgstr "The provider could not complete this request."
 
+#. AI assistant sidebar, inline suggestions, and voice edits: billing or credit error.
+msgctxt "ai_error_billing"
+msgid "Insufficient credits or paid model selected. Switch to a free model or check your provider balance."
+msgstr "Insufficient credits or paid model selected. Switch to a free model or check your provider balance."
+
+#. AI assistant sidebar, inline suggestions, and voice edits: rate limit error.
+msgctxt "ai_error_rate_limit"
+msgid "Provider rate limit reached. Wait a moment and try again."
+msgstr "Provider rate limit reached. Wait a moment and try again."
+
+#. AI assistant sidebar, inline suggestions, and voice edits: authentication error.
+msgctxt "ai_error_auth"
+msgid "API key rejected. Reconnect your AI provider in the AI panel."
+msgstr "API key rejected. Reconnect your AI provider in the AI panel."
+
+#. AI assistant sidebar, inline suggestions, and voice edits: model rejection error.
+msgctxt "ai_error_model"
+msgid "This model could not handle the request. Try switching models in the AI panel."
+msgstr "This model could not handle the request. Try switching models in the AI panel."
+
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_error_unreachable"
 msgid "Could not reach the AI provider. Try again."
@@ -1990,8 +2010,8 @@ msgstr "AI model"
 
 #. AI setup wizard: label or message.
 msgctxt "ai_wizard_step3_host_tip_cloud"
-msgid "A recommended model is selected for you. Click Connect to make sure everything works."
-msgstr "A recommended model is selected for you. Click Connect to make sure everything works."
+msgid "We've picked a great default model (you can switch anytime). Click Connect to make sure everything works."
+msgstr "We've picked a great default model (you can switch anytime). Click Connect to make sure everything works."
 
 #. AI setup wizard: label or message.
 msgctxt "ai_wizard_cloud_free_key_note"
@@ -2506,9 +2526,9 @@ msgid "Paid (auto)"
 msgstr "Paid (auto)"
 
 #. AI setup wizard: label or message.
-msgctxt "ai_model_gemini_4_hydrogen"
-msgid "Gemini 4 Hydrogen"
-msgstr "Gemini 4 Hydrogen"
+msgctxt "ai_model_gemini_helium"
+msgid "Gemini Helium"
+msgstr "Gemini Helium"
 
 #. AI setup wizard: label or message.
 msgctxt "ai_model_gemini_4_neon"
@@ -5599,3 +5619,233 @@ msgid_plural "{count} glossary terms"
 msgstr[0] "1 glossary term"
 msgstr[1] "{count} glossary terms"
 
+
+#. Preferences: checkbox label to opt into local browser Voice input.
+msgctxt "settings_voice_label"
+msgid "Voice"
+msgstr "Voice"
+
+#. Preferences: help text explaining opt-in local browser Voice input and one-time model download.
+msgctxt "settings_voice_help"
+msgid "Dictate directly in your browser (downloads a ~250 MB speech model once). Your voice never leaves your device."
+msgstr "Dictate directly in your browser (downloads a ~250 MB speech model once). Your voice never leaves your device."
+
+#. Preferences: note shown when AlgoLoc is opened from a local file:// URL where browsers block Voice input.
+msgctxt "settings_voice_offline_note"
+msgid "Voice input requires the web version (https:// or localhost), not the offline HTML file."
+msgstr "Voice input requires the web version (https:// or localhost), not the offline HTML file."
+
+#. Preferences: dropdown label choosing the spoken language for Voice input.
+msgctxt "settings_voice_lang_label"
+msgid "Spoken language"
+msgstr "Spoken language"
+
+#. Preferences: default spoken language option that tracks the open project target language.
+msgctxt "voice_lang_match_target"
+msgid "Match target language"
+msgstr "Match target language"
+
+#. AI panel: heading inside the compact Voice editing card when AI is connected.
+msgctxt "ai_panel_voice_title"
+msgid "Voice editing"
+msgstr "Voice editing"
+
+#. AI panel: concise action line inside the compact Voice editing card.
+msgctxt "ai_panel_voice_hint"
+msgid "Click the mic or press Shift twice to speak edits, or switch to Dictate in the voice bar."
+msgstr "Click the mic or press Shift twice to speak edits, or switch to Dictate in the voice bar."
+
+#. AI panel: quiet privacy line inside the compact Voice editing card.
+msgctxt "ai_panel_voice_privacy"
+msgid "Audio stays in your browser; only text goes to your AI."
+msgstr "Audio stays in your browser; only text goes to your AI."
+
+#. Keyboard shortcuts panel: customizable action to start or stop voice input on a segment.
+msgctxt "shortcut_voice_toggle"
+msgid "Start or stop voice input"
+msgstr "Start or stop voice input"
+
+#. Segment editor action icon tooltip and accessible label for the microphone button when AI is not connected.
+msgctxt "editor_tooltip_voice"
+msgid "Dictate"
+msgstr "Dictate"
+
+#. Segment editor action icon tooltip and accessible label for the microphone button when AI is connected.
+msgctxt "editor_tooltip_voice_ai"
+msgid "Dictate or edit by voice"
+msgstr "Dictate or edit by voice"
+
+#. Editor mic button tooltip: primary one-hand shortcut hint shown inside parentheses.
+msgctxt "voice_tooltip_shortcut"
+msgid "Press Shift twice"
+msgstr "Press Shift twice"
+
+#. AI panel: checkbox label to allow slower deeper reasoning during batch pre-translation jobs only.
+msgctxt "ai_pretranslate_deep_reasoning_label"
+msgid "Deeper reasoning (slower)"
+msgstr "Deeper reasoning (slower)"
+
+#. AI panel: helper text clarifying deeper reasoning applies only to batch pre-translation.
+msgctxt "ai_pretranslate_deep_reasoning_help"
+msgid "Applies only to batch pre-translation, not single-segment suggestions or voice edits."
+msgstr "Applies only to batch pre-translation, not single-segment suggestions or voice edits."
+
+#. Accessible region label for the floating voice recording controls pill.
+msgctxt "voice_pill_aria"
+msgid "Voice input controls"
+msgstr "Voice input controls"
+
+#. Floating voice pill status while downloading the local speech model on first use. Keep {pct}.
+msgctxt "voice_status_loading"
+msgid "Downloading speech model (first time only)… {pct}%"
+msgstr "Downloading speech model (first time only)… {pct}%"
+
+#. Floating voice pill status on first use before download percentage begins.
+msgctxt "voice_status_loading_first"
+msgid "Downloading speech model (first time only)…"
+msgstr "Downloading speech model (first time only)…"
+
+#. Floating voice pill status on later sessions when loading the cached speech model into memory.
+msgctxt "voice_status_loading_cached"
+msgid "Loading speech model…"
+msgstr "Loading speech model…"
+
+#. Floating voice pill status while microphone recording is active.
+msgctxt "voice_status_listening"
+msgid "Listening…"
+msgstr "Listening…"
+
+#. Floating voice pill status while transcribing recorded speech locally.
+msgctxt "voice_status_transcribing"
+msgid "Transcribing…"
+msgstr "Transcribing…"
+
+#. Floating voice pill status while AI applies spoken edits to the segment.
+msgctxt "voice_status_applying"
+msgid "Applying changes…"
+msgstr "Applying changes…"
+
+#. Accessible group label for the Edit with AI / Dictate mode switch inside the floating voice pill.
+msgctxt "voice_mode_group_aria"
+msgid "Voice mode"
+msgstr "Voice mode"
+
+#. Mode button in the floating voice pill: apply spoken instructions or clean draft with connected AI.
+msgctxt "voice_mode_ai_edit"
+msgid "Edit with AI"
+msgstr "Edit with AI"
+
+#. Mode button in the floating voice pill: insert transcribed speech directly without AI.
+msgctxt "voice_mode_dictate"
+msgid "Dictate"
+msgstr "Dictate"
+
+#. Tooltip for the Edit with AI mode toggle in the floating voice pill.
+msgctxt "voice_mode_ai_tooltip"
+msgid "Apply spoken edits using your connected AI"
+msgstr "Apply spoken edits using your connected AI"
+
+#. Tooltip for the Dictate mode toggle in the floating voice pill.
+msgctxt "voice_mode_dictate_tooltip"
+msgid "Insert spoken words directly without AI"
+msgstr "Insert spoken words directly without AI"
+
+#. Action button in the floating voice pill to finish recording and apply speech.
+msgctxt "voice_stop_btn"
+msgid "Apply"
+msgstr "Apply"
+
+#. Floating voice pill title asking confirmation before the one-time speech model download.
+msgctxt "voice_confirm_title"
+msgid "Dictate and edit by voice"
+msgstr "Dictate and edit by voice"
+
+#. Primary button in the floating voice pill to start the one-time speech model download.
+msgctxt "voice_confirm_btn"
+msgid "Download"
+msgstr "Download"
+
+#. Subtitle in the floating voice pill explaining the one-time download and local privacy.
+msgctxt "voice_confirm_note"
+msgid "Dictate directly into segments, or speak edits when AI is connected. Downloads a ~250 MB speech model once; your voice never leaves your device."
+msgstr "Dictate directly into segments, or speak edits when AI is connected. Downloads a ~250 MB speech model once; your voice never leaves your device."
+
+#. Educational note below the progress bar during first-time speech model download.
+msgctxt "voice_loading_edu_note"
+msgid "Runs 100% locally in your browser. Once finished, allow microphone access when you click Start speaking."
+msgstr "Runs 100% locally in your browser. Once finished, allow microphone access when you click Start speaking."
+
+#. Floating voice pill title once the first-time speech model download finishes.
+msgctxt "voice_ready_title"
+msgid "Speech model ready"
+msgstr "Speech model ready"
+
+#. Primary button in the floating voice pill to begin recording after first-time download finishes.
+msgctxt "voice_ready_start_btn"
+msgid "Start speaking"
+msgstr "Start speaking"
+
+#. Subtitle in the floating voice pill prompting the user to start speaking when ready.
+msgctxt "voice_ready_note"
+msgid "Click Start speaking (or press Shift twice) when ready. Allow microphone access if your browser asks."
+msgstr "Click Start speaking (or press Shift twice) when ready. Allow microphone access if your browser asks."
+
+#. Tooltip for the Apply button in the floating voice pill showing keyboard shortcuts.
+msgctxt "voice_apply_tooltip"
+msgid "Finish and apply (Enter or press Shift twice)"
+msgstr "Finish and apply (Enter or press Shift twice)"
+
+#. Action button in the floating voice pill to abort voice input without modifying the segment.
+msgctxt "voice_cancel_btn"
+msgid "Cancel"
+msgstr "Cancel"
+
+#. Tooltip for the Cancel button in the floating voice pill.
+msgctxt "voice_cancel_tooltip"
+msgid "Cancel (Esc)"
+msgstr "Cancel (Esc)"
+
+#. Keyboard hint shown inside the floating voice pill while listening.
+msgctxt "voice_hint_keys"
+msgid "Press Shift twice or Enter to apply · Esc to cancel"
+msgstr "Press Shift twice or Enter to apply · Esc to cancel"
+
+#. Toast notification when no speech was detected after stopping the microphone.
+msgctxt "voice_toast_nothing_heard"
+msgid "Nothing was heard. Try speaking closer to the microphone."
+msgstr "Nothing was heard. Try speaking closer to the microphone."
+
+#. Toast notification when Voice is invoked from an offline file:// page where browsers disallow mic access.
+msgctxt "voice_error_offline_file"
+msgid "Voice input needs a web address (not a local HTML file opened from disk)."
+msgstr "Voice input needs a web address (not a local HTML file opened from disk)."
+
+#. Toast notification when the user or browser blocks microphone permission.
+msgctxt "voice_error_mic_denied"
+msgid "Microphone access was blocked. Allow microphone permission in your browser to use Voice."
+msgstr "Microphone access was blocked. Allow microphone permission in your browser to use Voice."
+
+#. Toast notification when no microphone input device is available.
+msgctxt "voice_error_no_mic"
+msgid "No microphone was found on this device."
+msgstr "No microphone was found on this device."
+
+#. Toast notification when the speech model cannot be downloaded or loaded.
+msgctxt "voice_error_model_load"
+msgid "Could not download the speech model. Check your connection and try again."
+msgstr "Could not download the speech model. Check your connection and try again."
+
+#. Toast notification when AI fails to apply a voice post-edit and the segment is left untouched.
+msgctxt "voice_error_ai_failed"
+msgid "Could not apply the voice edit. Your segment was not changed."
+msgstr "Could not apply the voice edit. Your segment was not changed."
+
+#. Toast notification when Voice is triggered while a batch AI pre-translation job is running.
+msgctxt "voice_error_job_locked"
+msgid "Wait until pre-translation finishes before using Voice."
+msgstr "Wait until pre-translation finishes before using Voice."
+
+#. About AlgoLoc dialog: open-source license entry for the optional local speech recognition libraries.
+msgctxt "workspace_about_license_voice"
+msgid "Transformers.js (Apache License 2.0) and ONNX Runtime Web (MIT License): optional local speech recognition."
+msgstr "Transformers.js (Apache License 2.0) and ONNX Runtime Web (MIT License): optional local speech recognition."

@@ -1,0 +1,8 @@
+AlgoLoc self-hosted browser speech recognition runtime
+
+Files in this directory are pinned from @huggingface/transformers v3.8.1:
+- transformers.min.js — Hugging Face Transformers.js (Apache License 2.0)
+- ort-wasm-simd-threaded.jsep.mjs — ONNX Runtime Web (MIT License)
+- ort-wasm-simd-threaded.jsep.wasm — ONNX Runtime Web (MIT License)
+
+Loaded lazily in the browser only when the user explicitly opts into Voice input.

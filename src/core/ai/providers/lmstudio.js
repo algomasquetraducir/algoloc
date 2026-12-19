@@ -75,7 +75,7 @@ export async function sendLmStudioChat(creds = {}, request) {
         })),
         stream: false,
         temperature: request.temperature ?? 0.2,
-        reasoning_effort: 'none'
+        ...(request.allowReasoning ? {} : { reasoning_effort: 'none' })
     };
     if (model) body.model = model;
 

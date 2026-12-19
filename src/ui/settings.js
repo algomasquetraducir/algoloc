@@ -29,6 +29,14 @@ import { rerenderAllSegmentTags } from './tagEditor.js';
 import { refreshActiveSegmentGlossaryHighlights } from './glossaryHighlight.js';
 import { mountLanguagePicker } from './langPicker.js';
 import { getListPickerRoot, replaceSelectWithListPicker, setListPickerOptions } from './listPicker.js';
+import {
+    WHISPER_LANGUAGES,
+    isVoiceEnabled,
+    setVoiceEnabled,
+    getVoiceLangPref,
+    setVoiceLangPref,
+    isVoiceSupportedOrigin
+} from '../core/voice/voicePrefs.js';
 
 export { getDefaultLangPair, setDefaultLangPair } from '../core/langDefaults.js';
 
@@ -36,6 +44,13 @@ export { getDefaultLangPair, setDefaultLangPair } from '../core/langDefaults.js'
 let initialLanguage = null;
 /** Clear revert when a custom locale was explicitly loaded or removed. */
 let customLocaleChangedInSession = false;
+
+function buildVoiceLangOptions() {
+    return [
+        { value: 'target', label: t('voice_lang_match_target') },
+        ...WHISPER_LANGUAGES.map((entry) => ({ value: entry.value, label: entry.label }))
+    ];
+}
 
 /** Refreshes mounted picker labels and aria attributes inside Preferences after a UI language switch. */
 export function refreshSettingsModalLanguage() {
@@ -50,6 +65,13 @@ export function refreshSettingsModalLanguage() {
             { value: 'normal', labelKey: 'settings_text_size_normal', label: t('settings_text_size_normal') },
             { value: 'large', labelKey: 'settings_text_size_large', label: t('settings_text_size_large') }
         ]);
+    }
+    const voiceLangPicker = getListPickerRoot(document.getElementById('settingsVoiceLang'));
+    if (voiceLangPicker) {
+        const currentValue = voiceLangPicker.value || getVoiceLangPref();
+        voiceLangPicker.querySelector('.list-picker-trigger')?.setAttribute('aria-label', t('settings_voice_lang_label'));
+        setListPickerOptions(voiceLangPicker, buildVoiceLangOptions());
+        voiceLangPicker.value = currentValue;
     }
 }
 
@@ -78,6 +100,22 @@ export function refreshSettingsCustomLocaleStatus() {
     statusWrap.classList.remove('is-hidden');
 }
 
+function syncVoiceLangFieldState(enabled) {
+    const voiceLangField = document.getElementById('settingsVoiceLangField');
+    if (!voiceLangField) return;
+    voiceLangField.classList.toggle('is-disabled', !enabled);
+    voiceLangField.classList.remove('is-hidden');
+    const trigger = voiceLangField.querySelector('.list-picker-trigger');
+    if (trigger instanceof HTMLButtonElement) {
+        trigger.disabled = !enabled;
+        trigger.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+    }
+    const select = voiceLangField.querySelector('select');
+    if (select instanceof HTMLSelectElement) {
+        select.disabled = !enabled;
+    }
+}
+
 /**
  * Opens the Settings modal with current values.
  */
@@ -87,6 +125,8 @@ export function openSettingsModal() {
     const targetSelect = document.getElementById('settingsDefaultTargetLang');
     const textSizeSelect = document.getElementById('settingsTextSize');
     const showSpacesInput = document.getElementById('settingsShowSpaces');
+    const voiceEnabledInput = document.getElementById('settingsVoiceEnabled');
+    const voiceLangSelect = document.getElementById('settingsVoiceLang');
     if (!modal) return;
 
     initialLanguage = getState('currentLanguage') || 'en';
@@ -110,6 +150,25 @@ export function openSettingsModal() {
 
     if (showSpacesInput) {
         showSpacesInput.checked = getShowSpaces();
+    }
+
+    if (voiceEnabledInput instanceof HTMLInputElement) {
+        const supported = isVoiceSupportedOrigin();
+        const toggleCol = document.getElementById('settingsVoiceToggleCol');
+        const offlineNote = document.getElementById('settingsVoiceOfflineNote');
+        const voiceHelp = document.getElementById('settingsVoiceHelp');
+        const enabled = supported && isVoiceEnabled();
+        voiceEnabledInput.disabled = !supported;
+        voiceEnabledInput.checked = enabled;
+        toggleCol?.classList.toggle('is-disabled', !supported);
+        offlineNote?.classList.toggle('is-hidden', supported);
+        voiceHelp?.classList.toggle('is-hidden', !supported);
+        syncVoiceLangFieldState(enabled);
+    }
+
+    const voiceLangPicker = getListPickerRoot(voiceLangSelect) || voiceLangSelect;
+    if (voiceLangPicker) {
+        voiceLangPicker.value = getVoiceLangPref();
     }
 
     modal.classList.remove('hidden');
@@ -174,6 +233,23 @@ export function initSettingsUI() {
 
     replaceSelectWithListPicker(document.getElementById('settingsTextSize'), {
         ariaLabel: t('settings_text_size_label')
+    });
+
+    const voiceLangHost = document.getElementById('settingsVoiceLang');
+    if (voiceLangHost) {
+        const voiceLangPicker = replaceSelectWithListPicker(voiceLangHost, {
+            ariaLabel: t('settings_voice_lang_label')
+        });
+        if (voiceLangPicker) {
+            setListPickerOptions(voiceLangPicker, buildVoiceLangOptions());
+            voiceLangPicker.value = getVoiceLangPref();
+        }
+        syncVoiceLangFieldState(isVoiceSupportedOrigin() && isVoiceEnabled());
+    }
+
+    document.getElementById('settingsVoiceEnabled')?.addEventListener('change', (event) => {
+        const checked = event.target instanceof HTMLInputElement ? event.target.checked : false;
+        syncVoiceLangFieldState(checked);
     });
 
     const closeModal = () => {
@@ -247,6 +323,9 @@ export function initSettingsUI() {
         const targetSelect = document.getElementById('settingsDefaultTargetLang');
         const textSizeSelect = document.getElementById('settingsTextSize');
         const showSpacesInput = document.getElementById('settingsShowSpaces');
+        const voiceEnabledInput = document.getElementById('settingsVoiceEnabled');
+        const voiceLangPicker = getListPickerRoot(document.getElementById('settingsVoiceLang'))
+            || document.getElementById('settingsVoiceLang');
         const defaults = getDefaultLangPair();
 
         setDefaultLangPair({
@@ -255,6 +334,12 @@ export function initSettingsUI() {
         });
         setTextSize(textSizeSelect?.value === 'large' ? 'large' : 'normal');
         setShowSpaces(showSpacesInput?.checked !== false);
+        if (isVoiceSupportedOrigin()) {
+            setVoiceEnabled(voiceEnabledInput instanceof HTMLInputElement ? voiceEnabledInput.checked : false);
+            if (voiceLangPicker && 'value' in voiceLangPicker) {
+                setVoiceLangPref(String(voiceLangPicker.value || 'target'));
+            }
+        }
         rerenderAllSegmentTags();
         void refreshActiveSegmentGlossaryHighlights();
 

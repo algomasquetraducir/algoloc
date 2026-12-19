@@ -50,7 +50,17 @@ function fakeKeyEvent(props) {
 console.log('\n── shortcuts.test.js ──\n');
 
 console.log('defaultShortcutConfig');
-assertEqual(Object.keys(defaultShortcutConfig).length, 24, '24 customizable actions');
+assertEqual(Object.keys(defaultShortcutConfig).length, 25, '25 customizable actions');
+assertEqual(
+    formatShortcut(defaultShortcutConfig.toggleVoiceInput, { platform: 'win' }),
+    'Alt + Shift + V',
+    'voice toggle default on Windows'
+);
+assertEqual(
+    formatShortcut(defaultShortcutConfig.toggleVoiceInput, { platform: 'mac' }),
+    'Option + Shift + V',
+    'voice toggle default on macOS'
+);
 
 console.log('\nformatShortcut');
 assertEqual(
@@ -193,6 +203,10 @@ assert(groups.some((g) => g.category === 'tm_glossary'), 'has tm_glossary group'
 assert(
     groups.find((g) => g.category === 'tm_glossary')?.actions.includes('addGlossaryTerm'),
     'tm_glossary group includes addGlossaryTerm'
+);
+assert(
+    groups.find((g) => g.category === 'segment')?.actions.includes('toggleVoiceInput'),
+    'segment group includes toggleVoiceInput'
 );
 assertEqual(detectShortcutConflicts(defaultShortcutConfig).length, 0, 'no conflicts in default shortcuts');
 

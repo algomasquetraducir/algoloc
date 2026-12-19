@@ -35,7 +35,8 @@ export const defaultShortcutConfig = {
     aiTranslateSegment: { ctrlKey: true, altKey: false, shiftKey: true, key: 'A' },
     applyAiCandidate1: { ctrlKey: true, altKey: false, shiftKey: true, key: '1' },
     applyAiCandidate2: { ctrlKey: true, altKey: false, shiftKey: true, key: '2' },
-    applyAiCandidate3: { ctrlKey: true, altKey: false, shiftKey: true, key: '3' }
+    applyAiCandidate3: { ctrlKey: true, altKey: false, shiftKey: true, key: '3' },
+    toggleVoiceInput: { ctrlKey: false, altKey: true, shiftKey: true, key: 'V' }
 };
 
 /** @type {Record<string, ShortcutMeta>} */
@@ -52,6 +53,7 @@ export const shortcutRegistry = {
     applyAiCandidate1: { category: 'segment', labelKey: 'shortcut_ai_apply_1', customizable: true },
     applyAiCandidate2: { category: 'segment', labelKey: 'shortcut_ai_apply_2', customizable: true },
     applyAiCandidate3: { category: 'segment', labelKey: 'shortcut_ai_apply_3', customizable: true },
+    toggleVoiceInput: { category: 'segment', labelKey: 'shortcut_voice_toggle', customizable: true },
     focusTmGlossarySearch: { category: 'tm_glossary', labelKey: 'shortcut_focusTmGlossarySearch', customizable: true },
     addGlossaryTerm: { category: 'tm_glossary', labelKey: 'shortcut_addGlossaryTerm', customizable: true },
     insertTMMatch1: { category: 'tm_glossary', labelKey: 'shortcut_tm_insert_1', customizable: true },

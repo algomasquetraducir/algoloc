@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "1.1.3",
+      "softwareVersion": "1.2.0",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
       "inLanguage": ["en", "es"],
@@ -157,7 +157,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v1.1.3</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v1.2.0</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -561,47 +561,65 @@
                 <h2 id="settingsModalTitle" data-i18n="settings_title">Preferences</h2>
                 <button type="button" id="settingsCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
             </div>
-            <div class="settings-field">
-                <label for="settingsUiLanguage" data-i18n="settings_ui_language_label">Interface language</label>
-                <select id="settingsUiLanguage" data-i18n-aria-label="settings_ui_language_label"></select>
-                <div class="settings-custom-locale-actions">
-                    <button type="button" id="settingsLoadCustomLocaleBtn" class="btn-secondary" data-i18n="settings_custom_locale_load_btn">Load custom language (.po)</button>
-                    <button type="button" id="settingsDownloadPoTemplateBtn" class="btn-secondary" data-i18n="settings_custom_locale_template_btn">Download English template (.po)</button>
-                </div>
-                <input type="file" id="settingsCustomLocaleInput" accept=".po" class="visually-hidden">
-                <div id="settingsCustomLocaleStatus" class="settings-custom-locale-status is-hidden">
-                    <span id="settingsCustomLocaleStatusText"></span>
-                    <button type="button" id="settingsRemoveCustomLocaleBtn" class="btn-link-danger" data-i18n="settings_custom_locale_remove_btn">Remove</button>
-                </div>
-                <p class="settings-help" data-i18n="settings_ui_language_help">Switch the interface language or load your own .po file to test a translation live in this browser. Missing strings fall back to English.</p>
-            </div>
-            <div class="settings-field">
-                <div class="settings-lang-pair-row">
-                    <div class="settings-lang-pair-col">
-                        <label for="settingsDefaultSourceLang" data-i18n="settings_default_source_label">Default source language</label>
-                        <select id="settingsDefaultSourceLang" data-i18n-aria-label="settings_default_source_label" aria-label="Default source language"></select>
+            <div class="settings-modal-body">
+                <div class="settings-field">
+                    <label for="settingsUiLanguage" data-i18n="settings_ui_language_label">Interface language</label>
+                    <select id="settingsUiLanguage" data-i18n-aria-label="settings_ui_language_label"></select>
+                    <div class="settings-custom-locale-actions">
+                        <button type="button" id="settingsLoadCustomLocaleBtn" class="btn-secondary" data-i18n="settings_custom_locale_load_btn">Load custom language (.po)</button>
+                        <button type="button" id="settingsDownloadPoTemplateBtn" class="btn-secondary" data-i18n="settings_custom_locale_template_btn">Download English template (.po)</button>
                     </div>
-                    <div class="settings-lang-pair-col">
-                        <label for="settingsDefaultTargetLang" data-i18n="settings_default_target_label">Default target language</label>
-                        <select id="settingsDefaultTargetLang" data-i18n-aria-label="settings_default_target_label" aria-label="Default target language"></select>
+                    <input type="file" id="settingsCustomLocaleInput" accept=".po" class="visually-hidden">
+                    <div id="settingsCustomLocaleStatus" class="settings-custom-locale-status is-hidden">
+                        <span id="settingsCustomLocaleStatusText"></span>
+                        <button type="button" id="settingsRemoveCustomLocaleBtn" class="btn-link-danger" data-i18n="settings_custom_locale_remove_btn">Remove</button>
+                    </div>
+                    <p class="settings-help" data-i18n="settings_ui_language_help">Switch the interface language or load your own .po file to test a translation live in this browser. Missing strings fall back to English.</p>
+                </div>
+                <div class="settings-field">
+                    <div class="settings-lang-pair-row">
+                        <div class="settings-lang-pair-col">
+                            <label for="settingsDefaultSourceLang" data-i18n="settings_default_source_label">Default source language</label>
+                            <select id="settingsDefaultSourceLang" data-i18n-aria-label="settings_default_source_label" aria-label="Default source language"></select>
+                        </div>
+                        <div class="settings-lang-pair-col">
+                            <label for="settingsDefaultTargetLang" data-i18n="settings_default_target_label">Default target language</label>
+                            <select id="settingsDefaultTargetLang" data-i18n-aria-label="settings_default_target_label" aria-label="Default target language"></select>
+                        </div>
+                    </div>
+                    <p class="settings-help" data-i18n="settings_default_langs_help">Defaults for new projects and the drop-zone language pair. Files with language metadata (e.g. XLIFF) override these. Change the pair for the open project from the header chip.</p>
+                </div>
+                <div class="settings-field">
+                    <label for="settingsTextSize" data-i18n="settings_text_size_label">Text size</label>
+                    <select id="settingsTextSize" data-i18n-aria-label="settings_text_size_label">
+                        <option value="normal" data-i18n="settings_text_size_normal">Normal</option>
+                        <option value="large" data-i18n="settings_text_size_large">Large</option>
+                    </select>
+                    <p class="settings-help" data-i18n="settings_text_size_help">Increases font size across the editor, panels, and dialogs for long sessions.</p>
+                </div>
+                <div class="settings-field">
+                    <label class="filter-toggle" for="settingsShowSpaces">
+                        <input type="checkbox" id="settingsShowSpaces">
+                        <span data-i18n="settings_show_spaces_label">Show spaces</span>
+                    </label>
+                    <p class="settings-help" data-i18n="settings_show_spaces_help">Highlights spaces, non-breaking spaces, and tabs so you can spot missing or extra whitespace.</p>
+                </div>
+                <div class="settings-field">
+                    <div class="settings-voice-row">
+                        <div id="settingsVoiceToggleCol" class="settings-voice-toggle-col">
+                            <label class="filter-toggle" for="settingsVoiceEnabled">
+                                <input type="checkbox" id="settingsVoiceEnabled">
+                                <span data-i18n="settings_voice_label">Voice</span>
+                            </label>
+                            <p id="settingsVoiceHelp" class="settings-help" data-i18n="settings_voice_help">Dictate directly in your browser (downloads a ~250 MB speech model once). Your voice never leaves your device.</p>
+                            <p id="settingsVoiceOfflineNote" class="settings-help is-hidden" data-i18n="settings_voice_offline_note">Voice input requires the web version (https:// or localhost), not the offline HTML file.</p>
+                        </div>
+                        <div id="settingsVoiceLangField" class="settings-voice-lang-field is-disabled">
+                            <label for="settingsVoiceLang" data-i18n="settings_voice_lang_label">Spoken language</label>
+                            <select id="settingsVoiceLang" data-i18n-aria-label="settings_voice_lang_label" aria-label="Spoken language"></select>
+                        </div>
                     </div>
                 </div>
-                <p class="settings-help" data-i18n="settings_default_langs_help">Defaults for new projects and the drop-zone language pair. Files with language metadata (e.g. XLIFF) override these. Change the pair for the open project from the header chip.</p>
-            </div>
-            <div class="settings-field">
-                <label for="settingsTextSize" data-i18n="settings_text_size_label">Text size</label>
-                <select id="settingsTextSize" data-i18n-aria-label="settings_text_size_label">
-                    <option value="normal" data-i18n="settings_text_size_normal">Normal</option>
-                    <option value="large" data-i18n="settings_text_size_large">Large</option>
-                </select>
-                <p class="settings-help" data-i18n="settings_text_size_help">Increases font size across the editor, panels, and dialogs for long sessions.</p>
-            </div>
-            <div class="settings-field">
-                <label class="filter-toggle" for="settingsShowSpaces">
-                    <input type="checkbox" id="settingsShowSpaces">
-                    <span data-i18n="settings_show_spaces_label">Show spaces</span>
-                </label>
-                <p class="settings-help" data-i18n="settings_show_spaces_help">Highlights spaces, non-breaking spaces, and tabs so you can spot missing or extra whitespace.</p>
             </div>
             <div class="modal-actions">
                 <button type="button" id="settingsCancelBtn" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
@@ -790,6 +808,7 @@
                             <li data-i18n="workspace_about_license_diff">diff (BSD 3-Clause License): text comparison.</li>
                             <li data-i18n="workspace_about_license_jszip">JSZip (MIT License): Office documents and project bundles.</li>
                             <li data-i18n="workspace_about_license_fonts">Figtree and Fraunces (SIL Open Font License 1.1): typography.</li>
+                            <li data-i18n="workspace_about_license_voice">Transformers.js (Apache License 2.0) and ONNX Runtime Web (MIT License): optional local speech recognition.</li>
                         </ul>
                     </details>
                 </div>

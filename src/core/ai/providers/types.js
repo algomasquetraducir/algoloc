@@ -18,6 +18,7 @@
  * @property {string} [providerId]
  * @property {Record<string, string>} [extraHeaders]
  * @property {boolean} [omitTemperature]
+ * @property {boolean} [allowReasoning]
  */
 
 /**

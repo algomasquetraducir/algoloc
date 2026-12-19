@@ -174,16 +174,19 @@ console.log('\naiPhase0b — credentials session default');
     memoryLocal.clear();
     memorySession.clear();
     setAiApiKey('  session-secret  ');
-    assert(getAiApiKey() === 'session-secret', 'writes trimmed session key');
+    assert(getAiApiKey() === 'session-secret', 'writes trimmed key');
     const scoped = `${AI_API_KEY_STORAGE_KEY}_${getAiProvider()}`;
     assert(memorySession.get(scoped) === 'session-secret', 'in sessionStorage');
-    assert(!memoryLocal.has(scoped), 'not in localStorage by default');
-    assert(getAiApiKeyRemember() === false, 'remember off by default');
-    setAiApiKey('remembered', { remember: true });
-    assert(getAiApiKeyRemember() === true, 'remember flag on');
-    assert(memoryLocal.get(scoped) === 'remembered', 'local when remember');
+    assert(memoryLocal.get(scoped) === 'session-secret', 'in localStorage by default (remember on)');
+    assert(getAiApiKeyRemember() === true, 'remember on by default');
+    setAiApiKey('session-only', { remember: false });
+    assert(getAiApiKeyRemember() === false, 'remember flag off when opted out');
+    assert(!memoryLocal.has(scoped), 'removed from localStorage when remember is false');
+    assert(memorySession.get(scoped) === 'session-only', 'kept in sessionStorage when remember is false');
     clearAiApiKey();
-    // Legacy local-only key migrates into session
+    assert(getAiApiKeyRemember() === true, 'clearAiApiKey restores remember default true');
+    // Legacy local-only key migrates into session and respects remember=false
+    setAiApiKeyRemember(false);
     memoryLocal.set(AI_API_KEY_STORAGE_KEY, 'legacy-key');
     assert(getAiApiKey() === 'legacy-key', 'migrates legacy local key');
     assert(memorySession.get(scoped) === 'legacy-key', 'legacy copied to session');

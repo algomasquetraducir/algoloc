@@ -8,6 +8,7 @@ import {
     getAiModel,
     getAiProvider,
     getAiBaseUrl,
+    getAiBatchDeepReasoning,
     isAiReady
 } from '../aiSettings.js';
 import { getProvider, resolveProviderClass, sendChat } from './providers/registry.js';
@@ -67,6 +68,7 @@ const MAX_ITEM_ATTEMPTS = 8;
 const MAX_VALIDATION_ATTEMPTS = 3;
 /** Max segments & combined source characters per batch pre-translation call. */
 const BATCH_MAX_ITEMS = 6;
+const BATCH_DEEP_REASONING_MAX_ITEMS = 3;
 const BATCH_MAX_CHARS = 2400;
 /** Default wait when provider rate-limits without Retry-After. */
 const DEFAULT_RATE_LIMIT_WAIT_MS = 20000;
@@ -189,7 +191,8 @@ export async function startPretranslateJob() {
         settingsSnapshot: {
             stylePreset: prefs.stylePreset || 'general',
             projectInstructions: prefs.projectInstructions || '',
-            requireGlossaryTerms: Boolean(prefs.requireGlossaryTerms)
+            requireGlossaryTerms: Boolean(prefs.requireGlossaryTerms),
+            deepReasoning: getAiBatchDeepReasoning()
         }
     });
 
@@ -387,7 +390,9 @@ async function runJobLoop(jobId) {
                 (i) => !batchAttemptedIds.has(i.id) && (i.attempts || 0) === 0
             );
             if (batchEligible.length >= 2) {
-                const batchItems = await selectBatchItems(batchEligible);
+                const jobSnap = (await getAiJob(jobId))?.settingsSnapshot || {};
+                const maxBatch = jobSnap.deepReasoning ? BATCH_DEEP_REASONING_MAX_ITEMS : BATCH_MAX_ITEMS;
+                const batchItems = await selectBatchItems(batchEligible, maxBatch);
                 if (batchItems.length >= 2) {
                     const batchResult = await processAiBatch(jobId, batchItems, signal);
                     if (batchResult.aborted || pauseRequested || signal.aborted) {
@@ -740,11 +745,11 @@ let validationFailuresByItemId = new Map();
  * Selects up to BATCH_MAX_ITEMS adjacent pending items within BATCH_MAX_CHARS.
  * @param {import('./aiJobStore.js').AiJobItemRecord[]} candidates
  */
-async function selectBatchItems(candidates) {
+async function selectBatchItems(candidates, maxItems = BATCH_MAX_ITEMS) {
     const selected = [];
     let chars = 0;
     for (const item of candidates) {
-        if (selected.length >= BATCH_MAX_ITEMS) break;
+        if (selected.length >= maxItems) break;
         const seg = await getDb().segments.get(item.segmentId);
         const len = String(seg?.source || '').length;
         if (selected.length > 0 && chars + len > BATCH_MAX_CHARS) break;
@@ -834,6 +839,7 @@ async function processAiBatch(jobId, batchItems, signal) {
             messages: built.messages,
             model: job.model,
             temperature: 0.2,
+            allowReasoning: Boolean(snap.deepReasoning),
             signal
         });
         responseText = String(response?.text ?? '');
@@ -1008,6 +1014,7 @@ async function processAiItem(jobId, item, signal) {
             messages: built.messages,
             model: job.model,
             temperature: 0.2,
+            allowReasoning: Boolean(snap.deepReasoning),
             signal
         });
         responseText = String(response?.text ?? '');

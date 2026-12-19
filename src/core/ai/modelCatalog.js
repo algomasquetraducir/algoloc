@@ -14,7 +14,7 @@ const CURATED = {
         { id: 'openrouter/auto', labelKey: 'ai_model_openrouter_auto' }
     ],
     gemini: [
-        { id: 'gemini-4-hydrogen', labelKey: 'ai_model_gemini_4_hydrogen', recommended: true },
+        { id: 'gemini-helium', labelKey: 'ai_model_gemini_helium', recommended: true },
         { id: 'gemini-4-neon', labelKey: 'ai_model_gemini_4_neon' },
         { id: 'gemini-4-carbon', labelKey: 'ai_model_gemini_4_carbon' }
     ],
@@ -45,7 +45,7 @@ const CURATED = {
  * @type {Record<string, string[]>}
  */
 const STALE_DEFAULT_IDS = {
-    gemini: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'],
+    gemini: ['gemini-4-hydrogen', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'],
     openai: ['gpt-4o-mini', 'gpt-4.1-mini'],
     anthropic: [
         'claude-sonnet-4-20250514',
@@ -86,6 +86,8 @@ export function getRecommendedModelId(providerId, liveIds = []) {
     }
     if (pid === 'gemini' && Array.isArray(liveIds) && liveIds.length) {
         const filtered = filterLiveModelIds('gemini', liveIds);
+        const newestHelium = pickNewestGeminiHelium(filtered);
+        if (newestHelium) return newestHelium;
         const newestHydrogen = pickNewestGeminiHydrogen(filtered);
         if (newestHydrogen) return newestHydrogen;
         const newestFlash = pickNewestGeminiFlash(filtered);
@@ -419,10 +421,14 @@ export function modelRecencyScore(id) {
         return freeBucket + vendorBoost + tailScore;
     }
 
+    if (/^gemini-helium(?::|$)/i.test(raw)) {
+        return 4_500_035;
+    }
     const gemini = raw.match(/^gemini-(\d+)(?:\.(\d+))?(?:-|$)/i);
     if (gemini) {
         let score = Number(gemini[1]) * 1_000_000 + Number(gemini[2] || 0) * 1_000 + 500_000;
-        if (/-hydrogen(?::|$)/i.test(raw)) score += 30;
+        if (/-helium(?::|$)/i.test(raw)) score += 35;
+        else if (/-hydrogen(?::|$)/i.test(raw)) score += 25;
         else if (/-neon(?::|$)/i.test(raw)) score += 20;
         else if (/-carbon(?::|$)/i.test(raw)) score += 10;
         else if (/flash-lite/i.test(raw)) score -= 50;
@@ -560,6 +566,8 @@ export function resolveModelAfterProbe(providerId, currentId, liveIds = []) {
         if (providerId === 'openrouter') return current || 'openrouter/free';
 
         if (providerId === 'gemini') {
+            const newestHelium = pickNewestGeminiHelium(live);
+            if (newestHelium) return newestHelium;
             const newestHydrogen = pickNewestGeminiHydrogen(live);
             if (newestHydrogen) return newestHydrogen;
             const newestFlash = pickNewestGeminiFlash(live);
@@ -627,6 +635,25 @@ function shouldUpgradeStaleDefault(providerId, current, recommended, live) {
     if (!ollamaAwareLiveMatch(providerId, live, recommended)) return false;
     const stale = STALE_DEFAULT_IDS[providerId] || [];
     return stale.includes(current);
+}
+
+/**
+ * Newest Gemini Helium id from a live list, or ''.
+ * @param {string[]} live
+ * @returns {string}
+ */
+export function pickNewestGeminiHelium(live) {
+    let best = '';
+    let bestScore = -1;
+    for (const id of live || []) {
+        const score = geminiHeliumSortScore(id);
+        if (score == null) continue;
+        if (score > bestScore) {
+            bestScore = score;
+            best = id;
+        }
+    }
+    return best;
 }
 
 /**
@@ -748,8 +775,18 @@ export function getNewerDefaultOffer(providerId, currentId, liveIds = []) {
     );
 
     if (pid === 'gemini') {
+        const heliumCur = geminiHeliumSortScore(current);
+        if (heliumCur != null) {
+            const newestHelium = pickNewestGeminiHelium(live);
+            if (!newestHelium || newestHelium === current) return null;
+            const recScore = geminiHeliumSortScore(newestHelium);
+            if (recScore == null || heliumCur >= recScore) return null;
+            return { recommendedId: newestHelium };
+        }
         const hydroCur = geminiHydrogenSortScore(current);
         if (hydroCur != null) {
+            const newestHelium = pickNewestGeminiHelium(live);
+            if (newestHelium) return { recommendedId: newestHelium };
             const newestHydro = pickNewestGeminiHydrogen(live);
             if (!newestHydro || newestHydro === current) return null;
             const recScore = geminiHydrogenSortScore(newestHydro);
@@ -758,6 +795,8 @@ export function getNewerDefaultOffer(providerId, currentId, liveIds = []) {
         }
         const curScore = geminiFlashSortScore(current);
         if (curScore == null) return null;
+        const newestHelium = pickNewestGeminiHelium(live);
+        if (newestHelium) return { recommendedId: newestHelium };
         const newestHydro = pickNewestGeminiHydrogen(live);
         if (newestHydro) return { recommendedId: newestHydro };
         const newest = pickNewestGeminiFlash(live);
@@ -822,6 +861,18 @@ export function newerDefaultSkippedOnConnect(providerId, selectedId, liveIds = [
     const offer = getNewerDefaultOffer(pid, current, liveIds);
     if (!offer) return null;
     return { providerId: pid, currentId: current, recommendedId: offer.recommendedId };
+}
+
+/**
+ * @param {string} id
+ * @returns {number|null}
+ */
+function geminiHeliumSortScore(id) {
+    const raw = normalizeModelId(id);
+    const m = raw.match(/^gemini-(?:(\d+)(?:\.(\d+))?-)?helium(?::|$)/i);
+    if (!m) return null;
+    if (!m[1]) return 4500;
+    return Number(m[1]) * 1000 + Number(m[2] || 0) + 500;
 }
 
 /**

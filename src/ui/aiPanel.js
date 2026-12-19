@@ -8,6 +8,9 @@ import {
     getAiProvider,
     getAiBaseUrl,
     getAiApiKey,
+    getAiConnected,
+    getAiBatchDeepReasoning,
+    setAiBatchDeepReasoning,
     getAiLocalModelUnloaded,
     setAiLocalModelUnloaded,
     setAiApiKey,
@@ -64,6 +67,8 @@ import {
     applyAiCandidateAtIndex as applySuggestionAtIndex
 } from './aiSuggestionBox.js';
 import { el, createInfoHintButton } from './aiDomHelpers.js';
+import { refreshEditorShortcutTooltips } from './shortcutTooltips.js';
+import { isVoiceSupportedOrigin } from '../core/voice/voicePrefs.js';
 
 /** @type {import('../core/ai/aiProvenance.js').AiProjectPreferences} */
 let prefsCache = {};
@@ -96,6 +101,7 @@ export function refreshAiPanel() {
     body.removeAttribute('hidden');
 
     syncAiSuggestionTriggers(isAiReady());
+    refreshEditorShortcutTooltips();
 
     if (!isAiReady()) {
         body.appendChild(buildEmptyConnect());
@@ -289,12 +295,13 @@ export async function handleOpenRouterOAuthReturn() {
     }
 
     if (result.ok) {
+        const wasConnectedOpenRouter = getAiConnected() && getAiProvider() === 'openrouter';
         setAiProvider('openrouter');
         setAiApiKey(result.apiKey, {
             remember: result.remember,
             providerId: 'openrouter'
         });
-        if (!getAiModel('openrouter')) {
+        if (!wasConnectedOpenRouter || !getAiModel('openrouter')) {
             setAiModel('openrouter/free', 'openrouter');
         }
         refreshAiPanel();
@@ -345,6 +352,7 @@ function buildReadyBlock() {
     wrap.appendChild(buildInstructionsBlock());
 
     const fileActions = el('div', 'ai-file-actions');
+    fileActions.appendChild(buildBatchReasoningBlock());
 
     const pre = document.createElement('button');
     pre.type = 'button';
@@ -361,7 +369,9 @@ function buildReadyBlock() {
     const jobHost = el('div', 'ai-job-block');
     jobHost.id = 'ai-job-block';
     fileActions.appendChild(jobHost);
-    fileActions.appendChild(buildWorkingCoachTip());
+    if (isVoiceSupportedOrigin()) {
+        fileActions.appendChild(buildAiVoiceTipBlock());
+    }
     wrap.appendChild(fileActions);
 
     queueMicrotask(() => {
@@ -372,18 +382,60 @@ function buildReadyBlock() {
 }
 
 /**
- * Compact peer tip under Pre-translate (same flow as Connect empty / QA idle).
- * Cloud = Pablo, local = Rafa. Hidden in CSS while the newer-model card is up.
+ * Optional deeper-reasoning toggle for batch pre-translation only (keeps interactive drafts fast).
  * @returns {HTMLElement}
  */
-function buildWorkingCoachTip() {
-    const tip = buildTipCharacterBlock({
-        bubbleKey: 'ai_working_coach_bubble',
-        className: 'brand-tip-block ai-working-coach',
-        layout: 'horizontal'
+function buildBatchReasoningBlock() {
+    const wrap = el('div', 'ai-batch-reasoning-block');
+    const row = el('div', 'ai-batch-reasoning-row');
+
+    const label = document.createElement('label');
+    label.className = 'filter-toggle ai-batch-reasoning-toggle';
+    label.setAttribute('for', 'ai-batch-deep-reasoning');
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = 'ai-batch-deep-reasoning';
+    input.checked = getAiBatchDeepReasoning();
+    input.addEventListener('change', () => {
+        setAiBatchDeepReasoning(input.checked);
     });
-    tip.id = 'ai-working-coach';
-    return tip;
+
+    const text = el('span', '', t('ai_pretranslate_deep_reasoning_label'));
+    label.append(input, text);
+
+    const hint = createInfoHintButton(t('ai_pretranslate_deep_reasoning_help'));
+    hint.id = 'ai-batch-deep-reasoning-hint';
+
+    row.append(label, hint);
+    wrap.appendChild(row);
+    return wrap;
+}
+
+const AI_VOICE_CARD_ICON_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>';
+
+/**
+ * Compact calm Voice editing card inside the connected AI panel.
+ * @returns {HTMLElement}
+ */
+function buildAiVoiceTipBlock() {
+    const wrap = el('div', 'ai-voice-block');
+    const card = el('div', 'ai-voice-card');
+
+    const header = el('div', 'ai-voice-card-header');
+    const icon = el('span', 'ai-voice-card-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = AI_VOICE_CARD_ICON_SVG;
+    const title = el('span', 'ai-voice-card-title', t('ai_panel_voice_title'));
+    header.append(icon, title);
+
+    const body = el('p', 'ai-voice-card-body', t('ai_panel_voice_hint'));
+    const privacy = el('p', 'ai-voice-card-privacy', t('ai_panel_voice_privacy'));
+
+    card.append(header, body, privacy);
+    wrap.appendChild(card);
+    return wrap;
 }
 
 async function handlePretranslateClick() {
@@ -795,6 +847,7 @@ async function handleDisconnectAi() {
     }
 
     clearAiApiKey();
+    setAiModel('', providerId);
     setAiLocalModelUnloaded(false);
     setAiConnected(false);
     closeSuggestionBox();

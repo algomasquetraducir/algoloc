@@ -17,6 +17,8 @@ export const AI_RAM_TIER_KEY = 'algoloc_ai_ram_tier';
 export const AI_LOCAL_MODEL_UNLOADED_KEY = 'algoloc_ai_local_model_unloaded';
 /** localStorage map of dismissed newer-model notices (provider|current|recommended). */
 export const AI_NEWER_MODEL_DISMISS_KEY = 'algoloc_ai_newer_model_dismissed';
+/** localStorage flag: allow deeper reasoning during batch pre-translation jobs only. */
+export const AI_BATCH_DEEP_REASONING_KEY = 'algoloc_ai_batch_deep_reasoning';
 
 /** @type {readonly string[]} */
 export const AI_PROVIDER_OPTIONS = Object.freeze([
@@ -91,8 +93,8 @@ export function setAiProvider(provider) {
  */
 export function getAiApiKeyRemember() {
     const store = localStore();
-    if (!store) return false;
-    return store.getItem(AI_API_KEY_REMEMBER_KEY) === '1';
+    if (!store) return true;
+    return store.getItem(AI_API_KEY_REMEMBER_KEY) !== '0';
 }
 
 /**
@@ -104,7 +106,7 @@ export function setAiApiKeyRemember(remember) {
     if (remember) {
         local.setItem(AI_API_KEY_REMEMBER_KEY, '1');
     } else {
-        local.removeItem(AI_API_KEY_REMEMBER_KEY);
+        local.setItem(AI_API_KEY_REMEMBER_KEY, '0');
         // Drop remembered keys for all providers
         for (const id of AI_PROVIDER_OPTIONS) {
             local.removeItem(providerKeyStorageId(id));
@@ -240,6 +242,18 @@ export function clearAiApiKey() {
 }
 
 /**
+ * @returns {boolean}
+ */
+function hasAnyScopedModel() {
+    const local = localStore();
+    if (!local) return false;
+    for (const id of AI_PROVIDER_OPTIONS) {
+        if (local.getItem(`${AI_MODEL_STORAGE_KEY}_${id}`)) return true;
+    }
+    return false;
+}
+
+/**
  * @param {string} [providerId]
  * @returns {string}
  */
@@ -247,13 +261,14 @@ export function getAiModel(providerId = getAiProvider()) {
     const store = localStore();
     const scoped = store?.getItem(`${AI_MODEL_STORAGE_KEY}_${providerId}`) || '';
     if (scoped) return scoped;
-    // Legacy single-key storage
-    const legacy = store?.getItem(AI_MODEL_STORAGE_KEY) || '';
-    if (legacy) {
-        const provider = getProvider(providerId);
-        // Only reuse legacy if it looks like it belongs to this provider's curated set,
-        // otherwise fall back to provider default (avoids Gemini id under Ollama).
-        if (provider && legacyBelongsToProvider(providerId, legacy)) return legacy;
+    // Legacy single-key storage: only read if no scoped models exist yet,
+    // so e.g. LM Studio's `google/gemma-4-e2b` never leaks into OpenRouter.
+    if (!hasAnyScopedModel()) {
+        const legacy = store?.getItem(AI_MODEL_STORAGE_KEY) || '';
+        if (legacy) {
+            const provider = getProvider(providerId);
+            if (provider && legacyBelongsToProvider(providerId, legacy)) return legacy;
+        }
     }
     return getProvider(providerId)?.defaultModel || '';
 }
@@ -269,11 +284,8 @@ export function setAiModel(model, providerId = getAiProvider()) {
     const scoped = `${AI_MODEL_STORAGE_KEY}_${providerId}`;
     if (trimmed) local.setItem(scoped, trimmed);
     else local.removeItem(scoped);
-    // Keep legacy key in sync for the active provider only
-    if (providerId === getAiProvider()) {
-        if (trimmed) local.setItem(AI_MODEL_STORAGE_KEY, trimmed);
-        else local.removeItem(AI_MODEL_STORAGE_KEY);
-    }
+    // Drop legacy shared key so providers never contaminate each other.
+    local.removeItem(AI_MODEL_STORAGE_KEY);
 }
 
 /**
@@ -406,6 +418,22 @@ export function setAiLocalModelUnloaded(unloaded) {
     if (!session) return;
     if (unloaded) session.setItem(AI_LOCAL_MODEL_UNLOADED_KEY, '1');
     else session.removeItem(AI_LOCAL_MODEL_UNLOADED_KEY);
+}
+
+/**
+ * Whether batch pre-translation should allow deeper model reasoning (slower, higher quality).
+ * Single-segment suggestions and voice edits always stay on fast non-thinking mode.
+ * @returns {boolean}
+ */
+export function getAiBatchDeepReasoning() {
+    return localStore()?.getItem(AI_BATCH_DEEP_REASONING_KEY) === '1';
+}
+
+/**
+ * @param {boolean} enabled
+ */
+export function setAiBatchDeepReasoning(enabled) {
+    localStore()?.setItem(AI_BATCH_DEEP_REASONING_KEY, enabled ? '1' : '0');
 }
 
 /**
