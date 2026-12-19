@@ -2,6 +2,7 @@
 // Builds tooltip labels and refreshes shortcut hints across the editor UI.
 
 import { t } from '../core/i18n.js';
+import { isAiReady } from '../core/aiSettings.js';
 import {
     defaultShortcutConfig,
     formatFixedShortcut,
@@ -15,7 +16,8 @@ const EDITOR_SHORTCUT_ACTIONS = {
     'toggle-note': 'toggleSegmentComment',
     'copy-source': 'copyOriginal',
     'propagate-repeats': 'propagateRepeats',
-    'open-ai-suggestion': 'aiTranslateSegment'
+    'open-ai-suggestion': 'aiTranslateSegment',
+    'toggle-voice-input': 'toggleVoiceInput'
 };
 
 /**
@@ -80,6 +82,17 @@ export function refreshEditorShortcutTooltips() {
             const text = button.classList.contains('is-synced')
                 ? base
                 : appendShortcutToText(base, 'propagateRepeats');
+            button.setAttribute('data-tooltip', text);
+            button.setAttribute('aria-label', text);
+            return;
+        }
+
+        if (action === 'toggle-voice-input') {
+            const base = t(isAiReady() ? 'editor_tooltip_voice_ai' : 'editor_tooltip_voice');
+            const text = t('tooltip_with_shortcut', {
+                action: base,
+                shortcut: t('voice_tooltip_shortcut')
+            });
             button.setAttribute('data-tooltip', text);
             button.setAttribute('aria-label', text);
             return;

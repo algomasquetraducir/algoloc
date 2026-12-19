@@ -10,6 +10,7 @@ import { initToast } from './toast.js';
 import { initTooltip } from './tooltip.js';
 import { initGlossaryTooltip } from './glossaryTooltip.js';
 import { initModalFocusTrap } from './modalFocus.js';
+import { initVoiceInput } from './voiceInput.js';
 import { refreshShortcutDisplays } from './shortcutTooltips.js';
 import { makeModalDraggable } from './interface.js';
 import { initWorkspaceLandingUI } from './workspaceLanding.js';
@@ -94,6 +95,7 @@ export async function initAppUI() {
     initTooltip();
     initGlossaryTooltip();
     initModalFocusTrap();
+    initVoiceInput();
 
     makeModalDraggable(document.getElementById('changelogModal'));
     makeModalDraggable(document.getElementById('shortcutsModal'));

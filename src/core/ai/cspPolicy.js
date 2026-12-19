@@ -27,6 +27,12 @@ export const AI_LOCAL_CONNECT_ORIGINS = Object.freeze([
     'http://localhost:1234'
 ]);
 
+/** Hugging Face hosts used only when the user opts into Voice to cache the local speech model. */
+export const VOICE_MODEL_CONNECT_ORIGINS = Object.freeze([
+    'https://huggingface.co',
+    'https://*.hf.co'
+]);
+
 /**
  * Normalizes a user-entered custom endpoint to an origin for CSP connect-src.
  * Returns null when the URL is invalid or not http(s).
@@ -57,8 +63,10 @@ export function buildProductionCsp(options = {}) {
 
     const connectSrc = [
         "'self'",
+        'blob:',
         ...AI_PROVIDER_CONNECT_ORIGINS,
         ...AI_LOCAL_CONNECT_ORIGINS,
+        ...VOICE_MODEL_CONNECT_ORIGINS,
         ...customOrigins
     ];
 
@@ -75,7 +83,7 @@ export function buildProductionCsp(options = {}) {
         "base-uri 'self'",
         "object-src 'none'",
         ...(delivery === 'http' ? ["frame-ancestors 'none'"] : []),
-        "script-src 'self'",
+        "script-src 'self' 'wasm-unsafe-eval'",
         // Critical boot styles in index.html are inline; app CSS is self-hosted.
         "style-src 'self' 'unsafe-inline'",
         // Self-hosted .woff2 fonts are inlined as data: URIs in dist/index.html for offline use.

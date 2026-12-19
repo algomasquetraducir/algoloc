@@ -127,6 +127,8 @@ const NOTE_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 
 const COPY_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
 const AI_SUGGEST_ICON_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c0 4.5-4.5 9-9 9 4.5 0 9 4.5 9 9 0-4.5 4.5-9 9-9-4.5 0-9-4.5-9-9z"></path></svg>';
+const VOICE_ICON_SVG =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>';
 const CHECK_ICON_SVG = '<svg class="status-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
 /**
@@ -662,6 +664,9 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
                 <button type="button" class="btn-icon" data-action="copy-source" data-segment-id="${seg.id}" data-i18n-tooltip="editor_tooltip_copy_source">
                   ${COPY_ICON_SVG}
                 </button>
+                <button type="button" class="btn-icon btn-icon-voice" data-action="toggle-voice-input" data-segment-id="${seg.id}" aria-pressed="false" data-i18n-tooltip="editor_tooltip_voice">
+                  ${VOICE_ICON_SVG}
+                </button>
                 <button type="button" class="btn-icon btn-icon-ai" data-action="open-ai-suggestion" data-segment-id="${seg.id}" aria-expanded="false" data-i18n-tooltip="editor_tooltip_ai_suggestion">
                   ${AI_SUGGEST_ICON_SVG}
                 </button>
@@ -887,7 +892,7 @@ function refreshPanelsForActiveSegment() {
  * Activates a segment row and stores focus context in global state.
  * @param {HTMLElement} row
  */
-function activateSegmentRow(row) {
+export function activateSegmentRow(row) {
     if (!row?.classList) return;
 
     const wasActive = row.classList.contains('state-active');
@@ -1348,6 +1353,10 @@ export function bindEditorContainerEvents() {
     });
 
     container.addEventListener('mousedown', (event) => {
+        if (eventTargetElement(event.target)?.closest('[data-action="toggle-voice-input"]')) {
+            event.preventDefault();
+            return;
+        }
         const targetBox = eventTargetElement(event.target)?.closest('.text-box.target-editor');
         if (!targetBox) return;
         const row = targetBox.closest('.segment-row');
@@ -1638,6 +1647,17 @@ export function bindEditorContainerEvents() {
             event.stopPropagation();
             activateSegmentRow(row);
             toggleNotePanel(row);
+            return;
+        }
+
+        if (action === 'toggle-voice-input') {
+            event.preventDefault();
+            event.stopPropagation();
+            activateSegmentRow(row);
+            void runSafe(async () => {
+                const { toggleVoiceInputForRow } = await import('./voiceInput.js');
+                await toggleVoiceInputForRow(row);
+            }, ErrorContext.GLOBAL);
             return;
         }
 

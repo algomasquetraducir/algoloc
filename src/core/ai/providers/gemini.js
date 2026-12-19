@@ -6,7 +6,7 @@ import { createAiError, extractErrorBodyHint, normalizeHttpError } from './error
 import { joinUrl, splitSystemMessages } from './types.js';
 
 export const GEMINI_DEFAULT_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-export const GEMINI_DEFAULT_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_DEFAULT_MODEL = 'gemini-helium';
 
 /**
  * Visible model text only. Thought parts stay out of drafts.
@@ -49,10 +49,9 @@ export function geminiFastThinkingConfig(modelId) {
  * @returns {boolean}
  */
 export function geminiModelOmitsTemperature(modelId) {
-    const match = String(modelId || '')
-        .trim()
-        .toLowerCase()
-        .match(/^gemini-(\d+)(?:\.(\d+))?/);
+    const id = String(modelId || '').trim().toLowerCase();
+    if (/^gemini-(?:helium|hydrogen|neon|carbon)(?:[.-]|$)/.test(id)) return true;
+    const match = id.match(/^gemini-(\d+)(?:\.(\d+))?/);
     if (!match) return false;
     const major = Number(match[1]);
     const minor = match[2] == null ? 0 : Number(match[2]);
@@ -66,7 +65,8 @@ export function geminiModelOmitsTemperature(modelId) {
  * @param {{
  *   model?: string,
  *   messages?: Array<{ role: string, content: string }>,
- *   temperature?: number
+ *   temperature?: number,
+ *   allowReasoning?: boolean
  * }} input
  * @returns {Record<string, unknown>}
  */
@@ -78,9 +78,9 @@ export function buildGeminiGenerateContentBody(input) {
     }));
     const model = String(input.model || '');
     /** @type {Record<string, unknown>} */
-    const generationConfig = {
-        thinkingConfig: geminiFastThinkingConfig(model)
-    };
+    const generationConfig = input.allowReasoning
+        ? {}
+        : { thinkingConfig: geminiFastThinkingConfig(model) };
     if (!geminiModelOmitsTemperature(model)) {
         generationConfig.temperature = input.temperature ?? 0.2;
     }
@@ -123,7 +123,8 @@ export async function sendGeminiChat(creds, request) {
     const body = buildGeminiGenerateContentBody({
         model,
         messages: request.messages,
-        temperature: request.temperature
+        temperature: request.temperature,
+        allowReasoning: request.allowReasoning
     });
 
     const url = `${joinUrl(baseUrl, `models/${encodeURIComponent(model)}:generateContent`)}?key=${encodeURIComponent(apiKey)}`;

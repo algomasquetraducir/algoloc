@@ -17,6 +17,8 @@ globalThis.sessionStorage = makeStorage(memorySession);
 
 const {
     getAiApiKey,
+    getAiModel,
+    setAiModel,
     getAiProvider,
     setAiApiKey,
     setAiProvider,
@@ -24,11 +26,16 @@ const {
     getAiConnected,
     setAiConnected,
     isAiReady,
+    getAiApiKeyRemember,
     setAiApiKeyRemember,
+    getAiBatchDeepReasoning,
+    setAiBatchDeepReasoning,
     isNewerModelHintDismissed,
     dismissNewerModelHint,
     AI_API_KEY_STORAGE_KEY,
+    AI_MODEL_STORAGE_KEY,
     AI_PROVIDER_STORAGE_KEY,
+    AI_BATCH_DEEP_REASONING_KEY,
     AI_NEWER_MODEL_DISMISS_KEY,
     AI_CONNECTED_KEY
 } = await import('../src/core/aiSettings.js');
@@ -58,6 +65,12 @@ setAiProvider('anthropic');
 assert(getAiProvider() === 'anthropic', 'setAiProvider persists value');
 setAiProvider('invalid');
 assert(getAiProvider() === 'openrouter', 'invalid provider falls back to openrouter');
+
+assert(getAiBatchDeepReasoning() === false, 'batch deep reasoning defaults to false');
+setAiBatchDeepReasoning(true);
+assert(memoryLocal.get(AI_BATCH_DEEP_REASONING_KEY) === '1' && getAiBatchDeepReasoning() === true, 'setAiBatchDeepReasoning(true) persists');
+setAiBatchDeepReasoning(false);
+assert(memoryLocal.get(AI_BATCH_DEEP_REASONING_KEY) === '0' && getAiBatchDeepReasoning() === false, 'setAiBatchDeepReasoning(false) persists');
 setAiProvider('lmstudio');
 assert(getAiProvider() === 'lmstudio', 'lmstudio persists');
 setAiProvider('local');
@@ -66,11 +79,15 @@ assert(getAiProvider() === 'ollama', 'local alias maps to ollama');
 setAiProvider('openai');
 setAiApiKey('  secret-key  ');
 assert(getAiApiKey() === 'secret-key', 'setAiApiKey trims whitespace');
+assert(getAiApiKeyRemember() === true, 'remember API key defaults to true');
 assert(
     memorySession.get(`${AI_API_KEY_STORAGE_KEY}_openai`) === 'secret-key',
     'key lives in sessionStorage scoped by provider'
 );
-assert(!memoryLocal.has(`${AI_API_KEY_STORAGE_KEY}_openai`), 'key not in localStorage by default');
+assert(
+    memoryLocal.get(`${AI_API_KEY_STORAGE_KEY}_openai`) === 'secret-key',
+    'key persisted in localStorage by default'
+);
 
 assert(getAiConnected() === false, 'not connected by default');
 assert(isAiReady() === false, 'not ready until probe succeeds');
@@ -105,6 +122,15 @@ assert(
     'legacy moved into scoped session key'
 );
 assert(!memoryLocal.has(AI_API_KEY_STORAGE_KEY), 'legacy slot cleared after migrate');
+
+// Model isolation: LM Studio slash IDs must never leak into OpenRouter
+memoryLocal.clear();
+memorySession.clear();
+setAiProvider('lmstudio');
+setAiModel('google/gemma-4-e2b', 'lmstudio');
+assert(getAiModel('lmstudio') === 'google/gemma-4-e2b', 'lmstudio keeps its own scoped model');
+assert(!memoryLocal.has(AI_MODEL_STORAGE_KEY), 'setAiModel clears shared legacy model key');
+assert(getAiModel('openrouter') === 'openrouter/free', 'openrouter does not inherit lmstudio model');
 
 assert(
     isNewerModelHintDismissed('gemini', 'gemini-3.6-flash', 'gemini-3.7-flash') === false,

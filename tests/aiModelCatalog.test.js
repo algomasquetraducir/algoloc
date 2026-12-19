@@ -41,7 +41,17 @@ assert(
         'openrouter/free',
     'openrouter keeps openrouter/free recommended even with live models'
 );
-assert(getRecommendedModelId('gemini') === 'gemini-4-hydrogen', 'gemini recommended is 4 hydrogen');
+assert(getRecommendedModelId('gemini') === 'gemini-helium', 'gemini recommended is helium');
+assert(
+    getRecommendedModelId('gemini', [
+        'gemini-helium',
+        'gemini-4-hydrogen',
+        'gemini-4-neon',
+        'gemini-4-carbon',
+        'gemini-3.8-flash'
+    ]) === 'gemini-helium',
+    'gemini live recommended prefers helium over hydrogen and flash'
+);
 assert(
     getRecommendedModelId('gemini', [
         'gemini-4-hydrogen',
@@ -49,7 +59,7 @@ assert(
         'gemini-4-carbon',
         'gemini-3.8-flash'
     ]) === 'gemini-4-hydrogen',
-    'gemini live recommended prefers hydrogen over flash'
+    'gemini live recommended falls back to hydrogen over flash when no helium'
 );
 assert(
     getRecommendedModelId('gemini', [
@@ -114,7 +124,8 @@ assert(
 );
 
 const geminiOpts = buildModelSelectOptions('gemini');
-assert(geminiOpts.some((o) => o.id === 'gemini-4-hydrogen'), 'gemini curated includes 4 hydrogen');
+assert(geminiOpts.some((o) => o.id === 'gemini-helium'), 'gemini curated includes helium');
+assert(!geminiOpts.some((o) => o.id === 'gemini-4-hydrogen'), 'gemini curated drops 4 hydrogen');
 assert(geminiOpts.some((o) => o.id === 'gemini-4-neon'), 'gemini curated includes 4 neon');
 assert(geminiOpts.some((o) => o.id === 'gemini-4-carbon'), 'gemini curated includes 4 carbon');
 assert(!geminiOpts.some((o) => o.id === 'gemini-4-argon'), 'gemini curated drops 4 argon');
@@ -122,15 +133,15 @@ assert(!geminiOpts.some((o) => o.id === 'gemini-3.8-flash'), 'gemini curated dro
 assert(!geminiOpts.some((o) => o.id === 'gemini-3.6-flash'), 'gemini curated drops 3.6 flash');
 assert(!geminiOpts.some((o) => o.id === 'gemini-2.5-flash'), 'gemini curated drops 2.5 flash');
 assert(
-    geminiOpts.find((o) => o.id === 'gemini-4-hydrogen')?.recommended === true,
-    'offline gemini marks 4 hydrogen as recommended'
+    geminiOpts.find((o) => o.id === 'gemini-helium')?.recommended === true,
+    'offline gemini marks helium as recommended'
 );
 assert(
-    geminiOpts.findIndex((o) => o.id === 'gemini-4-hydrogen') <
+    geminiOpts.findIndex((o) => o.id === 'gemini-helium') <
         geminiOpts.findIndex((o) => o.id === 'gemini-4-neon') &&
         geminiOpts.findIndex((o) => o.id === 'gemini-4-neon') <
             geminiOpts.findIndex((o) => o.id === 'gemini-4-carbon'),
-    'gemini 4 lists hydrogen > neon > carbon'
+    'gemini lists helium > neon > carbon'
 );
 assert(geminiOpts.at(-1)?.id === CUSTOM_MODEL_VALUE, 'custom is last');
 
@@ -754,11 +765,18 @@ assert(
     );
 }
 assert(
-    shouldOfferNewerDefault('gemini', 'gemini-3.8-flash', ['gemini-4-hydrogen', 'gemini-3.8-flash']) ===
+    shouldOfferNewerDefault('gemini', 'gemini-4-hydrogen', ['gemini-helium', 'gemini-4-hydrogen']) ===
         true &&
-        getNewerDefaultOffer('gemini', 'gemini-3.8-flash', ['gemini-4-hydrogen', 'gemini-3.8-flash'])
-            ?.recommendedId === 'gemini-4-hydrogen',
-    'offers Gemini 4 Hydrogen when user is on Gemini 3.8 Flash'
+        getNewerDefaultOffer('gemini', 'gemini-4-hydrogen', ['gemini-helium', 'gemini-4-hydrogen'])
+            ?.recommendedId === 'gemini-helium',
+    'offers Gemini Helium when user is on Gemini 4 Hydrogen'
+);
+assert(
+    shouldOfferNewerDefault('gemini', 'gemini-3.8-flash', ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash']) ===
+        true &&
+        getNewerDefaultOffer('gemini', 'gemini-3.8-flash', ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash'])
+            ?.recommendedId === 'gemini-helium',
+    'offers Gemini Helium when user is on Gemini 3.8 Flash'
 );
 assert(
     shouldOfferNewerDefault('openrouter', 'openrouter/free', ['openrouter/free', 'openrouter/auto']) ===

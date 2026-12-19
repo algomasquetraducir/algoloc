@@ -105,7 +105,7 @@ export async function sendOllamaChat(creds, request) {
     const body = {
         model,
         stream: false,
-        think: false,
+        ...(request.allowReasoning ? {} : { think: false }),
         messages: (request.messages || []).map((m) => ({
             role: m.role,
             content: m.content

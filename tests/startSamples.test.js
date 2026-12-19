@@ -83,7 +83,7 @@ function assertCleanTutorialBlocks(blocks, label) {
 
     const parsed = parseHtmlProject(html);
     applySentenceSegmentation(parsed.entries, { sourceLang: 'en-US', targetLang: 'es-ES' });
-    assert(countSegments(parsed.entries) === 23, `try-example.html has exact 23 segments (got ${countSegments(parsed.entries)})`);
+    assert(countSegments(parsed.entries) === 24, `try-example.html has exact 24 segments (got ${countSegments(parsed.entries)})`);
     assert(
         parsed.entries[0]?.sentenceSegments[0]?.original.startsWith('Welcome to AlgoLoc, where your first mission'),
         'try-example.html starts with Welcome to AlgoLoc mission line'
@@ -136,7 +136,7 @@ assert(parsedTbx.rows.every((row) => row.term.trim() && row.target.trim()), 'eve
 
     const snapshot = JSON.parse(projectJsonRaw);
     assert(snapshot.version === ALGOLOC_VERSION, '.algoloc snapshot version matches ALGOLOC_VERSION');
-    assert(snapshot.segments.length === 21, `algoloc-tour has 21 segments (got ${snapshot.segments.length})`);
+    assert(snapshot.segments.length === 22, `algoloc-tour has 22 segments (got ${snapshot.segments.length})`);
     assert(snapshot.segments[0].validated === true, 'segment 0 is pre-validated');
     assert(
         snapshot.segments[0].target.startsWith('¡Te damos la bienvenida a AlgoLoc, donde tu primera misión'),
@@ -151,8 +151,8 @@ assert(parsedTbx.rows.every((row) => row.term.trim() && row.target.trim()), 'eve
     const seg3Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[2].source, langPair);
     const seg4Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[3].source, langPair);
     const seg5Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[4].source, langPair);
-    const seg16Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[16].source, langPair);
-    const seg17Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[17].source, langPair);
+    const seg16Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[17].source, langPair);
+    const seg17Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[18].source, langPair);
 
     assert(seg1Matches[0]?.score === 100, `segment 1 gets 100% TM match (got ${seg1Matches[0]?.score})`);
     assert(seg2Matches[0]?.score === 100, `segment 2 gets 100% TM match (got ${seg2Matches[0]?.score})`);

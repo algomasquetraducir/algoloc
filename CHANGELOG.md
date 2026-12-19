@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.0 · December 19, 2026
+
+- Screen-reader, keyboard, and OS dictation accessibility pass: proper textbox/multiline ARIA semantics and source/validation descriptions on every segment editor, polite live segment announcer, screen-reader-silent whitespace markers, spoken inline tag/placeholder labels, full arrow-key navigation on tabs and dropdown menus, and clean OS dictation undo/redo hygiene
+- Local in-browser Voice dictation and AI voice post-editing: click the segment mic or press Shift twice to dictate directly or speak post-edits while preserving inline tags, with all speech recognition running privately in your browser (WebGPU quantized ~285 MB / WASM ~238 MB fallback, zero cloud audio, smart Dictate vs. Edit-with-AI defaults per segment, updated Mini Tour, and clean offline `file://` handling)
+- Optional deeper reasoning toggle for batch pre-translation (keeps single-segment suggestions and voice edits fast), a cleaner AI sidebar with a compact Voice editing card, and Gemini Helium (`gemini-helium`) as the default Gemini model
+- OpenRouter setup and reliability fixes: remembers API keys by default (wiped on Disconnect), prevents local LM Studio model IDs from leaking into OpenRouter, ensures fresh OpenRouter sign-ins start on `Free models: automatic (recommended)`, retries free-router parameter rejections (HTTP 400/404/422/empty completion), and surfaces clear billing, rate-limit, auth, and model errors
+
 ## v1.1.3 · December 18, 2026
 
 - Added a customizable `Ctrl+Shift+E` shortcut and active-selection prefill for `+ Term` (from either Source or Target) with smart field focus, `Enter` / `Ctrl+Enter` to save, a quiet shortcut tip inside the modal, live `+ Term` tooltip, and an updated Tour hint (suggested by Pablo Pérez)

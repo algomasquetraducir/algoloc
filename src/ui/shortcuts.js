@@ -476,6 +476,12 @@ async function handleShortcutAction(action) {
         return;
     }
 
+    if (action === 'toggleVoiceInput') {
+        const { toggleVoiceInputForActiveSegment } = await import('./voiceInput.js');
+        await toggleVoiceInputForActiveSegment();
+        return;
+    }
+
     const currentFocused = getCurrentFocusedIndex();
     if (!currentFocused) return;
 

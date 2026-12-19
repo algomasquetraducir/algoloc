@@ -254,7 +254,7 @@ function createInitialState(callbacks = {}) {
                 : provider?.id === 'openai_compatible'
                   ? (getAiProvider() === 'openai_compatible' ? getAiBaseUrl() : '') || provider.defaultBaseUrl || ''
                   : provider?.defaultBaseUrl || '',
-        remember: getAiApiKeyRemember(),
+        remember: true,
         cloudAck: getAiCloudAcknowledged(),
         /** @type {'light'|'quality'} */ localRamTier,
         showGetKey: false,
@@ -1019,9 +1019,6 @@ function buildStep2(state) {
             )
         );
         form.appendChild(help(t('ai_wizard_cloud_confidentiality')));
-        form.appendChild(
-            checkboxField('ai-wizard-remember', t('ai_wizard_remember_label'), state.remember)
-        );
         form.appendChild(buildCloudProviderGuide(provider));
     }
 
@@ -1056,6 +1053,7 @@ function buildOpenRouterStep2Section(state, provider) {
             syncDraftFromDom(state);
             state.oauthWaiting = true;
             state.lastError = '';
+            document.querySelector('#ai-setup-wizard-root .ai-wizard-footer-error')?.remove();
             oauthBtn.disabled = true;
             oauthBtn.textContent = t('ai_wizard_openrouter_oauth_waiting');
             const projectId = getState('currentProjectId');
@@ -1081,12 +1079,13 @@ function buildOpenRouterStep2Section(state, provider) {
                         if (activeState !== state) return;
                         state.oauthWaiting = false;
                         if (result.ok) {
+                            const wasConnectedOpenRouter = getAiConnected() && getAiProvider() === 'openrouter';
                             setAiProvider('openrouter');
                             setAiApiKey(result.apiKey, {
                                 remember: result.remember,
                                 providerId: 'openrouter'
                             });
-                            if (!getAiModel('openrouter')) {
+                            if (!wasConnectedOpenRouter || !getAiModel('openrouter')) {
                                 setAiModel('openrouter/free', 'openrouter');
                             }
                             state.providerId = 'openrouter';
@@ -1142,10 +1141,6 @@ function buildOpenRouterStep2Section(state, provider) {
     }
     section.appendChild(oauthBox);
 
-    section.appendChild(
-        checkboxField('ai-wizard-remember', t('ai_wizard_remember_label'), state.remember)
-    );
-
     const privacy = el('div', 'ai-wizard-privacy-callout');
     privacy.setAttribute('role', 'note');
     privacy.appendChild(el('p', 'ai-wizard-privacy-title', t('ai_wizard_openrouter_privacy_title')));
@@ -1178,6 +1173,13 @@ function buildOpenRouterStep2Section(state, provider) {
     manualDetails.open = Boolean(state.openRouterManualOpen);
     manualDetails.addEventListener('toggle', () => {
         state.openRouterManualOpen = manualDetails.open;
+        const nextBtn = document.querySelector('#ai-setup-wizard-root [data-wizard-next="true"]');
+        if (nextBtn instanceof HTMLButtonElement && state.providerId === 'openrouter') {
+            const hasKeyNow = Boolean(String(state.apiKeyDraft || '').trim());
+            const shouldDisable =
+                state.probing || (canUseOpenRouterOAuth() && !hasKeyNow && !manualDetails.open);
+            nextBtn.disabled = shouldDisable;
+        }
     });
     const manualSummary = document.createElement('summary');
     manualSummary.textContent = t('ai_wizard_openrouter_manual_toggle');
@@ -1990,11 +1992,13 @@ function buildFooter(state) {
                 state.providerId === 'openrouter' &&
                 canUseOpenRouterOAuth() &&
                 !String(state.apiKeyDraft || '').trim();
+            const openRouterNeedsChoice = isOpenRouterWithoutKey && !state.openRouterManualOpen;
             const next = document.createElement('button');
             next.type = 'button';
+            next.dataset.wizardNext = 'true';
             next.className = isOpenRouterWithoutKey ? 'btn-modal-neutral' : 'btn-modal-primary';
             next.textContent = t('ai_wizard_continue');
-            next.disabled = state.probing || localBlocked;
+            next.disabled = state.probing || localBlocked || openRouterNeedsChoice;
             next.addEventListener('click', () => {
                 syncDraftFromDom(state);
                 if (state.step === 2) {

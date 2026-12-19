@@ -144,10 +144,11 @@ export async function sendOpenRouterChat(creds, request) {
         baseUrl: creds?.baseUrl || OPENROUTER_DEFAULT_BASE,
         model: creds?.model || OPENROUTER_DEFAULT_MODEL
     };
+    const skipFastReasoningCap = request.omitReasoning || (request.allowReasoning && !request.reasoning);
     const nextRequest = {
         ...request,
         providerId: 'openrouter',
-        ...(request.omitReasoning ? {} : { reasoning: request.reasoning ?? { effort: 'none' } }),
+        ...(skipFastReasoningCap ? {} : { reasoning: request.reasoning ?? { effort: 'none' } }),
         extraHeaders: {
             ...openRouterAttributionHeaders(),
             ...(request.extraHeaders || {})
@@ -158,8 +159,13 @@ export async function sendOpenRouterChat(creds, request) {
         return await sendOpenAiCompatibleChat(effectiveCreds, nextRequest);
     } catch (error) {
         const err = /** @type {import('./errors.js').AiError} */ (error);
+        const isEmptyCompletion =
+            err?.code === 'unknown' && /empty completion/i.test(String(err?.message || ''));
         const canRetryWithoutOverrides =
-            err?.httpStatus === 400 &&
+            (err?.httpStatus === 400 ||
+                err?.httpStatus === 404 ||
+                err?.httpStatus === 422 ||
+                isEmptyCompletion) &&
             (nextRequest.omitTemperature !== true || nextRequest.omitReasoning !== true);
         if (!canRetryWithoutOverrides) throw error;
         return sendOpenAiCompatibleChat(effectiveCreds, {

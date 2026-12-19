@@ -13,7 +13,7 @@ import {
 } from '../core/aiSettings.js';
 import { sendChat, getProvider, resolveProviderClass } from '../core/ai/providers/registry.js';
 import { buildContextPack } from '../core/ai/contextPack.js';
-import { buildTranslationPrompt, buildAssistPrompt } from '../core/ai/promptBuilder.js';
+import { buildTranslationPrompt, buildAssistPrompt, buildVoiceEditPrompt } from '../core/ai/promptBuilder.js';
 import { validateAiCandidate, isRetryableAiValidationIssues, buildValidationRetryHint } from '../core/ai/aiValidate.js';
 import { restoreInlineTokensLoose } from '../core/ai/placeholders.js';
 import { getInstructionPreset } from '../core/ai/instructionPresets.js';
@@ -504,6 +504,204 @@ export async function runSegmentAssist(options) {
 }
 
 /**
+ * Applies spoken post-edits or dictation cleanup to one segment using the connected AI.
+ * Does not write the target to the DOM; caller inserts the returned validated text.
+ * @param {{
+ *   source: string,
+ *   blockId: number,
+ *   sentenceIndex: number,
+ *   currentTarget?: string,
+ *   spokenText: string,
+ *   signal?: AbortSignal
+ * }} options
+ * @returns {Promise<{
+ *   ok: boolean,
+ *   text: string,
+ *   issues: import('../core/ai/aiValidate.js').AiValidateIssue[],
+ *   errorKey?: string,
+ *   aiMeta: object|null,
+ *   voiceKind?: 'post_edit'|'clean_dictation'
+ * }>}
+ */
+export async function runSegmentVoiceEdit(options) {
+    const emptyFail = (errorKey) => ({ ok: false, text: '', issues: [], errorKey, aiMeta: null });
+
+    if (!isAiReady()) {
+        return emptyFail('ai_error_not_connected');
+    }
+    if (isCurrentAiJobLocked()) {
+        return emptyFail('ai_error_job_locked');
+    }
+
+    const source = String(options.source ?? '').trim();
+    const spokenText = String(options.spokenText ?? '').trim();
+    if (!source) return emptyFail('ai_error_no_segment');
+    if (!spokenText) return emptyFail('voice_toast_nothing_heard');
+
+    const gathered = await gatherSegmentAiContext({
+        source,
+        blockId: options.blockId,
+        sentenceIndex: options.sentenceIndex
+    });
+
+    const currentTarget =
+        options.currentTarget != null
+            ? String(options.currentTarget)
+            : getActiveSegmentTarget()?.row?.dataset?.targetPlain || '';
+
+    const providerId = getAiProvider();
+    const provider = getProvider(providerId);
+    const creds = getAiCredentials(providerId);
+    const runId = createAiRunId();
+    const instructionHash = hashForAiMeta(
+        `${gathered.prefs.stylePreset || ''}\n${gathered.prefs.projectInstructions || ''}\n${spokenText}`
+    );
+
+    const aiMeta = {
+        runId,
+        origin: 'voice_edit',
+        provider: providerId,
+        model: getAiModel() || provider?.defaultModel || '',
+        providerClass: resolveProviderClass(providerId, getAiBaseUrl()),
+        generatedAt: Date.now(),
+        sourceHash: hashForAiMeta(source),
+        instructionHash
+    };
+
+    const maxAttempts = 2;
+    let lastRetryHint = '';
+    /** @type {{ text: string, ok: boolean, issues: import('../core/ai/aiValidate.js').AiValidateIssue[] }} */
+    let lastValidated = { text: '', ok: false, issues: [] };
+
+    const normalizeEcho = (text) => String(text || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[.!?。！？]+$/u, '')
+        .replace(/\s+/g, ' ');
+
+    const stripOuterWrapper = (text) => String(text || '')
+        .trim()
+        .replace(/^```[\w-]*\s*\n?([\s\S]*?)\n?```$/u, '$1')
+        .replace(/^["“«]([\s\S]*?)["”»]$/u, '$1')
+        .trim();
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const built = buildVoiceEditPrompt({
+            pack: gathered.pack,
+            sourceLang: gathered.sourceLang,
+            targetLang: gathered.targetLang,
+            currentTarget,
+            spokenText,
+            profile: gathered.profile,
+            retryHint: lastRetryHint
+        });
+
+        let responseText = '';
+        try {
+            const response = await sendChatWithRetry(providerId, creds, {
+                messages: built.messages,
+                model: creds.model,
+                temperature: 0.1,
+                signal: options.signal
+            });
+            responseText = String(response?.text ?? '').trim();
+        } catch (err) {
+            const failure = assistChatFailure(err, options.signal);
+            return {
+                ok: false,
+                text: '',
+                issues: [],
+                errorKey: failure.errorKey || 'voice_error_ai_failed',
+                aiMeta,
+                voiceKind: built.voiceKind
+            };
+        }
+
+        if (!responseText) {
+            return {
+                ok: false,
+                text: '',
+                issues: [],
+                errorKey: 'voice_toast_nothing_heard',
+                aiMeta,
+                voiceKind: built.voiceKind
+            };
+        }
+
+        if (built.voiceKind === 'clean_dictation') {
+            const cleaned = stripOuterWrapper(responseText);
+            if (!cleaned) {
+                return {
+                    ok: false,
+                    text: '',
+                    issues: [],
+                    errorKey: 'voice_toast_nothing_heard',
+                    aiMeta,
+                    voiceKind: 'clean_dictation'
+                };
+            }
+            return {
+                ok: true,
+                text: cleaned,
+                issues: [],
+                aiMeta,
+                voiceKind: 'clean_dictation'
+            };
+        }
+
+        const validated = validatePlainOrMasked(
+            currentTarget,
+            responseText,
+            built.placeholderMap,
+            gathered.profile
+        );
+        lastValidated = validated;
+
+        const echoedInstruction = currentTarget.trim().length >= 20
+            && normalizeEcho(validated.text) === normalizeEcho(spokenText);
+
+        if (echoedInstruction) {
+            if (attempt >= maxAttempts) {
+                return {
+                    ok: false,
+                    text: '',
+                    issues: [],
+                    errorKey: 'voice_error_ai_failed',
+                    aiMeta,
+                    voiceKind: 'post_edit'
+                };
+            }
+            lastRetryHint = 'You echoed INSTRUCTION verbatim instead of editing CURRENT_TARGET. Return the full updated CURRENT_TARGET with the edit applied.';
+            continue;
+        }
+
+        if (validated.ok && validated.text.trim()) {
+            return {
+                ok: true,
+                text: validated.text,
+                issues: validated.issues,
+                aiMeta,
+                voiceKind: 'post_edit'
+            };
+        }
+
+        if (!isRetryableAiValidationIssues(validated.issues) || attempt >= maxAttempts) {
+            break;
+        }
+        lastRetryHint = buildValidationRetryHint(built.placeholderMap, validated.issues);
+    }
+
+    return {
+        ok: false,
+        text: lastValidated.text,
+        issues: lastValidated.issues,
+        errorKey: lastValidated.issues.length ? 'ai_error_validation_failed' : 'voice_error_ai_failed',
+        aiMeta,
+        voiceKind: currentTarget.trim() ? 'post_edit' : 'clean_dictation'
+    };
+}
+
+/**
  * @param {string} errorKey
  * @param {string} [errorDetail]
  * @returns {SegmentAssistResult}
@@ -553,7 +751,22 @@ function isAbortLike(err, signal) {
  */
 function isRetryableReachabilityError(err) {
     const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
-    return code === 'cors' || code === 'network';
+    return code === 'cors' || code === 'network' || code === 'server';
+}
+
+/**
+ * Maps normalized AiError codes to clear, localized user-facing error keys.
+ * @param {unknown} err
+ * @returns {string}
+ */
+function mapChatErrorKey(err) {
+    const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
+    if (code === 'cors' || code === 'network') return 'ai_error_unreachable';
+    if (code === 'billing') return 'ai_error_billing';
+    if (code === 'rate_limit') return 'ai_error_rate_limit';
+    if (code === 'auth') return 'ai_error_auth';
+    if (code === 'model') return 'ai_error_model';
+    return 'ai_error_provider_failed';
 }
 
 /**
@@ -564,11 +777,7 @@ function assistChatFailure(err, signal) {
     if (isAbortLike(err, signal)) {
         return assistFail('ai_error_aborted');
     }
-    const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
-    if (code === 'cors' || code === 'network') {
-        return assistFail('ai_error_unreachable');
-    }
-    return assistFail('ai_error_provider_failed');
+    return assistFail(mapChatErrorKey(err));
 }
 
 /**
@@ -585,10 +794,8 @@ function chatFailureResult(err, signal, gathered) {
             summary: gathered.summary
         };
     }
-    const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
-    const errorKey = code === 'cors' || code === 'network' ? 'ai_error_unreachable' : 'ai_error_provider_failed';
     return {
-        ...failResult(errorKey),
+        ...failResult(mapChatErrorKey(err)),
         pack: gathered.pack,
         summary: gathered.summary
     };

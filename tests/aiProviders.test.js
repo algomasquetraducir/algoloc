@@ -292,13 +292,28 @@ console.log('\naiProviders — Anthropic');
 
 console.log('\naiProviders — Gemini');
 {
-    assert(GEMINI_DEFAULT_MODEL === 'gemini-4-hydrogen', 'gemini default is gemini-4-hydrogen');
+    assert(GEMINI_DEFAULT_MODEL === 'gemini-helium', 'gemini default is gemini-helium');
+    assert(
+        geminiFastThinkingConfig('gemini-helium').thinkingLevel === 'MINIMAL' &&
+            geminiFastThinkingConfig('gemini-helium').thinkingBudget == null,
+        'gemini helium uses thinkingLevel MINIMAL'
+    );
+    assert(geminiModelOmitsTemperature('gemini-helium') === true, 'gemini helium omits temperature');
     assert(
         geminiFastThinkingConfig('gemini-4-hydrogen').thinkingLevel === 'LOW' &&
             geminiFastThinkingConfig('gemini-4-hydrogen').thinkingBudget == null,
         'gemini 4 hydrogen uses thinkingLevel LOW'
     );
     assert(geminiModelOmitsTemperature('gemini-4-hydrogen') === true, '4 hydrogen omits temperature');
+    const deepGeminiBody = buildGeminiGenerateContentBody({
+        model: 'gemini-helium',
+        messages: [{ role: 'user', content: 'Hi' }],
+        allowReasoning: true
+    });
+    assert(
+        !('thinkingConfig' in (deepGeminiBody.generationConfig || {})),
+        'gemini allowReasoning omits thinkingConfig'
+    );
     assert(
         geminiFastThinkingConfig('gemini-2.5-flash').thinkingBudget === 0 &&
             geminiFastThinkingConfig('gemini-2.5-flash').thinkingLevel == null,
@@ -652,6 +667,52 @@ console.log('\naiProviders — OpenRouter + PKCE');
             !('reasoning' in openRouterPayloads[1]) &&
             !('temperature' in openRouterPayloads[1]),
         'openrouter 400 fallback omits reasoning and temperature'
+    );
+
+    for (const status of [404, 422]) {
+        const payloads = [];
+        const res = await sendOpenRouterChat(
+            { apiKey: 'sk-or-good', model: 'openrouter/free' },
+            {
+                messages: [{ role: 'user', content: 'Hi' }],
+                fetchImpl: async (_url, init) => {
+                    payloads.push(JSON.parse(init.body));
+                    if (payloads.length === 1) {
+                        return jsonResponse({ error: { message: 'No endpoints found matching reasoning' } }, status);
+                    }
+                    return jsonResponse({
+                        model: 'openrouter/free',
+                        choices: [{ message: { content: 'Listo' }, finish_reason: 'stop' }]
+                    });
+                }
+            }
+        );
+        assert(
+            res.text === 'Listo' && payloads.length === 2 && !('reasoning' in payloads[1]),
+            `openrouter ${status} fallback retries without reasoning/temperature`
+        );
+    }
+
+    const emptyRetryPayloads = [];
+    const emptyRetryRes = await sendOpenRouterChat(
+        { apiKey: 'sk-or-good', model: 'openrouter/free' },
+        {
+            messages: [{ role: 'user', content: 'Hi' }],
+            fetchImpl: async (_url, init) => {
+                emptyRetryPayloads.push(JSON.parse(init.body));
+                if (emptyRetryPayloads.length === 1) {
+                    return jsonResponse({ model: 'openrouter/free', choices: [{ message: { content: null } }] });
+                }
+                return jsonResponse({
+                    model: 'openrouter/free',
+                    choices: [{ message: { content: 'Recuperado' }, finish_reason: 'stop' }]
+                });
+            }
+        }
+    );
+    assert(
+        emptyRetryRes.text === 'Recuperado' && emptyRetryPayloads.length === 2 && !('reasoning' in emptyRetryPayloads[1]),
+        'openrouter empty completion fallback retries without reasoning/temperature'
     );
 
     assert(canUseOpenRouterOAuth('https://algoloc.algomasquetraducir.com/') === true, 'https supports PKCE');
@@ -1109,6 +1170,55 @@ console.log('\naiProviders — Local AI non-thinking & 400 fallback');
         }
     );
     assert(ollamaCalls === 2 && ollamaReply.text === 'Guardar cambios', 'sendOllamaChat recovers cleanly from HTTP 400');
+
+    await sendLmStudioChat(
+        { baseUrl: 'http://127.0.0.1:1234', model: 'google/gemma-4-e4b' },
+        {
+            messages: [{ role: 'user', content: 'Save changes' }],
+            allowReasoning: true,
+            fetchImpl: async (_url, init) => {
+                const parsed = JSON.parse(init.body);
+                assert(!('reasoning_effort' in parsed), 'sendLmStudioChat omits reasoning_effort when allowReasoning is true');
+                return jsonResponse({
+                    model: 'google/gemma-4-e4b',
+                    choices: [{ message: { content: 'Guardar cambios' }, finish_reason: 'stop' }]
+                });
+            }
+        }
+    );
+
+    await sendOllamaChat(
+        { baseUrl: 'http://127.0.0.1:11434', model: 'gemma4:e4b' },
+        {
+            messages: [{ role: 'user', content: 'Save changes' }],
+            allowReasoning: true,
+            fetchImpl: async (_url, init) => {
+                const parsed = JSON.parse(init.body);
+                assert(!('think' in parsed), 'sendOllamaChat omits think when allowReasoning is true');
+                return jsonResponse({
+                    model: 'gemma4:e4b',
+                    message: { content: 'Guardar cambios' },
+                    done: true
+                });
+            }
+        }
+    );
+
+    await sendOpenRouterChat(
+        { apiKey: 'sk-or-test', model: 'openrouter/free' },
+        {
+            messages: [{ role: 'user', content: 'Save changes' }],
+            allowReasoning: true,
+            fetchImpl: async (_url, init) => {
+                const parsed = JSON.parse(init.body);
+                assert(!('reasoning' in parsed), 'sendOpenRouterChat omits reasoning effort none when allowReasoning is true');
+                return jsonResponse({
+                    model: 'openrouter/free',
+                    choices: [{ message: { content: 'Guardar cambios' }, finish_reason: 'stop' }]
+                });
+            }
+        }
+    );
 }
 
 console.log(`\naiProviders: ${passed} passed, ${failed} failed`);
