@@ -41,6 +41,92 @@ export function refreshUpdateNoticeLanguage() {
     applyUpdateNoticeUI();
 }
 
+function appendInlineCodeRuns(parent, text) {
+    const parts = String(text || '').split(/(`[^`]+`)/g);
+    for (const part of parts) {
+        if (!part) continue;
+        if (part.length >= 2 && part.startsWith('`') && part.endsWith('`')) {
+            const code = document.createElement('code');
+            code.className = 'changelog-code';
+            code.textContent = part.slice(1, -1);
+            parent.appendChild(code);
+        } else {
+            parent.appendChild(document.createTextNode(part));
+        }
+    }
+}
+
+function renderChangelogMarkdown(container, markdown) {
+    container.replaceChildren();
+    const lines = String(markdown || '').split(/\r?\n/);
+    let currentSection = null;
+    let currentList = null;
+
+    const ensureSection = () => {
+        if (!currentSection) {
+            currentSection = document.createElement('section');
+            currentSection.className = 'changelog-release';
+            container.appendChild(currentSection);
+        }
+        return currentSection;
+    };
+
+    for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+            currentList = null;
+            continue;
+        }
+        if (line.startsWith('# ')) {
+            continue;
+        }
+        if (line.startsWith('## ')) {
+            currentList = null;
+            const section = document.createElement('section');
+            section.className = 'changelog-release';
+            const headingText = line.slice(3).trim();
+            const heading = document.createElement('h3');
+            heading.className = 'changelog-release-header';
+            const sepIndex = headingText.indexOf('·');
+            if (sepIndex !== -1) {
+                const versionSpan = document.createElement('span');
+                versionSpan.className = 'changelog-release-version';
+                versionSpan.textContent = headingText.slice(0, sepIndex).trim();
+                const dateSpan = document.createElement('span');
+                dateSpan.className = 'changelog-release-date';
+                dateSpan.textContent = headingText.slice(sepIndex + 1).trim();
+                heading.append(versionSpan, dateSpan);
+            } else {
+                const versionSpan = document.createElement('span');
+                versionSpan.className = 'changelog-release-version';
+                versionSpan.textContent = headingText;
+                heading.appendChild(versionSpan);
+            }
+            section.appendChild(heading);
+            container.appendChild(section);
+            currentSection = section;
+            continue;
+        }
+        if (line.startsWith('- ')) {
+            const section = ensureSection();
+            if (!currentList) {
+                currentList = document.createElement('ul');
+                currentList.className = 'changelog-list';
+                section.appendChild(currentList);
+            }
+            const li = document.createElement('li');
+            appendInlineCodeRuns(li, line.slice(2).trim());
+            currentList.appendChild(li);
+            continue;
+        }
+        currentList = null;
+        const p = document.createElement('p');
+        p.className = 'changelog-para';
+        appendInlineCodeRuns(p, line);
+        ensureSection().appendChild(p);
+    }
+}
+
 function initChangelogUI() {
     const changelogModal = document.getElementById('changelogModal');
     const changelogContent = document.getElementById('changelogContent');
@@ -51,8 +137,8 @@ function initChangelogUI() {
     const closeChangelog = () => changelogModal?.classList.add('hidden');
 
     const openChangelog = () => {
-        if (changelogContent) {
-            changelogContent.textContent = changelogText.trim();
+        if (changelogContent && changelogContent.childElementCount === 0) {
+            renderChangelogMarkdown(changelogContent, changelogText);
         }
         changelogModal?.classList.remove('hidden');
         if (updatePending) {

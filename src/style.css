@@ -7609,14 +7609,65 @@ html.app-ready #workspace-selection .dashboard {
 }
 
 #changelogContent {
-  font-family: var(--font-mono);
-  font-size: var(--text-size-sm);
+  font-family: var(--font-ui);
+  font-size: var(--text-size-base);
   line-height: var(--line-height-readable);
-  padding: 16px;
+  padding: 18px 20px;
   margin: 0;
-  white-space: pre-wrap;
   color: var(--text-primary);
   background: var(--bg-main);
+}
+
+.changelog-release + .changelog-release {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--bg-tertiary);
+}
+
+.changelog-release-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px 0;
+  font-size: var(--text-size-md);
+  font-weight: 600;
+}
+
+.changelog-release-version {
+  color: var(--accent);
+}
+
+.changelog-release-date {
+  font-size: var(--text-size-sm);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.changelog-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.changelog-list li {
+  color: var(--text-primary);
+}
+
+.changelog-para {
+  margin: 8px 0 0 0;
+  color: var(--text-primary);
+}
+
+.changelog-code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-tertiary);
 }
 
 .about-modal-content {
