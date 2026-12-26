@@ -51,7 +51,7 @@ import {
     isCurrentAiJobLocked
 } from '../core/ai/aiJobLockStore.js';
 import { showAiInlineError } from './inlineNotice.js';
-import { confirmAsync, showConfirm } from '../core/fileManager.js';
+import { confirmAsync } from '../core/fileManager.js';
 import { refreshAiJobLockUi } from './aiJobLockUi.js';
 import {
     closeSuggestionBox,
@@ -430,6 +430,16 @@ async function handleDownloadAndEnable() {
     }
 }
 
+const WEBGPU_TIER_COPY = Object.freeze({
+    fast: { tierKey: 'ai_webgpu_tier_fast', metaKey: 'ai_webgpu_meta_e2b', infoKey: 'ai_webgpu_info_e2b' },
+    quality: { tierKey: 'ai_webgpu_tier_quality', metaKey: 'ai_webgpu_meta_e4b', infoKey: 'ai_webgpu_info_e4b' },
+    highest: { tierKey: 'ai_webgpu_tier_highest', metaKey: 'ai_webgpu_meta_12b', infoKey: 'ai_webgpu_info_12b' }
+});
+
+function getWebGpuTierCopy(tier) {
+    return WEBGPU_TIER_COPY[tier] || WEBGPU_TIER_COPY.quality;
+}
+
 function buildInlineSetup() {
     const wrap = el('div', 'ai-setup-card');
 
@@ -490,21 +500,17 @@ function buildInlineSetup() {
         copy.className = 'ai-model-copy';
         copy.setAttribute('for', inputId);
         const head = el('span', 'ai-model-head');
-        const tierText = model.tier === 'fast' ? t('ai_webgpu_tier_fast') : t('ai_webgpu_tier_quality');
+        const tierCopy = getWebGpuTierCopy(model.tier);
+        const tierText = t(tierCopy.tierKey);
         head.appendChild(el('span', 'ai-model-name', tierText));
         if (cached) {
             head.appendChild(el('span', 'ai-model-badge', t('ai_webgpu_cached_badge')));
         }
         copy.appendChild(head);
 
-        const metaText = model.tier === 'fast'
-            ? t('ai_webgpu_meta_e2b')
-            : t('ai_webgpu_meta_e4b');
-        copy.appendChild(el('span', 'ai-model-meta', metaText));
+        copy.appendChild(el('span', 'ai-model-meta', t(tierCopy.metaKey)));
 
-        const infoBtn = createInfoHintButton(
-            t(model.tier === 'fast' ? 'ai_webgpu_info_e2b' : 'ai_webgpu_info_e4b')
-        );
+        const infoBtn = createInfoHintButton(t(tierCopy.infoKey));
         infoBtn.classList.add('ai-model-info-btn');
 
         card.append(input, copy, infoBtn);
@@ -637,9 +643,7 @@ function buildStatusBlock() {
     heading.appendChild(el('span', 'ai-status-summary', summaryText));
     if (isWebGpu) {
         const spec = getWebGpuModelSpec(modelId);
-        const infoBtn = createInfoHintButton(
-            t(spec.tier === 'fast' ? 'ai_webgpu_info_e2b' : 'ai_webgpu_info_e4b')
-        );
+        const infoBtn = createInfoHintButton(t(getWebGpuTierCopy(spec.tier).infoKey));
         infoBtn.classList.add('ai-model-info-btn');
         heading.appendChild(infoBtn);
     }
@@ -702,13 +706,6 @@ async function handleUnloadWebGpu() {
 
 async function handleDisconnectAi() {
     if (!isAiReady()) return;
-    const confirmed = await new Promise((resolve) => {
-        showConfirm(t('ai_status_disconnect_confirm_local_no_unload'), () => resolve(true), () => resolve(false), {
-            primaryLabel: t('ai_status_disconnect'),
-            secondaryLabel: t('cancel_button')
-        });
-    });
-    if (!confirmed) return;
 
     await unloadWebGpuEngine();
     setAiConnected(false);

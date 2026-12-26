@@ -57,9 +57,9 @@ export function formatLanguageForPrompt(langCode) {
 
 /** Curated concise regional directives so small local models respect dialect/pronoun norms. */
 const REGIONAL_VARIETY_HINTS = Object.freeze({
-    'es-es': 'Use European Spanish (Spain): use vosotros/vuestro for plural you and Spain vocabulary (e.g. ordenador, móvil), unless NOTES say otherwise.',
-    'es-419': 'Use Latin American Spanish: use ustedes for plural you and neutral Latin American vocabulary, unless NOTES say otherwise.',
-    'es-mx': 'Use Mexican Spanish: use ustedes for plural you and Mexican vocabulary, unless NOTES say otherwise.',
+    'es-es': 'Use European Spanish (Spain): use tú/tu for singular you (default in UI), vosotros/vuestro only for plural you, and Spain vocabulary (e.g. ordenador, móvil), unless NOTES say otherwise.',
+    'es-419': 'Use Latin American Spanish: use tú/tu for singular you (default in UI), ustedes for plural you, and neutral Latin American vocabulary, unless NOTES say otherwise.',
+    'es-mx': 'Use Mexican Spanish: use tú/tu for singular you (default in UI), ustedes for plural you, and Mexican vocabulary, unless NOTES say otherwise.',
     'es-ar': 'Use Rioplatense Spanish (Argentina): use vos/ustedes and Argentine vocabulary, unless NOTES say otherwise.',
     'pt-br': 'Use Brazilian Portuguese spelling, grammar, and vocabulary, unless NOTES say otherwise.',
     'pt-pt': 'Use European Portuguese (Portugal) spelling, grammar, and vocabulary, unless NOTES say otherwise.',

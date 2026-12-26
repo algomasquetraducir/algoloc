@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.1 · December 26, 2026
+
+- Added an opt-in Highest quality tier for Built-in Local AI powered by Google's Gemma 4 12B (`6.4 GB` download, recommended for 24 GB+ RAM) alongside Fast (E2B) and Higher quality (E4B), keeping multimodal encoders ready on disk for upcoming Visual LQA
+- Refined European, Mexican, and Latin American Spanish regional prompt rules so singular UI strings default naturally to `tú` while plural `you` still uses `vosotros` (Spain) or `ustedes` (Latin America)
+- Removed the confirmation prompt when disconnecting LM Studio so switching or disconnecting takes one click
+
 ## v2.0.0 · December 26, 2026
 
 - 100% private, local-only AI: AlgoLoc 2.0 removes cloud AI providers so nothing you translate ever leaves your computer, with zero accounts and zero API keys (any legacy keys saved in earlier versions are wiped automatically on upgrade)

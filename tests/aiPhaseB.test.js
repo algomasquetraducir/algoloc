@@ -169,9 +169,12 @@ console.log('\naiPhaseB — promptBuilder (compact local profile)');
         built.messages[1].content.includes('LOCALE: Use European Spanish'),
         'buildTranslationPrompt emits LOCALE directive for es-ES'
     );
-    assert(getRegionalVarietyRule('es-ES').includes('vosotros'), 'es-ES rule specifies vosotros');
-    assert(getRegionalVarietyRule('es-MX').includes('ustedes'), 'es-MX rule specifies ustedes');
-    assert(getRegionalVarietyRule('es-419').includes('ustedes'), 'es-419 rule specifies ustedes');
+    assert(getRegionalVarietyRule('es-ES').includes('tú/tu'), 'es-ES rule defaults to singular tú/tu');
+    assert(getRegionalVarietyRule('es-ES').includes('vosotros'), 'es-ES rule specifies vosotros for plural you');
+    assert(getRegionalVarietyRule('es-MX').includes('tú/tu'), 'es-MX rule defaults to singular tú/tu');
+    assert(getRegionalVarietyRule('es-MX').includes('ustedes'), 'es-MX rule specifies ustedes for plural you');
+    assert(getRegionalVarietyRule('es-419').includes('tú/tu'), 'es-419 rule defaults to singular tú/tu');
+    assert(getRegionalVarietyRule('es-419').includes('ustedes'), 'es-419 rule specifies ustedes for plural you');
     assert(getRegionalVarietyRule('pt-BR').includes('Brazilian Portuguese'), 'pt-BR rule specifies Brazilian Portuguese');
     assert(getRegionalVarietyRule('en-GB').includes('British English'), 'en-GB rule specifies British English');
     assert(getRegionalVarietyRule('de-CH').includes('German (Switzerland)'), 'de-CH uses generic Intl.DisplayNames fallback');
