@@ -60,17 +60,38 @@ function resolveSourceLangTag(tagA, tagB, options = {}) {
 }
 
 /**
+ * Normalizes a BCP-47 tag to canonical casing (e.g. `es-es` -> `es-ES`, `zh-hans` -> `zh-Hans`, `es-419` -> `es-419`).
+ * @param {string} tag
+ * @returns {string}
+ */
+function normalizeBcp47Tag(tag) {
+    const raw = String(tag || '').trim();
+    if (!raw) return '';
+    return raw
+        .split('-')
+        .map((sub, idx) => {
+            if (idx === 0) return sub.toLowerCase();
+            if (/^[a-z]{2}$/i.test(sub)) return sub.toUpperCase();
+            if (/^[a-z]{4}$/i.test(sub)) return sub[0].toUpperCase() + sub.slice(1).toLowerCase();
+            return sub;
+        })
+        .join('-');
+}
+
+/**
  * Resolves language-tagged screenshot candidates when exactly two distinct language tags appear.
  * @param {Array<{ file: { name: string }, stem: string, tag: string }>} candidates
  * @param {string} keyPrefix
  * @param {{ sourceLang?: string, targetLang?: string }} options
  * @param {Array<{ file: { name: string }, side: 'source'|'target', key: string }>} named
+ * @returns {{ sourceTag: string, targetTag: string }|null}
  */
 function appendLangPairs(candidates, keyPrefix, options, named) {
-    if (!candidates.length) return;
+    if (!candidates.length) return null;
     const distinctTags = [...new Set(candidates.map((item) => item.tag))];
-    if (distinctTags.length !== 2) return;
+    if (distinctTags.length !== 2) return null;
     const sourceTag = resolveSourceLangTag(distinctTags[0], distinctTags[1], options);
+    const targetTag = distinctTags.find((tag) => tag !== sourceTag) || '';
     candidates.forEach((item) => {
         named.push({
             file: item.file,
@@ -78,6 +99,10 @@ function appendLangPairs(candidates, keyPrefix, options, named) {
             key: `${keyPrefix}:${item.stem}`
         });
     });
+    return {
+        sourceTag: normalizeBcp47Tag(sourceTag),
+        targetTag: normalizeBcp47Tag(targetTag)
+    };
 }
 
 /**
@@ -138,7 +163,7 @@ function extractSubfolderPairing(file) {
  *
  * @param {Array<{ name: string, webkitRelativePath?: string, _relativePath?: string, relativePath?: string }>} files
  * @param {{ sourceLang?: string, targetLang?: string }} [options]
- * @returns {{ pairs: Array<{ source: { name: string }, target: { name: string } }>, namedCount: number, incomplete: number }}
+ * @returns {{ pairs: Array<{ source: { name: string }, target: { name: string } }>, namedCount: number, incomplete: number, detectedSourceLang: string, detectedTargetLang: string }}
  */
 export function pairScreenshotFiles(files, options = {}) {
     /** @type {Array<{ file: { name: string }, side: 'source'|'target', key: string }>} */
@@ -222,9 +247,10 @@ export function pairScreenshotFiles(files, options = {}) {
         }
     }
 
-    appendLangPairs(langSuffixCandidates, '2', options, named);
-    appendLangPairs(langPrefixCandidates, '3', options, named);
-    appendLangPairs(langFolderCandidates, '5', options, named);
+    const suffixLang = appendLangPairs(langSuffixCandidates, '2', options, named);
+    const prefixLang = appendLangPairs(langPrefixCandidates, '3', options, named);
+    const folderLang = appendLangPairs(langFolderCandidates, '5', options, named);
+    const detected = suffixLang || prefixLang || folderLang;
 
     /** @type {Map<string, { source?: { name: string }, target?: { name: string } }>} */
     const groups = new Map();
@@ -243,7 +269,13 @@ export function pairScreenshotFiles(files, options = {}) {
             else incomplete += 1;
         });
 
-    return { pairs, namedCount: named.length, incomplete };
+    return {
+        pairs,
+        namedCount: named.length,
+        incomplete,
+        detectedSourceLang: detected?.sourceTag || '',
+        detectedTargetLang: detected?.targetTag || ''
+    };
 }
 
 /**

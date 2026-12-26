@@ -134,10 +134,14 @@ export async function openStartFiles(fileList) {
             sourceLang: sourceEl?.value || sourceEl?.dataset?.value || '',
             targetLang: targetEl?.value || targetEl?.dataset?.value || ''
         });
+        const sourceLang = plan.detectedSourceLang || sourceEl?.value || sourceEl?.dataset?.value || '';
+        const targetLang = plan.detectedTargetLang || targetEl?.value || targetEl?.dataset?.value || '';
         const { openScreenshotFiles } = await import('./screenshotRoom.js');
         await openScreenshotFiles(plan.needsSetup ? plan.unmatched : plan.pairs, {
             setup: plan.needsSetup,
-            initialPairs: plan.needsSetup ? plan.pairs : []
+            initialPairs: plan.needsSetup ? plan.pairs : [],
+            sourceLang,
+            targetLang
         });
         return;
     }

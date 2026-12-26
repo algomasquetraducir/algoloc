@@ -118,8 +118,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v2.0.1"
-msgstr "v2.0.1"
+msgid "v2.1.0"
+msgstr "v2.1.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -1674,6 +1674,16 @@ msgstr "Kudos"
 msgctxt "feedback_category_kudos_hint"
 msgid "Celebrate a particularly good translation."
 msgstr "Celebrate a particularly good translation."
+
+#. Screenshot Room visual LQA tool: category label for layout defects.
+msgctxt "feedback_category_layout"
+msgid "Layout"
+msgstr "Layout"
+
+#. Screenshot Room visual LQA tool: category hint for layout defects.
+msgctxt "feedback_category_layout_hint"
+msgid "Truncation, clipping, overflow, overlap, or visual alignment issues in the UI."
+msgstr "Truncation, clipping, overflow, overlap, or visual alignment issues in the UI."
 
 #. Constructive Review feedback panel and HTML report: label or message.
 msgctxt "feedback_severity_preferential"
@@ -3799,6 +3809,220 @@ msgctxt "shot_report_empty"
 msgid "No issues on this pair."
 msgstr "No issues on this pair."
 
+#. Screenshot Room visual LQA tool: language selector option for unspecified language.
+msgctxt "shot_lang_auto"
+msgid "Auto"
+msgstr "Auto"
+
+#. Screenshot Room visual LQA tool: accessible label for source language picker.
+msgctxt "shot_lang_source_aria"
+msgid "Source screenshot language"
+msgstr "Source screenshot language"
+
+#. Screenshot Room visual LQA tool: accessible label for target language picker.
+msgctxt "shot_lang_target_aria"
+msgid "Target screenshot language"
+msgstr "Target screenshot language"
+
+#. Screenshot Room visual LQA tool: badge shown on AI-generated issues.
+msgctxt "shot_ai_badge"
+msgid "AI"
+msgstr "AI"
+
+#. Screenshot Room visual LQA tool: tooltip on Download report before any screenshot is reviewed.
+msgctxt "shot_report_need_review_tip"
+msgid "Review at least one screenshot to download a report"
+msgstr "Review at least one screenshot to download a report"
+
+#. Screenshot Room visual LQA tool: button in Overview to check all screenshot pairs with AI.
+msgctxt "shot_ai_check_all"
+msgid "Check all screenshots with AI"
+msgstr "Check all screenshots with AI"
+
+#. Screenshot Room visual LQA tool: tooltip for batch AI visual check button.
+msgctxt "shot_ai_check_all_tip"
+msgid "Run private on-device AI visual LQA across all screenshot pairs"
+msgstr "Run private on-device AI visual LQA across all screenshot pairs"
+
+#. Screenshot Room visual LQA tool: button in Review to check the active screenshot pair with AI.
+msgctxt "shot_ai_check_screen"
+msgid "Check screenshot with AI"
+msgstr "Check screenshot with AI"
+
+#. Screenshot Room visual LQA tool: tooltip for single-screen AI visual check button.
+msgctxt "shot_ai_check_screen_tip"
+msgid "Run private on-device AI visual LQA on this screenshot pair"
+msgstr "Run private on-device AI visual LQA on this screenshot pair"
+
+#. Screenshot Room visual LQA tool: button to cancel an active AI visual check.
+msgctxt "shot_ai_cancel"
+msgid "Cancel"
+msgstr "Cancel"
+
+#. Screenshot Room visual LQA tool: progress message while checking one screen.
+msgctxt "shot_ai_progress_single"
+msgid "Checking this screen on this device..."
+msgstr "Checking this screen on this device..."
+
+#. Screenshot Room visual LQA tool: progress message during layout pass on one screen.
+msgctxt "shot_ai_progress_single_layout"
+msgid "Checking layout on this device..."
+msgstr "Checking layout on this device..."
+
+#. Screenshot Room visual LQA tool: progress message during text and meaning pass on one screen.
+msgctxt "shot_ai_progress_single_linguistic"
+msgid "Checking text and meaning..."
+msgstr "Checking text and meaning..."
+
+#. Screenshot Room visual LQA tool: progress message while checking multiple screens.
+msgctxt "shot_ai_progress_batch"
+msgid "Checking screen {current} of {total}..."
+msgstr "Checking screen {current} of {total}..."
+
+#. Screenshot Room visual LQA tool: progress message during layout pass in batch check.
+msgctxt "shot_ai_progress_batch_layout"
+msgid "Checking screen {current} of {total} (layout)..."
+msgstr "Checking screen {current} of {total} (layout)..."
+
+#. Screenshot Room visual LQA tool: progress message during text and meaning pass in batch check.
+msgctxt "shot_ai_progress_batch_linguistic"
+msgid "Checking screen {current} of {total} (text and meaning)..."
+msgstr "Checking screen {current} of {total} (text and meaning)..."
+
+#. Screenshot Room visual LQA tool: status label on an overview card currently being analyzed.
+msgctxt "shot_ai_checking_card"
+msgid "Checking..."
+msgstr "Checking..."
+
+#. Screenshot Room visual LQA tool: status label on an overview card where AI found no issues.
+msgctxt "shot_ai_none_short"
+msgid "AI: no issues"
+msgstr "AI: no issues"
+
+#. Screenshot Room visual LQA tool: progress message while loading the cached WebGPU model.
+msgctxt "shot_ai_warming"
+msgid "Starting local AI..."
+msgstr "Starting local AI..."
+
+#. Screenshot Room visual LQA tool: progress message while downloading the WebGPU model.
+msgctxt "shot_ai_downloading"
+msgid "Downloading {model} ({pct}%)..."
+msgstr "Downloading {model} ({pct}%)..."
+
+#. Screenshot Room visual LQA tool: prompt shown when choosing a local AI model.
+msgctxt "shot_ai_setup_lead"
+msgid "Choose a local AI model to run private, on-device visual checks."
+msgstr "Choose a local AI model to run private, on-device visual checks."
+
+#. Screenshot Room visual LQA tool: button to enable the built-in WebGPU AI model.
+msgctxt "shot_ai_enable_builtin"
+msgid "Enable built-in AI"
+msgstr "Enable built-in AI"
+
+#. Screenshot Room visual LQA tool: heading for the dedicated Local AI card.
+msgctxt "shot_ai_card_title"
+msgid "Local AI"
+msgstr "Local AI"
+
+#. Screenshot Room visual LQA tool: description shown on the opt-in Local AI card before setup.
+msgctxt "shot_ai_card_optin_desc"
+msgid "Check screenshots privately on this computer for layout, meaning, and spelling issues."
+msgstr "Check screenshots privately on this computer for layout, meaning, and spelling issues."
+
+#. Screenshot Room visual LQA tool: button to open the Local AI setup card.
+msgctxt "shot_ai_setup_btn"
+msgid "Set up local AI"
+msgstr "Set up local AI"
+
+#. Screenshot Room visual LQA tool: quiet link to switch local AI model tier or provider.
+msgctxt "shot_ai_switch_model"
+msgid "Switch model"
+msgstr "Switch model"
+
+#. Screenshot Room visual LQA tool: description on the ready Local AI card in Overview.
+msgctxt "shot_ai_ready_desc"
+msgid "Checks all screenshot pairs privately on this computer."
+msgstr "Checks all screenshot pairs privately on this computer."
+
+#. Screenshot Room visual LQA tool: button to connect a local LM Studio server.
+msgctxt "shot_ai_connect_lmstudio"
+msgid "Connect LM Studio"
+msgstr "Connect LM Studio"
+
+#. Screenshot Room visual LQA tool: non-blocking memory hint when running Gemma 4 12B on 16 GB RAM or less.
+msgctxt "shot_ai_memory_hint_12b"
+msgid "12B vision uses substantial memory on 16 GB devices. If it slows down, switch to Gemma 4 E4B or E2B."
+msgstr "12B vision uses substantial memory on 16 GB devices. If it slows down, switch to Gemma 4 E4B or E2B."
+
+#. Screenshot Room visual LQA tool: notice shown when a visual check completes with issues across screens.
+msgctxt "shot_ai_batch_done_issues"
+msgid "Checked {screens} screens and added {n} AI issue."
+msgid_plural "Checked {screens} screens and added {n} AI issues."
+msgstr[0] "Checked {screens} screens and added {n} AI issue."
+msgstr[1] "Checked {screens} screens and added {n} AI issues."
+
+#. Screenshot Room visual LQA tool: notice shown when a batch visual check finds no issues.
+msgctxt "shot_ai_batch_done_none"
+msgid "Checked {screens} screens. AI found no issues."
+msgstr "Checked {screens} screens. AI found no issues."
+
+#. Screenshot Room visual LQA tool: notice shown when a single-screen visual check finds issues.
+msgctxt "shot_ai_single_done_issues"
+msgid "AI found {n} issue on this screen."
+msgid_plural "AI found {n} issues on this screen."
+msgstr[0] "AI found {n} issue on this screen."
+msgstr[1] "AI found {n} issues on this screen."
+
+#. Screenshot Room visual LQA tool: notice shown when a single-screen visual check finds no issues.
+msgctxt "shot_ai_single_done_none"
+msgid "AI found no issues on this screen."
+msgstr "AI found no issues on this screen."
+
+#. Screenshot Room visual LQA tool: appended note when WebGPU retried at lower image resolution.
+msgctxt "shot_ai_retry_note"
+msgid "Retried at lower image resolution to fit GPU memory."
+msgstr "Retried at lower image resolution to fit GPU memory."
+
+#. Screenshot Room visual LQA tool: notice shown when the user cancels a visual check.
+msgctxt "shot_ai_cancelled"
+msgid "Visual check cancelled."
+msgstr "Visual check cancelled."
+
+#. Screenshot Room visual LQA tool: error shown when the loaded LM Studio model lacks vision support.
+msgctxt "shot_ai_vision_unsupported"
+msgid "The loaded LM Studio model does not support images. Load a vision model in LM Studio or switch to built-in AI."
+msgstr "The loaded LM Studio model does not support images. Load a vision model in LM Studio or switch to built-in AI."
+
+#. Screenshot Room visual LQA tool: error shown when WebGPU device is lost during visual LQA.
+msgctxt "shot_ai_device_lost"
+msgid "The graphics device ran out of memory. Try Gemma 4 E4B or E2B, or close other GPU-heavy tabs."
+msgstr "The graphics device ran out of memory. Try Gemma 4 E4B or E2B, or close other GPU-heavy tabs."
+
+#. Screenshot Room visual LQA tool: generic error fallback for visual LQA.
+msgctxt "shot_ai_failed"
+msgid "Visual check could not complete. Try again."
+msgstr "Visual check could not complete. Try again."
+
+#. Screenshot Room visual LQA tool: button to clear untouched AI-generated issues on the active screen.
+msgctxt "shot_ai_clear_issues"
+msgid "Clear AI issues"
+msgstr "Clear AI issues"
+
+#. Screenshot Room visual LQA tool: accessible label for placing a pin on a screen-level issue.
+msgctxt "shot_place_pin"
+msgid "Place pin"
+msgstr "Place pin"
+
+#. Screenshot Room visual LQA tool: tooltip for placing a pin on a screen-level issue.
+msgctxt "shot_place_pin_tip"
+msgid "Click or drag on the target screenshot to mark where this issue appears"
+msgstr "Click or drag on the target screenshot to mark where this issue appears"
+
+#. Screenshot Room visual LQA tool: hint shown while anchoring a screen-level issue onto the image.
+msgctxt "shot_place_pin_hint"
+msgid "Click or drag on the target screenshot to place this issue. Press Escape to cancel."
+msgstr "Click or drag on the target screenshot to place this issue. Press Escape to cancel."
+
 #. Screenshot Room visual LQA tool: label or message.
 msgctxt "shot_drop_need_pair"
 msgid "Drop screenshots or a folder of them. Files named Source_01.png and Target_01.png (or screen_en.png and screen_es.png) pair automatically."
@@ -4134,8 +4358,8 @@ msgstr "Save"
 
 #. Screenshot Room visual LQA tool: hover tooltip on the edit pencil button of a saved issue card.
 msgctxt "shot_edit_tip"
-msgid "Edit issue"
-msgstr "Edit issue"
+msgid "Edit this issue, or double-click the card"
+msgstr "Edit this issue, or double-click the card"
 
 #. Screenshot Room visual LQA tool: empty sidebar card heading before any issues are added.
 msgctxt "shot_empty_title"
@@ -4144,8 +4368,8 @@ msgstr "No issues yet"
 
 #. Screenshot Room visual LQA tool: empty sidebar card instructions for first-time LQA reviewers.
 msgctxt "shot_empty_guide"
-msgid "Click anywhere on the Target screenshot to place a pin, or drag to mark an area. If everything looks good, mark it below."
-msgstr "Click anywhere on the Target screenshot to place a pin, or drag to mark an area. If everything looks good, mark it below."
+msgid "Click or drag on the target to add an issue, or mark the screen clear below."
+msgstr "Click or drag on the target to add an issue, or mark the screen clear below."
 
 #. Screenshot Room visual LQA tool: sidebar button to mark a screen reviewed with no issues.
 msgctxt "shot_mark_clear"

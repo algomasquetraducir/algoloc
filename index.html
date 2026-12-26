@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "2.0.1",
+      "softwareVersion": "2.1.0",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
       "inLanguage": ["en", "es"],
@@ -157,7 +157,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.0.1</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.1.0</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -233,18 +233,18 @@
                                     <button type="button" class="format-note-sample" data-format-sample="documents" data-i18n="editor_format_sample_docx" data-i18n-aria-label="editor_format_sample_docx">Open a sample .docx</button>
                                 </div>
                             </div>
-                            <div class="format-chip" data-format-chip="cat">
-                                <button type="button" class="format-group" data-i18n="editor_format_translation_files" aria-expanded="false" aria-controls="format-note-cat">CAT and bilingual</button>
-                                <div class="format-note" id="format-note-cat" hidden>
-                                    <p data-i18n="format_group_cat_tip">.xliff, .sdlxliff, .mxliff, .mqxliff, .mqxlz</p>
-                                    <button type="button" class="format-note-sample" data-format-sample="cat" data-i18n="editor_format_sample_xliff" data-i18n-aria-label="editor_format_sample_xliff">Open a sample .xliff</button>
-                                </div>
-                            </div>
                             <div class="format-chip" data-format-chip="apps">
                                 <button type="button" class="format-group" data-i18n="editor_format_software" aria-expanded="false" aria-controls="format-note-apps">Web, apps and code</button>
                                 <div class="format-note" id="format-note-apps" hidden>
                                     <p data-i18n="format_group_apps_tip">.html, .po, .mo, .json, .properties, .resx, .wxl, .arb, .ts, .dita, .ditamap</p>
                                     <button type="button" class="format-note-sample" data-format-sample="apps" data-i18n="editor_format_sample_po" data-i18n-aria-label="editor_format_sample_po">Open a sample .po</button>
+                                </div>
+                            </div>
+                            <div class="format-chip" data-format-chip="cat">
+                                <button type="button" class="format-group" data-i18n="editor_format_translation_files" aria-expanded="false" aria-controls="format-note-cat">CAT and bilingual</button>
+                                <div class="format-note" id="format-note-cat" hidden>
+                                    <p data-i18n="format_group_cat_tip">.xliff, .sdlxliff, .mxliff, .mqxliff, .mqxlz</p>
+                                    <button type="button" class="format-note-sample" data-format-sample="cat" data-i18n="editor_format_sample_xliff" data-i18n-aria-label="editor_format_sample_xliff">Open a sample .xliff</button>
                                 </div>
                             </div>
                             <div class="format-chip" data-format-chip="dtp">
@@ -485,10 +485,15 @@
                     <h2 id="screenshot-room-title" class="screenshot-room-title" data-i18n="shot_title">Screenshots</h2>
                     <span id="screenshot-room-subtitle" class="screenshot-room-subtitle" hidden></span>
                 </div>
-                <button type="button" class="btn-secondary btn-panel-action" id="screenshot-room-report" data-i18n="shot_report">Download report</button>
+                <div class="screenshot-room-bar-actions">
+                    <div id="screenshot-lang-pair" class="shot-lang-pair" hidden></div>
+                    <button type="button" class="btn-secondary btn-panel-action" id="screenshot-room-report" data-i18n="shot_report">Download report</button>
+                </div>
             </div>
+            <div id="screenshot-ai-banner" class="screenshot-ai-banner" role="status" aria-live="polite" hidden></div>
             <div class="screenshot-room-body">
                 <div class="screenshot-stage" id="screenshot-stage"></div>
+                <div class="resizer-v screenshot-resizer-v" id="screenshot-resizer-v" role="separator" aria-orientation="vertical" data-i18n-aria-label="resizer_side_panel_aria" aria-label="Resize side panel" hidden></div>
                 <aside class="screenshot-side">
                     <form class="screenshot-form" id="screenshot-form"></form>
                 </aside>

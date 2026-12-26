@@ -54,6 +54,8 @@ test('language prefixes pair automatically', () => {
     assert.equal(plan.pairs[0].target.name, 'es_01.png');
     assert.equal(plan.pairs[1].source.name, 'en-home.png');
     assert.equal(plan.pairs[1].target.name, 'es-home.png');
+    assert.equal(plan.detectedSourceLang, 'en');
+    assert.equal(plan.detectedTargetLang, 'es');
 });
 
 test('Spanish origen/destino tokens pair automatically', () => {
@@ -112,6 +114,8 @@ test('language subfolders respect selected sourceLang and targetLang', () => {
     assert.equal(plan.pairs.length, 1);
     assert.equal(plan.pairs[0].source._relativePath, 'LQA/fr-FR/checkout.png');
     assert.equal(plan.pairs[0].target._relativePath, 'LQA/es-ES/checkout.png');
+    assert.equal(plan.detectedSourceLang, 'fr-FR');
+    assert.equal(plan.detectedTargetLang, 'es-ES');
 });
 
 test('side subfolders (source/target and origen/destino) pair automatically', () => {
