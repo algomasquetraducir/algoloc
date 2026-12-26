@@ -232,12 +232,17 @@ assert(parsedTbx.rows.every((row) => row.term.trim() && row.target.trim()), 'eve
     assert(rebuiltIdml.includes('Autumn Indie Book and Game Fair'), 'tutorial .idml reconstructs cleanly');
 }
 
-// 8. Screenshot SVGs (pair 2)
+// 8. Screenshot SVGs (pairs 2 & 3)
 {
     const src02 = readFileSync(join(rootDir, 'samples', 'screenshots', 'source-02.svg'), 'utf8');
     const tgt02 = readFileSync(join(rootDir, 'samples', 'screenshots', 'target-02.svg'), 'utf8');
     assert(src02.includes('<svg') && src02.includes('Export project') && !src02.includes('—'), 'source-02.svg is valid and em-dash free');
     assert(tgt02.includes('<svg') && tgt02.includes('Exportar archivo traducido') && !tgt02.includes('—'), 'target-02.svg is valid and shows overflow string');
+
+    const src03 = readFileSync(join(rootDir, 'samples', 'screenshots', 'source-03.svg'), 'utf8');
+    const tgt03 = readFileSync(join(rootDir, 'samples', 'screenshots', 'target-03.svg'), 'utf8');
+    assert(src03.includes('<svg') && src03.includes('Notifications') && !src03.includes('—'), 'source-03.svg is valid and em-dash free');
+    assert(tgt03.includes('<svg') && tgt03.includes('Notificasiones') && tgt03.includes('Eliminar copia local') && !tgt03.includes('—'), 'target-03.svg is valid and shows typo, meaning reversal, and overlap');
 }
 
 console.log(`startSamples.test.js: ${passed} passed, ${failed} failed`);

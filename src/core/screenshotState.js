@@ -28,8 +28,8 @@ export function nextUnreviewedPair(totalPairs, marks, cleared, currentIndex) {
 /**
  * Determines the progressive Escape key action in the Screenshot Room.
  *
- * @param {{ view: string, activeId?: number|null, editing?: boolean, isBlank?: boolean, typing?: boolean, deleteArmed?: boolean, singlePair?: boolean }} state
- * @returns {'delete-blank'|'blur-input'|'cancel-delete'|'commit-edit'|'deselect-mark'|'to-overview'|'close-room'|'noop'}
+ * @param {{ view: string, activeId?: number|null, editing?: boolean, isBlank?: boolean, typing?: boolean, deleteArmed?: boolean, pinningMark?: boolean, singlePair?: boolean }} state
+ * @returns {'delete-blank'|'blur-input'|'cancel-delete'|'commit-edit'|'cancel-pinning'|'deselect-mark'|'to-overview'|'close-room'|'noop'}
  */
 export function resolveEscapeAction({
     view,
@@ -38,12 +38,14 @@ export function resolveEscapeAction({
     isBlank = false,
     typing = false,
     deleteArmed = false,
+    pinningMark = false,
     singlePair = false
 }) {
     if (view === 'review' && editing && isBlank) return 'delete-blank';
     if (typing) return view === 'review' && editing ? 'blur-input' : 'noop';
     if (deleteArmed) return 'cancel-delete';
     if (view === 'review' && editing) return 'commit-edit';
+    if (view === 'review' && pinningMark) return 'cancel-pinning';
     if (view === 'review' && activeId != null) return 'deselect-mark';
     if (view === 'review') return singlePair ? 'close-room' : 'to-overview';
     return 'close-room';

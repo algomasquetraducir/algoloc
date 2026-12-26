@@ -99,7 +99,11 @@ export async function sendChat(providerId, credentials, request) {
     return provider.sendChat(creds, {
         ...request,
         model: request.model || creds.model,
-        onChunk: request.onChunk
+        onChunk: request.onChunk,
+        ...(request.maxVisionTokensPerImage !== undefined
+            ? { maxVisionTokensPerImage: request.maxVisionTokensPerImage }
+            : {}),
+        ...(request.maxNumImages !== undefined ? { maxNumImages: request.maxNumImages } : {})
     });
 }
 

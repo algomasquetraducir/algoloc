@@ -85,6 +85,10 @@ let wasmLoaded = false;
 let activeEngine = null;
 /** @type {string} */
 let loadedModelId = '';
+/** @type {boolean} */
+let loadedVisionEnabled = false;
+/** @type {number} */
+let loadedMaxVisionTokens = 0;
 /** @type {WebGpuEngineState} */
 let engineState = 'unloaded';
 /** @type {number} */
@@ -110,14 +114,33 @@ export function getWebGpuModelSpec(modelId) {
 }
 
 /**
- * @returns {{ state: WebGpuEngineState, modelId: string, inFlight: number }}
+ * @returns {{ state: WebGpuEngineState, modelId: string, inFlight: number, visionEnabled: boolean }}
  */
 export function getWebGpuEngineState() {
     return {
         state: engineState,
         modelId: loadedModelId,
-        inFlight: inFlightCount
+        inFlight: inFlightCount,
+        visionEnabled: Boolean(activeEngine && loadedVisionEnabled)
     };
+}
+
+/**
+ * Returns true when the active WebGPU engine was initialized with multimodal vision enabled.
+ * @returns {boolean}
+ */
+export function isWebGpuVisionLoaded() {
+    return Boolean(activeEngine && loadedVisionEnabled);
+}
+
+/**
+ * Unloads the active WebGPU engine if it currently holds vision resources and is idle.
+ * Keeps cached `-gpu.litertlm` files intact on disk so text AI warm-reloads quickly.
+ */
+export async function releaseWebGpuVisionEngine() {
+    if (activeEngine && loadedVisionEnabled && inFlightCount === 0) {
+        await unloadWebGpuEngine();
+    }
 }
 
 /**
@@ -368,6 +391,8 @@ export async function unloadWebGpuEngine() {
     const engine = activeEngine;
     activeEngine = null;
     loadedModelId = '';
+    loadedVisionEnabled = false;
+    loadedMaxVisionTokens = 0;
     if (engine) {
         try {
             await engine.close?.();
@@ -446,18 +471,31 @@ export function normalizeWebGpuError(error) {
  * @param {string} [modelId]
  * @param {{
  *   onProgress?: (update: { pct: number|null, loadedBytes: number, totalBytes: number, phase: 'downloading'|'warming'|'initializing' }) => void,
- *   signal?: AbortSignal
+ *   signal?: AbortSignal,
+ *   vision?: boolean,
+ *   maxNumImages?: number,
+ *   maxVisionTokensPerImage?: number
  * }} [options]
  */
 export async function ensureWebGpuEngine(modelId = WEBGPU_DEFAULT_MODEL, options = {}) {
     const spec = getWebGpuModelSpec(modelId);
-    if (activeEngine && loadedModelId === spec.id) {
+    const wantsVision = Boolean(options.vision);
+    const desiredVisionTokens = wantsVision
+        ? Math.max(1, Math.floor(Number(options.maxVisionTokensPerImage) || 280))
+        : 0;
+    const desiredMaxImages = wantsVision
+        ? Math.max(2, Math.floor(Number(options.maxNumImages) || 2))
+        : 0;
+    const visionMatches = !wantsVision
+        || (loadedVisionEnabled && loadedMaxVisionTokens === desiredVisionTokens);
+
+    if (activeEngine && loadedModelId === spec.id && visionMatches) {
         setEngineState('ready', spec.id);
         scheduleIdleUnload();
         return activeEngine;
     }
 
-    if (activeEngine && loadedModelId !== spec.id) {
+    if (activeEngine && (loadedModelId !== spec.id || !visionMatches)) {
         await unloadWebGpuEngine();
     }
 
@@ -485,7 +523,8 @@ export async function ensureWebGpuEngine(modelId = WEBGPU_DEFAULT_MODEL, options
         : null;
 
     try {
-        const engine = await runtime.Engine.create({
+        /** @type {Record<string, unknown>} */
+        const createConfig = {
             model: spec.url,
             backend: runtime.Backend.GPU,
             signal: options.signal,
@@ -495,10 +534,18 @@ export async function ensureWebGpuEngine(modelId = WEBGPU_DEFAULT_MODEL, options
                 }
                 progressTracker?.report(info);
             }
-        });
+        };
+        if (wantsVision) {
+            createConfig.visionBackend = runtime.Backend.GPU;
+            createConfig.maxNumImages = desiredMaxImages;
+            createConfig.maxVisionTokensPerImage = desiredVisionTokens;
+        }
+        const engine = await runtime.Engine.create(createConfig);
         progressTracker?.flush();
         activeEngine = engine;
         loadedModelId = spec.id;
+        loadedVisionEnabled = wantsVision;
+        loadedMaxVisionTokens = desiredVisionTokens;
         setAiLocalModelUnloaded(false);
         setEngineState('ready', spec.id);
         scheduleIdleUnload();
@@ -532,8 +579,67 @@ function runExclusive(fn) {
 }
 
 /**
+ * Builds the LiteRT-LM message payload, preserving multimodal image parts as `{ type: 'image', data: Uint8Array }`.
+ * @param {import('./types.js').AiChatMessage[]} chat
+ * @returns {{ hasImages: boolean, imageCount: number, payload: string | { role: 'user', content: Array<any> } }}
+ */
+function buildLiteRtUserPayload(chat) {
+    /** @type {Array<{ type: 'text', text: string } | { type: 'image', data: Uint8Array|ArrayBuffer|Blob|string }>} */
+    const parts = [];
+    let imageCount = 0;
+
+    for (const msg of chat || []) {
+        if (!msg) continue;
+        const prefix = msg.role === 'user' ? '' : `${msg.role.toUpperCase()}: `;
+        if (typeof msg.content === 'string') {
+            const text = `${prefix}${msg.content}`.trim();
+            if (text) parts.push({ type: 'text', text });
+            continue;
+        }
+        if (Array.isArray(msg.content)) {
+            if (prefix) parts.push({ type: 'text', text: prefix.trim() });
+            for (const part of msg.content) {
+                if (!part) continue;
+                if (part.type === 'text' && typeof part.text === 'string') {
+                    parts.push({ type: 'text', text: part.text });
+                } else if (part.type === 'image') {
+                    const data = part.data ?? part.dataUrl;
+                    if (data !== undefined) {
+                        parts.push({ type: 'image', data });
+                        imageCount += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    if (imageCount > 0) {
+        return {
+            hasImages: true,
+            imageCount,
+            payload: { role: 'user', content: parts }
+        };
+    }
+
+    const userContent = (chat || [])
+        .map((m) => {
+            const text = typeof m.content === 'string'
+                ? m.content
+                : Array.isArray(m.content)
+                    ? m.content.filter((p) => p?.type === 'text').map((p) => p.text).join('')
+                    : '';
+            return m.role === 'user' ? text : `${m.role.toUpperCase()}: ${text}`;
+        })
+        .join('\n\n')
+        .trim();
+
+    return { hasImages: false, imageCount: 0, payload: userContent };
+}
+
+/**
  * Sends a chat request to the in-browser Gemma 4 WebGPU engine.
- * Transparently warm-reloads from disk cache if idle-unloaded.
+ * Transparently warm-reloads from disk cache if idle-unloaded, and swaps to
+ * multimodal vision mode on demand using the same cached `-gpu.litertlm` file.
  * @param {import('./types.js').AiCredentials} [creds]
  * @param {import('./types.js').AiChatRequest} request
  * @returns {Promise<import('./types.js').AiChatResponse>}
@@ -541,10 +647,7 @@ function runExclusive(fn) {
 export async function sendWebGpuChat(creds = {}, request) {
     const spec = getWebGpuModelSpec(request.model || creds.model || WEBGPU_DEFAULT_MODEL);
     const { system, chat } = splitSystemMessages(request.messages || []);
-    const userContent = chat
-        .map((m) => (m.role === 'user' ? m.content : `${m.role.toUpperCase()}: ${m.content}`))
-        .join('\n\n')
-        .trim();
+    const { hasImages, imageCount, payload } = buildLiteRtUserPayload(chat);
 
     if (request.signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError');
@@ -564,7 +667,16 @@ export async function sendWebGpuChat(creds = {}, request) {
         let onAbort = null;
 
         try {
-            const engine = await ensureWebGpuEngine(spec.id, { signal: request.signal });
+            const engine = await ensureWebGpuEngine(spec.id, {
+                signal: request.signal,
+                ...(hasImages
+                    ? {
+                        vision: true,
+                        maxNumImages: Math.max(2, Number(request.maxNumImages) || imageCount),
+                        maxVisionTokensPerImage: Number(request.maxVisionTokensPerImage) || 280
+                    }
+                    : {})
+            });
 
             if (request.signal?.aborted) {
                 throw new DOMException('Aborted', 'AbortError');
@@ -579,7 +691,7 @@ export async function sendWebGpuChat(creds = {}, request) {
                 samplerConfig: { k: 40, p: 0.95, temperature }
             });
 
-            const stream = conv.sendMessageStream(userContent, {
+            const stream = conv.sendMessageStream(payload, {
                 thinkingConfig: { enableThinking: false, thinkingTokenBudget: 0 }
             });
 
@@ -642,6 +754,8 @@ export async function sendWebGpuChat(creds = {}, request) {
                 const lostEngine = activeEngine;
                 activeEngine = null;
                 loadedModelId = '';
+                loadedVisionEnabled = false;
+                loadedMaxVisionTokens = 0;
                 setAiLocalModelUnloaded(true);
                 setEngineState('unloaded', '');
                 try {
@@ -748,6 +862,8 @@ export async function _resetWebGpuStateForTesting() {
     }
     activeEngine = null;
     loadedModelId = '';
+    loadedVisionEnabled = false;
+    loadedMaxVisionTokens = 0;
     engineState = 'unloaded';
     inFlightCount = 0;
     inferenceQueue = Promise.resolve();

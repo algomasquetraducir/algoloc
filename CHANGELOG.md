@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.1.0 · December 26, 2026
+
+- Added 100% private, on-device AI Visual LQA to Screenshot Review, reusing built-in Gemma 4 models (Higher quality / E4B recommended, plus Fast and Highest quality) with no extra download, alongside optional LM Studio vision model support
+- Automatic two-pass inspection checks every screenshot pair for layout overflow, clipping, overlap, and untranslated UI text first, then meaning, spelling, terminology (reusing any loaded workspace glossary), and regional locale rules, with batch Check all screenshots with AI in Overview, per-screen Check screenshot with AI in Review, live progress and cancel controls, automatic lower-resolution GPU retry, and clean memory release on exit
+- AI findings appear directly as regular issues with a slate-blue `AI` badge, quoted UI text, one-click Place pin anchoring, double-click card editing, Clear AI issues, a dedicated Layout category in Screenshot Review, a resizable side panel, compact language pickers, and a third EN-ES sample screenshot pair
+
 ## v2.0.1 · December 26, 2026
 
 - Added an opt-in Highest quality tier for Built-in Local AI powered by Google's Gemma 4 12B (`6.4 GB` download, recommended for 24 GB+ RAM) alongside Fast (E2B) and Higher quality (E4B), keeping multimodal encoders ready on disk for upcoming Visual LQA

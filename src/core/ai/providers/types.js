@@ -2,9 +2,13 @@
 // Shared AI provider type docs + credential helpers.
 
 /**
+ * @typedef {{ type: 'text', text: string } | { type: 'image', data?: Uint8Array, mimeType?: string, dataUrl?: string }} AiContentPart
+ */
+
+/**
  * @typedef {object} AiChatMessage
  * @property {'system'|'user'|'assistant'} role
- * @property {string} content
+ * @property {string|AiContentPart[]} content
  */
 
 /**
@@ -20,6 +24,8 @@
  * @property {Record<string, string>} [extraHeaders]
  * @property {boolean} [omitTemperature]
  * @property {boolean} [allowReasoning]
+ * @property {number} [maxVisionTokensPerImage]
+ * @property {number} [maxNumImages]
  */
 
 /**
@@ -84,8 +90,20 @@ export function splitSystemMessages(messages) {
     const chat = [];
     for (const msg of messages || []) {
         if (!msg) continue;
-        if (msg.role === 'system') systemParts.push(msg.content || '');
-        else chat.push(msg);
+        if (msg.role === 'system') {
+            if (typeof msg.content === 'string') {
+                systemParts.push(msg.content);
+            } else if (Array.isArray(msg.content)) {
+                systemParts.push(
+                    msg.content
+                        .filter((part) => part && part.type === 'text' && typeof part.text === 'string')
+                        .map((part) => part.text)
+                        .join('\n')
+                );
+            }
+        } else {
+            chat.push(msg);
+        }
     }
     return { system: systemParts.filter(Boolean).join('\n\n'), chat };
 }

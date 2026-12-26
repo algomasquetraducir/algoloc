@@ -63,6 +63,7 @@ export function reportFilename(title) {
  */
 function overlayMarksHtml(items, t) {
     return items.map((mark, index) => {
+        if (mark.kind === 'screen') return '';
         const num = index + 1;
         const markLabel = escapeHtml(label(t, 'shot_mark', `Issue ${num}`, { n: num }));
         const left = `${(Number(mark.x || 0) * 100).toFixed(2)}%`;
@@ -178,11 +179,17 @@ export function buildScreenshotReportHtml({
                     : ` · ${label(t, feedbackSeverityLabelKey(mark.severity), mark.severity || 'minor')}`;
                 const commentText = String(mark.text || '').trim();
                 const shouldText = String(mark.shouldRead || '').trim();
+                const quotedText = String(mark.quoted || '').trim();
+                const aiBadgeHtml = mark.origin === 'ai'
+                    ? `<span class="issue-ai-badge">${escapeHtml(label(t, 'shot_ai_badge', 'AI'))}</span>`
+                    : '';
                 return `<li class="issue-item severity-${escapeHtml(sevClass)}">
                   <div class="issue-head">
                     <span class="issue-num">${markIndex + 1}</span>
                     <span class="issue-cat">${escapeHtml(catLabel)}${escapeHtml(sevLabel)}</span>
+                    ${aiBadgeHtml}
                   </div>
+                  ${quotedText ? `<p class="issue-quoted">"${escapeHtml(quotedText)}"</p>` : ''}
                   ${commentText ? `<p class="issue-comment">${escapeHtml(commentText)}</p>` : (!shouldText ? `<p class="issue-comment is-muted">${escapeHtml(noCommentLabel)}</p>` : '')}
                   ${shouldText ? `<p class="issue-should"><strong>${escapeHtml(shouldHeading)}:</strong> ${escapeHtml(shouldText)}</p>` : ''}
                 </li>`;
@@ -232,6 +239,7 @@ export function buildScreenshotReportHtml({
       --minor: #161513;
       --preferential: #5c5a53;
       --kudos: #6e4a86;
+      --ai: #4a607a;
       --shell: 1280px;
     }
     * { box-sizing: border-box; }
@@ -493,6 +501,27 @@ export function buildScreenshotReportHtml({
       font-size: 0.88rem;
       font-weight: 600;
       color: var(--muted);
+    }
+    .issue-ai-badge {
+      display: inline-block;
+      padding: 0.08rem 0.42rem;
+      border-radius: 999px;
+      border: 1px solid rgba(74, 96, 122, 0.35);
+      background: rgba(74, 96, 122, 0.1);
+      color: var(--ai);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      line-height: 1.3;
+    }
+    .issue-quoted {
+      margin: 0.25rem 0 0;
+      padding-left: 0.55rem;
+      border-left: 2px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--muted);
+      font-style: italic;
+      white-space: pre-wrap;
     }
     .issue-comment,
     .issue-should {

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <rect width="640" height="400" fill="#f7f6f1"/>
+  <rect x="48" y="40" width="544" height="320" rx="12" fill="#ffffff" stroke="#e2e0d6"/>
+  <text x="72" y="88" fill="#161513" font-family="Figtree, sans-serif" font-size="22" font-weight="600">Notifications</text>
+  <rect x="456" y="66" width="104" height="28" rx="14" fill="#eef4ed" stroke="#b9d6b3"/>
+  <text x="508" y="85" fill="#2f6b2b" font-family="Figtree, sans-serif" font-size="13" font-weight="600" text-anchor="middle">Synced</text>
+  <text x="72" y="140" fill="#5c5a53" font-family="Figtree, sans-serif" font-size="16">Keep local backup before syncing.</text>
+  <rect x="72" y="186" width="140" height="40" rx="8" fill="#6e4a86"/>
+  <text x="142" y="212" fill="#ffffff" font-family="Figtree, sans-serif" font-size="15" font-weight="600" text-anchor="middle">Close</text>
+</svg>

@@ -5,7 +5,7 @@
 
 /** @typedef {'preferential'|'minor'|'major'} FeedbackSeverity */
 
-/** Stable category ids stored in Dexie / .algoloc. */
+/** Stable category ids stored in Dexie / .algoloc for document feedback. */
 export const FEEDBACK_CATEGORIES = Object.freeze([
     'linguistic',
     'terminology',
@@ -15,6 +15,12 @@ export const FEEDBACK_CATEGORIES = Object.freeze([
     'internationalization',
     'cultural_adaptation',
     'kudos'
+]);
+
+/** Extended category list for Screenshot Review (adds visual layout defects). */
+export const SCREENSHOT_FEEDBACK_CATEGORIES = Object.freeze([
+    'layout',
+    ...FEEDBACK_CATEGORIES
 ]);
 
 /** Stable severity ids (preferential softest → major strongest). */
@@ -60,6 +66,21 @@ export function normalizeFeedbackCategory(category) {
         .toLowerCase()
         .replace(/[\s-]+/g, '_');
     return FEEDBACK_CATEGORIES.includes(key) ? /** @type {FeedbackCategory} */ (key) : '';
+}
+
+/**
+ * Normalizes a Screenshot Review category id (includes 'layout').
+ * @param {string} [category]
+ * @returns {FeedbackCategory|'layout'|''}
+ */
+export function normalizeScreenshotCategory(category) {
+    const key = String(category ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_');
+    return SCREENSHOT_FEEDBACK_CATEGORIES.includes(key)
+        ? /** @type {FeedbackCategory|'layout'} */ (key)
+        : '';
 }
 
 /**
@@ -111,7 +132,7 @@ export function buildFeedbackCommentTemplate(getString) {
  * @returns {string}
  */
 export function feedbackCategoryLabelKey(category) {
-    const id = normalizeFeedbackCategory(category);
+    const id = normalizeScreenshotCategory(category);
     return id ? `feedback_category_${id}` : '';
 }
 
@@ -121,7 +142,7 @@ export function feedbackCategoryLabelKey(category) {
  * @returns {string}
  */
 export function feedbackCategoryHintKey(category) {
-    const id = normalizeFeedbackCategory(category);
+    const id = normalizeScreenshotCategory(category);
     return id ? `feedback_category_${id}_hint` : '';
 }
 

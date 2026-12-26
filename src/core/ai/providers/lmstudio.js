@@ -133,6 +133,57 @@ async function readLmStudioSseStream(response, onChunk, fallbackModel) {
 }
 
 /**
+ * Formats message content for LM Studio's OpenAI-compatible chat endpoint.
+ * Preserves strings as-is and maps image parts to `{ type: 'image_url', image_url: { url } }`.
+ * @param {string|import('./types.js').AiContentPart[]} content
+ * @returns {string|Array<Record<string, unknown>>}
+ */
+export function formatLmStudioMessageContent(content) {
+    if (!Array.isArray(content)) return content;
+    return content
+        .filter(Boolean)
+        .map((part) => {
+            if (part.type === 'image' && part.dataUrl) {
+                return {
+                    type: 'image_url',
+                    image_url: { url: part.dataUrl }
+                };
+            }
+            if (part.type === 'text') {
+                return {
+                    type: 'text',
+                    text: String(part.text || '')
+                };
+            }
+            return null;
+        })
+        .filter(Boolean);
+}
+
+function messagesContainImages(messages) {
+    return (messages || []).some(
+        (m) => Array.isArray(m?.content) && m.content.some((part) => part?.type === 'image')
+    );
+}
+
+function looksLikeVisionUnsupported(httpStatus, bodyHint) {
+    if (httpStatus !== 400 && httpStatus !== 422) return false;
+    return /vision|image|multimodal|mmproj|projector|does not support|unsupported.*content|invalid.*content.*type/i.test(
+        String(bodyHint || '')
+    );
+}
+
+function createVisionUnsupportedError(httpStatus) {
+    return createAiError({
+        code: 'vision_unsupported',
+        message: 'The loaded LM Studio model does not support images. Load a vision-capable model in LM Studio or switch to Built-in AI.',
+        retryable: false,
+        provider: 'lmstudio',
+        httpStatus
+    });
+}
+
+/**
  * @param {import('./types.js').AiCredentials} creds
  * @param {import('./types.js').AiChatRequest} request
  * @returns {Promise<import('./types.js').AiChatResponse>}
@@ -141,12 +192,13 @@ export async function sendLmStudioChat(creds = {}, request) {
     const baseUrl = (creds.baseUrl || LMSTUDIO_DEFAULT_BASE).replace(/\/+$/, '');
     const model = String(request.model || creds.model || '').trim();
     const wantsStream = typeof request.onChunk === 'function';
+    const hasImages = messagesContainImages(request.messages);
 
     /** @type {Record<string, unknown>} */
     const body = {
         messages: (request.messages || []).map((m) => ({
             role: m.role,
-            content: m.content
+            content: formatLmStudioMessageContent(m.content)
         })),
         stream: wantsStream,
         temperature: request.temperature ?? 0.2,
@@ -174,10 +226,14 @@ export async function sendLmStudioChat(creds = {}, request) {
 
         if (!response.ok) {
             const rawText = await response.text().catch(() => '');
+            const bodyHint = extractErrorBodyHint(rawText);
+            if (hasImages && looksLikeVisionUnsupported(response.status, `${bodyHint} ${rawText}`)) {
+                throw createVisionUnsupportedError(response.status);
+            }
             throw normalizeHttpError(response.status, {
                 provider: 'lmstudio',
                 retryAfterHeader: response.headers?.get?.('retry-after'),
-                bodyHint: extractErrorBodyHint(rawText)
+                bodyHint
             });
         }
 
@@ -216,6 +272,67 @@ export async function sendLmStudioChat(creds = {}, request) {
             usage: {
                 promptTokens: data?.usage?.prompt_tokens,
                 completionTokens: data?.usage?.completion_tokens
+            }
+        };
+    }
+
+    if (hasImages) {
+        const sendImageRequest = (payload) => fetchRaw({
+            url: joinUrl(baseUrl, 'v1/chat/completions'),
+            method: 'POST',
+            provider: 'lmstudio',
+            fetchImpl: request.fetchImpl,
+            signal: request.signal,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        let response = await sendImageRequest(body);
+        if (response.status === 400 && !request.allowReasoning) {
+            const { reasoning_effort: _ignored, ...fallbackBody } = body;
+            response = await sendImageRequest(fallbackBody);
+        }
+
+        const rawText = await response.text().catch(() => '');
+        if (!response.ok) {
+            const bodyHint = extractErrorBodyHint(rawText);
+            if (looksLikeVisionUnsupported(response.status, `${bodyHint} ${rawText}`)) {
+                throw createVisionUnsupportedError(response.status);
+            }
+            throw normalizeHttpError(response.status, {
+                provider: 'lmstudio',
+                retryAfterHeader: response.headers?.get?.('retry-after'),
+                bodyHint
+            });
+        }
+
+        let imgData;
+        try {
+            imgData = JSON.parse(rawText || '{}');
+        } catch {
+            throw createAiError({
+                code: 'unknown',
+                message: 'LM Studio returned invalid JSON.',
+                retryable: true,
+                provider: 'lmstudio'
+            });
+        }
+        const imgText = imgData?.choices?.[0]?.message?.content;
+        if (typeof imgText !== 'string' || !imgText) {
+            throw createAiError({
+                code: 'unknown',
+                message: 'LM Studio returned an empty completion. Is a model loaded?',
+                retryable: true,
+                provider: 'lmstudio'
+            });
+        }
+        return {
+            text: imgText,
+            model: imgData?.model || model,
+            finishReason: imgData?.choices?.[0]?.finish_reason,
+            usage: {
+                promptTokens: imgData?.usage?.prompt_tokens,
+                completionTokens: imgData?.usage?.completion_tokens
             }
         };
     }
