@@ -117,6 +117,16 @@ export function markVoiceSetUp() {
 }
 
 /**
+ * Clears the local voice setup marker after deleting cached Whisper weights.
+ */
+export function clearVoiceSetUp() {
+    const storage = getStorage();
+    if (storage) {
+        storage.removeItem(VOICE_MODEL_READY_KEY);
+    }
+}
+
+/**
  * @param {boolean} enabled
  */
 export function setVoiceEnabled(enabled) {

@@ -1,7 +1,7 @@
 // src/core/ai/providers/errors.js
 // Normalized AI provider errors — safe for UI (no keys, prompts, or raw bodies).
 
-/** @typedef {'auth'|'billing'|'rate_limit'|'network'|'timeout'|'cors'|'not_found'|'model'|'server'|'refused'|'unknown'} AiErrorCode */
+/** @typedef {'auth'|'billing'|'rate_limit'|'network'|'timeout'|'cors'|'not_found'|'model'|'server'|'refused'|'quota'|'device_lost'|'unknown'} AiErrorCode */
 
 /**
  * @typedef {object} AiError
@@ -70,7 +70,7 @@ export function normalizeHttpError(status, opts = {}) {
         return createAiError({
             code: 'auth',
             httpStatus: status,
-            message: 'Authentication failed. Check your API key and try again.',
+            message: 'Authentication failed. Check your credentials and try again.',
             retryable: false,
             provider: opts.provider
         });
@@ -80,7 +80,7 @@ export function normalizeHttpError(status, opts = {}) {
         return createAiError({
             code: 'model',
             httpStatus: status,
-            message: 'Model not found. Pick another model or enter a custom model name.',
+            message: 'Model not found. Pick another loaded model and try again.',
             retryable: false,
             provider: opts.provider
         });
@@ -94,8 +94,7 @@ export function normalizeHttpError(status, opts = {}) {
         return createAiError({
             code: 'model',
             httpStatus: status,
-            message:
-                'This model rejected the request settings. Try another model, or reconnect after updating AlgoLoc.',
+            message: 'This model rejected the request settings. Try another model.',
             retryable: false,
             provider: opts.provider
         });
@@ -105,7 +104,7 @@ export function normalizeHttpError(status, opts = {}) {
         return createAiError({
             code: 'server',
             httpStatus: status,
-            message: 'The provider returned a server error. Try again shortly.',
+            message: 'The local AI server returned an error. Try again shortly.',
             retryable: true,
             retryAfterMs: retryAfterMs || 3000,
             provider: opts.provider
@@ -143,11 +142,10 @@ export function normalizeNetworkError(error, opts = {}) {
     }
 
     if (/failed to fetch|networkerror|load failed|cors/i.test(message) || name === 'TypeError') {
-        // Browser CORS failures often look like generic TypeError / Failed to fetch.
         return createAiError({
             code: 'cors',
             message:
-                'Could not reach the AI provider from this browser. For local models, check LM Studio or Ollama is running and allows this site.',
+                'Could not reach LM Studio from this browser. Check that the local server is running and Enable CORS is turned on.',
             retryable: true,
             provider: opts.provider
         });
@@ -155,7 +153,7 @@ export function normalizeNetworkError(error, opts = {}) {
 
     return createAiError({
         code: 'network',
-        message: 'Network error talking to the AI provider.',
+        message: 'Network error talking to the local AI server.',
         retryable: true,
         provider: opts.provider
     });

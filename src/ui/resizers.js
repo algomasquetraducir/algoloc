@@ -68,8 +68,9 @@ export function initEditorResizers() {
 }
 
 /**
- * A side that only has a “no match” line can shrink. A drop target and real
- * cards keep their share. A drag on the divider sticks until that changes.
+ * A side that only has a “no match” line shrinks only when the other side has
+ * real match cards (not an empty drop target). A drag on the divider sticks
+ * until that changes.
  */
 export function syncTmGlossarySplit() {
     const body = document.getElementById('tm-glos-body');
@@ -77,18 +78,32 @@ export function syncTmGlossarySplit() {
     const glossary = document.getElementById('panel-glossary');
     if (!body || !tm || !glossary) return;
 
-    const tmIdle = panelShowsHintOnly(tm, '#tm-results', '.tm-result');
-    const glossaryIdle = panelShowsHintOnly(glossary, '#glossary-results', '.term-result');
-    tm.classList.toggle('is-compact', tmIdle);
-    glossary.classList.toggle('is-compact', glossaryIdle);
+    const tmHasHits = panelHasResultCards(tm, '#tm-results', '.tm-result');
+    const glossaryHasHits = panelHasResultCards(glossary, '#glossary-results', '.term-result');
+    const tmCompact = panelShowsHintOnly(tm, '#tm-results', '.tm-result') && glossaryHasHits;
+    const glossaryCompact = panelShowsHintOnly(glossary, '#glossary-results', '.term-result') && tmHasHits;
+    tm.classList.toggle('is-compact', tmCompact);
+    glossary.classList.toggle('is-compact', glossaryCompact);
 
-    const signature = `${tmIdle ? '1' : '0'}${glossaryIdle ? '1' : '0'}`;
+    const signature = `${tmCompact ? '1' : '0'}${glossaryCompact ? '1' : '0'}`;
     if (body.dataset.splitIdle === signature) return;
 
     delete body.dataset.userSplit;
     tm.style.flex = '';
     glossary.style.flex = '';
     body.dataset.splitIdle = signature;
+}
+
+/**
+ * @param {HTMLElement} panel
+ * @param {string} resultsSelector
+ * @param {string} cardSelector
+ * @returns {boolean}
+ */
+function panelHasResultCards(panel, resultsSelector, cardSelector) {
+    const results = panel.querySelector(resultsSelector);
+    if (!results || results.classList.contains('is-hidden')) return false;
+    return Boolean(results.querySelector(cardSelector));
 }
 
 /**

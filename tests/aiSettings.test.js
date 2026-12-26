@@ -1,43 +1,46 @@
 // tests/aiSettings.test.js
-// AI settings helpers — sessionStorage key default + localStorage remember.
+// Local-only AI settings + v1.2.0 upgrade migration tests.
 
-const memoryLocal = new Map();
-const memorySession = new Map();
-
-function makeStorage(map) {
+function makeStorage() {
+    const map = new Map();
     return {
-        getItem: (key) => map.get(key) ?? null,
+        getItem: (key) => (map.has(key) ? map.get(key) : null),
         setItem: (key, value) => map.set(key, String(value)),
-        removeItem: (key) => map.delete(key)
+        removeItem: (key) => map.delete(key),
+        clear: () => map.clear(),
+        key: (index) => [...map.keys()][index] ?? null,
+        get length() {
+            return map.size;
+        },
+        _map: map
     };
 }
 
-globalThis.localStorage = makeStorage(memoryLocal);
-globalThis.sessionStorage = makeStorage(memorySession);
+const localMock = makeStorage();
+const sessionMock = makeStorage();
+globalThis.localStorage = localMock;
+globalThis.sessionStorage = sessionMock;
 
 const {
-    getAiApiKey,
+    AI_PROVIDER_OPTIONS,
+    AI_DEFAULT_PROVIDER,
+    AI_PROVIDER_STORAGE_KEY,
+    AI_CONNECTED_KEY,
+    AI_LOCAL_MIGRATION_KEY,
+    getAiProvider,
+    setAiProvider,
     getAiModel,
     setAiModel,
-    getAiProvider,
-    setAiApiKey,
-    setAiProvider,
-    clearAiApiKey,
+    getAiBaseUrl,
     getAiConnected,
     setAiConnected,
-    isAiReady,
-    getAiApiKeyRemember,
-    setAiApiKeyRemember,
+    getAiLocalModelUnloaded,
+    setAiLocalModelUnloaded,
     getAiBatchDeepReasoning,
     setAiBatchDeepReasoning,
-    isNewerModelHintDismissed,
-    dismissNewerModelHint,
-    AI_API_KEY_STORAGE_KEY,
-    AI_MODEL_STORAGE_KEY,
-    AI_PROVIDER_STORAGE_KEY,
-    AI_BATCH_DEEP_REASONING_KEY,
-    AI_NEWER_MODEL_DISMISS_KEY,
-    AI_CONNECTED_KEY
+    getAiCredentials,
+    isAiReady,
+    migrateLegacyAiSettings
 } = await import('../src/core/aiSettings.js');
 
 let passed = 0;
@@ -49,133 +52,87 @@ function assert(condition, message) {
         console.log(`  ✓ ${message}`);
     } else {
         failed += 1;
-        console.log(`  ✗ ${message}`);
+        console.error(`  ✗ ${message}`);
     }
 }
 
-console.log('\naiSettings — provider + API key');
+console.log('\naiSettings — local-only defaults');
+{
+    localMock.clear();
+    sessionMock.clear();
+    assert(AI_DEFAULT_PROVIDER === 'webgpu', 'default provider is webgpu');
+    assert(AI_PROVIDER_OPTIONS.join(',') === 'webgpu,lmstudio', 'only webgpu and lmstudio registered');
+    assert(getAiProvider() === 'webgpu', 'unset provider resolves to webgpu');
+    assert(getAiModel('webgpu') === 'gemma-4-e2b', 'default webgpu model is gemma-4-e2b');
+    assert(getAiBaseUrl('webgpu') === '', 'webgpu base URL is empty');
+    assert(getAiBaseUrl('lmstudio') === 'http://127.0.0.1:1234', 'lmstudio base URL is loopback 1234');
+    assert(isAiReady() === false, 'disconnected initially');
 
-clearAiApiKey();
-memoryLocal.delete(AI_PROVIDER_STORAGE_KEY);
-memorySession.clear();
-setAiConnected(false);
+    setAiModel('gemma-4-e4b', 'webgpu');
+    setAiConnected(true);
+    assert(getAiModel('webgpu') === 'gemma-4-e4b', 'saves selected webgpu model');
+    assert(getAiConnected() === true && isAiReady() === true, 'connected webgpu is ready');
+    assert(getAiCredentials('webgpu').apiKey === '', 'credentials never carry API key');
 
-assert(getAiProvider() === 'openrouter', 'default provider is openrouter');
-setAiProvider('anthropic');
-assert(getAiProvider() === 'anthropic', 'setAiProvider persists value');
-setAiProvider('invalid');
-assert(getAiProvider() === 'openrouter', 'invalid provider falls back to openrouter');
+    setAiLocalModelUnloaded(true);
+    assert(getAiLocalModelUnloaded() === true, 'tracks unloaded RAM state');
+    setAiProvider('lmstudio');
+    assert(getAiConnected() === false && isAiReady() === false, 'switching provider clears connected state');
+    assert(getAiLocalModelUnloaded() === false, 'switching provider clears unloaded flag');
 
-assert(getAiBatchDeepReasoning() === false, 'batch deep reasoning defaults to false');
-setAiBatchDeepReasoning(true);
-assert(memoryLocal.get(AI_BATCH_DEEP_REASONING_KEY) === '1' && getAiBatchDeepReasoning() === true, 'setAiBatchDeepReasoning(true) persists');
-setAiBatchDeepReasoning(false);
-assert(memoryLocal.get(AI_BATCH_DEEP_REASONING_KEY) === '0' && getAiBatchDeepReasoning() === false, 'setAiBatchDeepReasoning(false) persists');
-setAiProvider('lmstudio');
-assert(getAiProvider() === 'lmstudio', 'lmstudio persists');
-setAiProvider('local');
-assert(getAiProvider() === 'ollama', 'local alias maps to ollama');
+    setAiBatchDeepReasoning(true);
+    assert(getAiBatchDeepReasoning() === true, 'persists LM Studio deep reasoning flag');
+}
 
-setAiProvider('openai');
-setAiApiKey('  secret-key  ');
-assert(getAiApiKey() === 'secret-key', 'setAiApiKey trims whitespace');
-assert(getAiApiKeyRemember() === true, 'remember API key defaults to true');
-assert(
-    memorySession.get(`${AI_API_KEY_STORAGE_KEY}_openai`) === 'secret-key',
-    'key lives in sessionStorage scoped by provider'
-);
-assert(
-    memoryLocal.get(`${AI_API_KEY_STORAGE_KEY}_openai`) === 'secret-key',
-    'key persisted in localStorage by default'
-);
+console.log('\naiSettings — v1.2.0 migration wipes legacy cloud/Ollama keys');
+{
+    localMock.clear();
+    sessionMock.clear();
+    localMock.setItem(AI_PROVIDER_STORAGE_KEY, 'openrouter');
+    localMock.setItem(AI_CONNECTED_KEY, '1');
+    localMock.setItem('algoloc_ai_api_key', 'sk-legacy');
+    localMock.setItem('algoloc_ai_api_key_openrouter', 'sk-or-legacy');
+    localMock.setItem('algoloc_ai_api_key_openai', 'sk-oa-legacy');
+    localMock.setItem('algoloc_ai_cloud_ack', '1');
+    localMock.setItem('algoloc_ai_cloud_slow_seen', '1');
+    localMock.setItem('algoloc_ai_model_openrouter', 'openrouter/free');
+    localMock.setItem('algoloc_ai_base_url', 'https://proxy.example/v1');
+    localMock.setItem('algoloc_ai_openrouter_pkce_state', 'xyz');
+    sessionMock.setItem('algoloc_ai_api_key_gemini', 'AIza-legacy');
+    sessionMock.setItem(AI_CONNECTED_KEY, '1');
 
-assert(getAiConnected() === false, 'not connected by default');
-assert(isAiReady() === false, 'not ready until probe succeeds');
-setAiConnected(true);
-assert(isAiReady() === true, 'ready when connected + key present');
+    const res = migrateLegacyAiSettings();
+    assert(res.migrated === true, 'migration ran');
+    assert(res.wasConnectedLegacy === true, 'flags toast when previously connected to removed provider');
+    assert(res.clearedKeys === 9, 'scrubbed all 9 legacy keys across local & session storage');
+    assert(getAiProvider() === 'webgpu', 'resets removed provider to webgpu');
+    assert(getAiConnected() === false, 'resets connection state to disconnected');
+    assert(localMock.getItem('algoloc_ai_api_key_openrouter') === null, 'openrouter key deleted');
+    assert(sessionMock.getItem('algoloc_ai_api_key_gemini') === null, 'gemini session key deleted');
+    assert(localMock.getItem('algoloc_ai_openrouter_pkce_state') === null, 'oauth pkce state deleted');
+    assert(localMock.getItem(AI_LOCAL_MIGRATION_KEY) === '1', 'writes migration marker');
 
-clearAiApiKey();
-memoryLocal.clear();
-memorySession.clear();
-setAiProvider('openai');
-setAiApiKey('openai-only');
-memorySession.set(AI_API_KEY_STORAGE_KEY, 'legacy-shared');
-assert(getAiApiKey('openai') === 'openai-only', 'scoped openai key wins over legacy');
-assert(getAiApiKey('gemini') === '', 'gemini does not inherit openai or legacy key');
-assert(!memorySession.has(AI_API_KEY_STORAGE_KEY), 'stale legacy slot discarded when scoped keys exist');
-setAiProvider('gemini');
-assert(getAiApiKey('gemini') === '', 'active gemini still empty when only openai is scoped');
-assert(
-    getAiApiKey('openai') === 'openai-only',
-    'openai scoped key readable while another provider is active'
-);
+    const second = migrateLegacyAiSettings();
+    assert(second.migrated === false && second.wasConnectedLegacy === false, 'migration is idempotent');
+}
 
-clearAiApiKey();
-memoryLocal.clear();
-memorySession.clear();
-setAiProvider('gemini');
-memoryLocal.set(AI_API_KEY_STORAGE_KEY, 'legacy-gemini');
-assert(getAiApiKey('openai') === '', 'legacy key is not offered to a non-active provider');
-assert(getAiApiKey('gemini') === 'legacy-gemini', 'legacy migrates only to active provider');
-assert(
-    memorySession.get(`${AI_API_KEY_STORAGE_KEY}_gemini`) === 'legacy-gemini',
-    'legacy moved into scoped session key'
-);
-assert(!memoryLocal.has(AI_API_KEY_STORAGE_KEY), 'legacy slot cleared after migrate');
+console.log('\naiSettings — migration preserves existing LM Studio connection');
+{
+    localMock.clear();
+    sessionMock.clear();
+    localMock.setItem(AI_PROVIDER_STORAGE_KEY, 'lmstudio');
+    localMock.setItem('algoloc_ai_model_lmstudio', 'google/gemma-4-e4b');
+    localMock.setItem(AI_CONNECTED_KEY, '1');
+    localMock.setItem('algoloc_ai_api_key_openai', 'stray-key');
 
-// Model isolation: LM Studio slash IDs must never leak into OpenRouter
-memoryLocal.clear();
-memorySession.clear();
-setAiProvider('lmstudio');
-setAiModel('google/gemma-4-e2b', 'lmstudio');
-assert(getAiModel('lmstudio') === 'google/gemma-4-e2b', 'lmstudio keeps its own scoped model');
-assert(!memoryLocal.has(AI_MODEL_STORAGE_KEY), 'setAiModel clears shared legacy model key');
-assert(getAiModel('openrouter') === 'openrouter/free', 'openrouter does not inherit lmstudio model');
-
-assert(
-    isNewerModelHintDismissed('gemini', 'gemini-3.6-flash', 'gemini-3.7-flash') === false,
-    'newer-model notice starts undismissed'
-);
-dismissNewerModelHint('gemini', 'gemini-3.6-flash', 'gemini-3.7-flash');
-assert(
-    isNewerModelHintDismissed('gemini', 'gemini-3.6-flash', 'gemini-3.7-flash') === true,
-    'newer-model notice remembers hide for that pair'
-);
-assert(
-    isNewerModelHintDismissed('gemini', 'gemini-3.6-flash', 'gemini-3.8-flash') === false,
-    'newer-model notice returns for a later recommended id'
-);
-assert(memoryLocal.has(AI_NEWER_MODEL_DISMISS_KEY), 'newer-model dismiss map is persisted');
-
-clearAiApiKey();
-memoryLocal.clear();
-memorySession.clear();
-setAiProvider('openai');
-setAiApiKey('keep-me', { remember: true });
-setAiConnected(true);
-assert(memoryLocal.get(AI_CONNECTED_KEY) === '1', 'remembered key persists connected flag');
-memorySession.clear();
-assert(getAiConnected() === true, 'connected survives tab close when the key is remembered');
-assert(isAiReady() === true, 'ready after tab close when the key is remembered');
-
-clearAiApiKey();
-memoryLocal.clear();
-memorySession.clear();
-setAiProvider('openai');
-setAiApiKeyRemember(false);
-setAiApiKey('session-only');
-setAiConnected(true);
-assert(!memoryLocal.has(AI_CONNECTED_KEY), 'session-only key does not persist connected');
-memorySession.clear();
-assert(getAiConnected() === false, 'connected does not survive tab close without remember');
-
-clearAiApiKey();
-memoryLocal.clear();
-memorySession.clear();
-setAiProvider('ollama');
-setAiConnected(true);
-memorySession.clear();
-assert(getAiConnected() === true, 'local connection survives tab close (no API key)');
+    const res = migrateLegacyAiSettings();
+    assert(res.migrated === true, 'migration ran');
+    assert(res.wasConnectedLegacy === false, 'no legacy disconnect toast for LM Studio users');
+    assert(getAiProvider() === 'lmstudio', 'keeps lmstudio provider');
+    assert(getAiModel('lmstudio') === 'google/gemma-4-e4b', 'keeps lmstudio model');
+    assert(getAiConnected() === true, 'keeps lmstudio connected');
+    assert(localMock.getItem('algoloc_ai_api_key_openai') === null, 'still wipes stray cloud key');
+}
 
 console.log(`\naiSettings: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

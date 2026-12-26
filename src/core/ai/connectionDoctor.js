@@ -1,9 +1,8 @@
 // src/core/ai/connectionDoctor.js
-// Plain-language connection checks for cloud + local (Ollama) setup.
+// Plain-language connection checks for local AI providers (LM Studio + WebGPU).
 
 import { getProvider, probeProvider, resolveProviderClass } from './providers/registry.js';
 import { createAiError } from './providers/errors.js';
-import { ollamaPullCommand } from './providers/ollama.js';
 
 /**
  * @typedef {object} ConnectionDoctorStep
@@ -12,11 +11,10 @@ import { ollamaPullCommand } from './providers/ollama.js';
  * @property {string} titleKey
  * @property {string} [detailKey]
  * @property {string} [detail]
- * @property {string} [fixCommand]
  */
 
 /**
- * Detects Safari (hosted HTTPS + local Ollama is a known CORS footgun).
+ * Detects Safari (hosted HTTPS + local LM Studio is a known CORS footgun).
  * @param {string} [ua]
  * @returns {boolean}
  */
@@ -40,23 +38,21 @@ export function isSecureHostedContext(href = typeof location !== 'undefined' ? l
 }
 
 /**
- * Runs connection doctor checks for the selected provider.
+ * Runs connection doctor checks for the selected local provider.
  * @param {{
  *   providerId: string,
- *   apiKey?: string,
  *   baseUrl?: string,
  *   model?: string,
  *   fetchImpl?: typeof fetch,
  *   userAgent?: string,
- *   pageHref?: string,
- *   preferredModel?: string
+ *   pageHref?: string
  * }} input
- * @returns {Promise<{ ok: boolean, steps: ConnectionDoctorStep[], probe: import('./providers/types.js').AiProbeResult|null, providerClass: 'cloud'|'local' }>}
  */
 export async function runConnectionDoctor(input) {
     const provider = getProvider(input.providerId);
-    const steps = /** @type {ConnectionDoctorStep[]} */ ([]);
-    const providerClass = resolveProviderClass(input.providerId, input.baseUrl);
+    /** @type {ConnectionDoctorStep[]} */
+    const steps = [];
+    const providerClass = resolveProviderClass(input.providerId);
 
     if (!provider) {
         steps.push({
@@ -75,68 +71,32 @@ export async function runConnectionDoctor(input) {
         detail: provider.displayName
     });
 
-    if (providerClass === 'local') {
-        const safari = isSafariBrowser(input.userAgent);
-        const hostedHttps = isSecureHostedContext(input.pageHref);
-        if (safari && hostedHttps) {
-            steps.push({
-                id: 'safari',
-                status: 'fail',
-                titleKey: 'ai_doctor_safari_blocked',
-                detailKey: 'ai_doctor_safari_blocked_detail'
-            });
-            return {
-                ok: false,
-                steps,
-                probe: {
-                    ok: false,
-                    error: createAiError({
-                        code: 'cors',
-                        message: 'Safari on a hosted HTTPS site cannot talk to local AI reliably. Use Chrome, Firefox, or Edge.',
-                        retryable: false,
-                        provider: provider.id
-                    })
-                },
-                providerClass
-            };
-        }
-
+    if (provider.id === 'lmstudio' && isSafariBrowser(input.userAgent) && isSecureHostedContext(input.pageHref)) {
         steps.push({
-            id: 'local_expect',
-            status: 'info',
-            titleKey: 'ai_doctor_local_expect_title',
-            detailKey: 'ai_doctor_local_expect_detail'
-        });
-    } else {
-        if (provider.requiresApiKey && !String(input.apiKey || '').trim()) {
-            steps.push({
-                id: 'api_key',
-                status: 'fail',
-                titleKey: 'ai_doctor_missing_key',
-                detailKey: 'ai_doctor_missing_key_detail'
-            });
-            return { ok: false, steps, probe: null, providerClass };
-        }
-        steps.push({
-            id: 'api_key',
-            status: 'pass',
-            titleKey: 'ai_doctor_key_present'
-        });
-    }
-
-    if (provider.id === 'openai_compatible' && !String(input.baseUrl || '').trim()) {
-        steps.push({
-            id: 'base_url',
+            id: 'safari',
             status: 'fail',
-            titleKey: 'ai_doctor_missing_base_url'
+            titleKey: 'ai_doctor_safari_blocked',
+            detailKey: 'ai_doctor_safari_blocked_detail'
         });
-        return { ok: false, steps, probe: null, providerClass };
+        return {
+            ok: false,
+            steps,
+            probe: {
+                ok: false,
+                error: createAiError({
+                    code: 'cors',
+                    message: 'Safari on a hosted HTTPS site cannot talk to LM Studio reliably. Use Chrome, Firefox, or Edge.',
+                    retryable: false,
+                    provider: 'lmstudio'
+                })
+            },
+            providerClass
+        };
     }
 
     const probe = await probeProvider(
         provider.id,
         {
-            apiKey: input.apiKey || '',
             baseUrl: input.baseUrl || provider.defaultBaseUrl,
             model: input.model || provider.defaultModel
         },
@@ -151,30 +111,13 @@ export async function runConnectionDoctor(input) {
             detail: probe.detail || ''
         });
     } else {
-        const fixCommand =
-            provider.id === 'ollama'
-                ? suggestOllamaFixCommand(probe.error?.code, input.preferredModel || input.model)
-                : '';
         steps.push({
             id: 'probe',
             status: 'fail',
             titleKey: 'ai_doctor_probe_fail',
-            detail: probe.error?.message || probe.detail || '',
-            fixCommand
+            detail: probe.error?.message || probe.detail || ''
         });
     }
 
     return { ok: Boolean(probe.ok), steps, probe, providerClass };
-}
-
-/**
- * @param {string} [code]
- * @param {string} [preferredModel]
- * @returns {string}
- */
-function suggestOllamaFixCommand(code, preferredModel) {
-    if (code === 'model') {
-        return ollamaPullCommand(preferredModel);
-    }
-    return '';
 }

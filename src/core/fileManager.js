@@ -31,6 +31,7 @@ import { parseDitaContent, parseDitamapContent, reconstructDita } from './parser
 import { parseEpubContent, reconstructEpub } from './parsers/epub.js';
 import { applySentenceSegmentation } from './segmentation.js';
 import { getPendingLoadLangPair } from './pendingLoadLangs.js';
+import { isValidAlgolocZipBytes } from './algolocSchema.js';
 import { commitLoadedDocument, persistSegmentFieldsFromDocumentBlocks, setPendingSourceBlob, saveProjectWorkingCopy, isResumableProject, syncDocumentBlocksFromDexie } from './projectStore.js';
 import { applyFormatState } from './formatState.js';
 import { getDb } from './db.js';
@@ -457,13 +458,24 @@ function detectFileType(filename) {
     if (name.endsWith('.dita')) return 'dita';
     if (name.endsWith('.ditamap')) return 'ditamap';
     if (name.endsWith('.epub')) return 'epub';
-    if (name.endsWith('.algoloc')) return 'algoloc';
+    if (name.endsWith('.algoloc') || name.endsWith('.algoloc.zip')) return 'algoloc';
     return null;
 }
 
 export async function loadFile(file) {
     const type = detectFileType(file.name);
     if (!type) {
+        if (String(file?.name || '').toLowerCase().endsWith('.zip')) {
+            try {
+                const isBundle = await isValidAlgolocZipBytes(await file.arrayBuffer());
+                if (isBundle) {
+                    await openProject(file);
+                    return;
+                }
+            } catch {
+                /* fall through to unsupported notice */
+            }
+        }
         notifyUnsupportedSourceFile(file.name);
         return;
     }

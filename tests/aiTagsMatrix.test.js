@@ -180,8 +180,8 @@ console.log('\naiTagsMatrix — retry hint & batch pre-translation');
         retryHint: hint
     });
     assert(
-        retryPrompt.messages[1].content.includes(`CORRECTION_REQUIRED: ${hint}`),
-        'retry prompt includes CORRECTION_REQUIRED guidance'
+        retryPrompt.messages[1].content.includes(`FIX: ${hint}`),
+        'retry prompt includes compact FIX guidance'
     );
 
     const batch = buildBatchTranslationPrompt({

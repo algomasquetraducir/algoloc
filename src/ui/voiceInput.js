@@ -6,6 +6,7 @@ import { getState } from '../core/state.js';
 import { getDb } from '../core/db.js';
 import { getDefaultLangPair } from '../core/langDefaults.js';
 import { isAiReady } from '../core/aiSettings.js';
+import { WEBGPU_ENGINE_STATE_EVENT, getWebGpuEngineState } from '../core/ai/providers/webgpu.js';
 import { isCurrentAiJobLocked } from '../core/ai/aiJobLockStore.js';
 import { hideTooltip } from './tooltip.js';
 import { seedSegmentUndoBaseline, recordSegmentEdit } from '../core/segmentUndo.js';
@@ -54,7 +55,7 @@ const MODAL_BLOCKERS = [
     'changelogModal',
     'aboutModal',
     'charCountModal',
-    'aiSetupWizardModal'
+    'lmStudioModal'
 ];
 
 /** @type {VoiceState} */
@@ -325,7 +326,9 @@ function renderPill() {
     } else if (voiceState === 'transcribing') {
         statusText.textContent = t('voice_status_transcribing');
     } else if (voiceState === 'applying') {
-        statusText.textContent = t('voice_status_applying');
+        statusText.textContent = getWebGpuEngineState().state === 'warming'
+            ? t('ai_webgpu_status_warming')
+            : t('voice_status_applying');
     }
 
     statusWrap.appendChild(statusText);
@@ -838,6 +841,12 @@ export async function toggleVoiceInputForActiveSegment() {
  */
 export function initVoiceInput() {
     if (listenersBound) return;
+    document.addEventListener(WEBGPU_ENGINE_STATE_EVENT, () => {
+        if (voiceState === 'applying') {
+            renderPill();
+        }
+    });
+
     listenersBound = true;
 
     void hasCachedWhisperModel().then((cached) => {

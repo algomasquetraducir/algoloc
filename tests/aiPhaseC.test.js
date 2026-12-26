@@ -1,9 +1,7 @@
 // tests/aiPhaseC.test.js
-// Phase C pure helpers: alternatives parse, context summary, hashes.
+// Phase C pure helpers: context summary, hashes, job lock store, shortcut.
 
 import {
-    parseModelAlternatives,
-    parseAssistResponse,
     summarizeContextPack,
     hashForAiMeta,
     createAiRunId
@@ -25,36 +23,6 @@ function assert(condition, message) {
     }
 }
 
-console.log('\naiPhaseC — parseModelAlternatives');
-{
-    assert(
-        parseModelAlternatives('["Uno","Dos","Tres"]').join('|') === 'Uno|Dos|Tres',
-        'JSON array'
-    );
-    assert(
-        parseModelAlternatives('```json\n["A","B"]\n```').join('|') === 'A|B',
-        'fenced JSON'
-    );
-    assert(
-        parseModelAlternatives('1. Alpha\n2. Beta\n3. Gamma').length === 3,
-        'numbered lines'
-    );
-    assert(parseModelAlternatives('').length === 0, 'empty');
-    assert(parseModelAlternatives('["only"]').length === 1, 'single');
-}
-
-console.log('\naiPhaseC — parseAssistResponse');
-{
-    const rewrite = parseAssistResponse('{"kind":"rewrite","text":"Hola"}');
-    assert(rewrite.kind === 'rewrite' && rewrite.text === 'Hola', 'JSON rewrite');
-    const answer = parseAssistResponse('{"kind":"answer","text":"Means OK."}');
-    assert(answer.kind === 'answer' && answer.text.includes('OK'), 'JSON answer');
-    const fenced = parseAssistResponse('```json\n{"kind":"rewrite","text":"Corto"}\n```');
-    assert(fenced.kind === 'rewrite' && fenced.text === 'Corto', 'fenced assist JSON');
-    const plain = parseAssistResponse('Just some advice.');
-    assert(plain.kind === 'answer' && plain.text === 'Just some advice.', 'plain falls back to answer');
-}
-
 console.log('\naiPhaseC — summarizeContextPack / hash');
 {
     const pack = buildContextPack({
@@ -72,7 +40,7 @@ console.log('\naiPhaseC — summarizeContextPack / hash');
     assert(createAiRunId().startsWith('seg_'), 'run id prefix');
 }
 
-console.log('\naiPhaseC — job lock store + shortcut');
+console.log('\naiPhaseC — job lock store + shortcuts');
 {
     resetAiJobLockStore();
     assert(isCurrentAiJobLocked() === false, 'idle unlocked');
@@ -84,6 +52,9 @@ console.log('\naiPhaseC — job lock store + shortcut');
 
     assert(defaultShortcutConfig.aiTranslateSegment?.key === 'A', 'default AI shortcut');
     assert(shortcutRegistry.aiTranslateSegment?.labelKey === 'shortcut_ai_translate', 'registry label');
+    assert(Boolean(defaultShortcutConfig.applyAiCandidate1), 'applyAiCandidate1 kept');
+    assert(!('applyAiCandidate2' in defaultShortcutConfig), 'applyAiCandidate2 removed');
+    assert(!('applyAiCandidate3' in defaultShortcutConfig), 'applyAiCandidate3 removed');
 }
 
 console.log(`\naiPhaseC: ${passed} passed, ${failed} failed`);

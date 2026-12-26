@@ -19,5 +19,5 @@ AlgoLoc runs completely client-side in any modern web browser, with zero install
 - **Local Resources:** built-in TMX translation memory manager (concordance search, fuzzy matching, auto-propagation) and TBX/CSV glossary manager with automatic term highlighting and term extraction.
 - **QA & Utilities:** live inline tag protection, automated QA checks, character expansion counter, and customizable keyboard shortcuts.
 - **Screenshot LQA:** drag and drop images or folders (`en/` + `es/`, `source/` + `target/`, `Source_01` + `Target_01`, or manual pairing), inspect side by side with zoom/pan, log severity-tagged issues, and export self-contained HTML reports.
-- **Optional AI (Privacy-First):** Bring-your-own-key Cloud AI (OpenRouter, Gemini, Anthropic, OpenAI, Groq, or custom OpenAI-compatible endpoints) or 100% offline Local AI via Ollama or LM Studio.
+- **Optional AI (100% Local):** Built-in in-browser AI powered by Google's Gemma 4 via WebGPU (no account or API key) and optional LM Studio integration, plus local browser voice dictation and AI voice editing.
 - **Extensible Interface:** ships in English and Spanish (`.po` gettext catalogs) and supports importing custom UI translations directly in Settings.

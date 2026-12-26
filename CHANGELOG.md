@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.0 · December 26, 2026
+
+- 100% private, local-only AI: AlgoLoc 2.0 removes cloud AI providers so nothing you translate ever leaves your computer, with zero accounts and zero API keys (any legacy keys saved in earlier versions are wiped automatically on upgrade)
+- Built-in local AI powered by Google's Gemma 4 and LiteRT-LM: download Fast (E2B) or Higher quality (E4B) once and translate directly on your computer's graphics hardware, with automatic memory cleanup when idle and simple storage controls under Settings > Preferences. For larger or custom local models, LM Studio now offers a redesigned single-screen setup under Advanced (replacing Ollama to keep local setup simpler)
+- Faster and built specifically for local translation: compact prompts with surrounding-segment context, roughly 2-second warm reloads from browser cache, automatic regional language enforcement (such as European Spanish vs. Latin American Spanish) with stricter project notes handling, automatic checks against empty paired tags and broken voice edits, and a cleaner single-card AI suggestion box with draft history
+- Workspace polishes, project imports, and fixes: cleaner AI, TM/Glossary, and QA panels, a slimmer Preferences dialog, auto-sizing AI notes, a dismissable Voice editing tip card, an updated Mini Tour, and automatic `.zip` import for AlgoLoc project bundles (so if you ever translate a non-confidential `.algoloc` bundle in an external web AI chat like Gemini or ChatGPT and it hands back a `.zip`, you can drop it straight into AlgoLoc without renaming)
+
 ## v1.2.0 · December 19, 2026
 
 - Screen-reader, keyboard, and OS dictation accessibility pass: proper textbox/multiline ARIA semantics and source/validation descriptions on every segment editor, polite live segment announcer, screen-reader-silent whitespace markers, spoken inline tag/placeholder labels, full arrow-key navigation on tabs and dropdown menus, and clean OS dictation undo/redo hygiene (inspired by Alicia González)

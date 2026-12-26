@@ -1,4 +1,6 @@
-// Per-segment AI Translate / Alternatives — gather context, call provider, validate.
+// src/ui/aiSegmentActions.js
+// Per-segment local AI actions: Translate, Another version, Shorten/Refine (plain-text stream),
+// and Voice AI-Edit.
 
 import { t } from '../core/i18n.js';
 import { getState } from '../core/state.js';
@@ -8,26 +10,36 @@ import {
     getAiCredentials,
     getAiModel,
     getAiProvider,
-    getAiBaseUrl,
     isAiReady
 } from '../core/aiSettings.js';
 import { sendChat, getProvider, resolveProviderClass } from '../core/ai/providers/registry.js';
 import { buildContextPack } from '../core/ai/contextPack.js';
-import { buildTranslationPrompt, buildAssistPrompt, buildVoiceEditPrompt } from '../core/ai/promptBuilder.js';
-import { validateAiCandidate, isRetryableAiValidationIssues, buildValidationRetryHint } from '../core/ai/aiValidate.js';
-import { restoreInlineTokensLoose } from '../core/ai/placeholders.js';
+import {
+    buildTranslationPrompt,
+    buildRewritePrompt,
+    buildVoiceEditPrompt
+} from '../core/ai/promptBuilder.js';
+import {
+    tryApplyDeterministicVoiceReplace,
+    formatVoiceInstructionForPrompt,
+    validateVoicePostEditOutput
+} from '../core/ai/voiceEditGuards.js';
+import {
+    validateAiCandidate,
+    isRetryableAiValidationIssues,
+    buildValidationRetryHint
+} from '../core/ai/aiValidate.js';
+import { formatStreamingPreview } from '../core/ai/streamingPreview.js';
 import { getInstructionPreset } from '../core/ai/instructionPresets.js';
 import {
     createAiRunId,
     hashForAiMeta,
-    parseModelAlternatives,
-    parseAssistResponse,
     summarizeContextPack
 } from '../core/ai/segmentTranslate.js';
 import { isCurrentAiJobLocked } from '../core/ai/aiJobLockStore.js';
 import { getEditorTagProfile } from '../core/inlineTokens.js';
 import { fetchAllTmEntries, rankTmMatches } from '../core/tmStore.js';
-import { buildSegmentNeighbors } from '../core/tmContext.js';
+import { buildSegmentNeighbors, buildAiNeighborContext } from '../core/tmContext.js';
 import {
     fetchAllGlossaryEntries,
     findTermsInSource,
@@ -44,8 +56,8 @@ import { showAiInlineError } from './inlineNotice.js';
 
 /** Initial attempt + soft retries when tags/placeholders fail validation. */
 const MAX_TRANSLATE_ATTEMPTS = 3;
-const SOFT_RETRY_BASE_MS = 800;
-const SOFT_RETRY_MAX_MS = 2500;
+const SOFT_RETRY_BASE_MS = 600;
+const SOFT_RETRY_MAX_MS = 2000;
 
 /**
  * @typedef {object} AiCandidateCard
@@ -66,7 +78,7 @@ const SOFT_RETRY_MAX_MS = 2500;
  */
 
 /**
- * Loads TM / glossary / neighbor context and builds a budgeted pack for the segment.
+ * Loads TM / glossary / neighbor context and builds a compact pack for the segment.
  * @param {{ source: string, blockId: number, sentenceIndex: number, prefs?: import('../core/ai/aiProvenance.js').AiProjectPreferences }} input
  */
 export async function gatherSegmentAiContext(input) {
@@ -86,25 +98,15 @@ export async function gatherSegmentAiContext(input) {
     ]);
 
     const neighborsCtx = buildSegmentNeighbors(segments, input.blockId, input.sentenceIndex);
-    /** @type {import('../core/ai/contextPack.js').ContextNeighbor[]} */
-    const neighbors = [];
-    if (neighborsCtx.prevSource) {
-        neighbors.push({ role: 'prev', source: neighborsCtx.prevSource });
-    }
-    if (neighborsCtx.nextSource) {
-        neighbors.push({ role: 'next', source: neighborsCtx.nextSource });
-    }
+    const neighbors = buildAiNeighborContext(segments, input.blockId, input.sentenceIndex, 2);
 
     const tmMatches = rankTmMatches(
         tmEntries,
         source,
         { sourceLang, targetLang },
-        {
-            tagProfile: profile,
-            context: neighborsCtx
-        }
+        { tagProfile: profile, context: neighborsCtx }
     )
-        .slice(0, 5)
+        .slice(0, 2)
         .map((m) => ({
             id: m.id,
             source: m.source,
@@ -143,15 +145,10 @@ export async function gatherSegmentAiContext(input) {
         sourceLang,
         targetLang,
         prefs: { ...prefs, projectInstructions },
-        profile,
-        requireGlossaryTerms: Boolean(prefs.requireGlossaryTerms)
+        profile
     };
 }
 
-/**
- * Unsaved notes in the AI panel beat the last Dexie write (focusout may not have fired).
- * @returns {string|null}
- */
 function readLiveProjectNotes() {
     if (typeof document === 'undefined') return null;
     const field = document.getElementById('ai-project-instructions');
@@ -159,14 +156,30 @@ function readLiveProjectNotes() {
 }
 
 /**
- * Runs Translate or Alternatives for one segment. Does not write the target.
- * Translate mode soft-retries when validation fails on retryable tag/quality issues.
+ * Strips accidental outer code fences or wrapping quotes from plain-text completions.
+ * @param {string} text
+ * @returns {string}
+ */
+function stripOuterWrapper(text) {
+    return String(text || '')
+        .trim()
+        .replace(/^```[\w-]*\s*\n?([\s\S]*?)\n?```$/u, '$1')
+        .replace(/^["“«]([\s\S]*?)["”»]$/u, '$1')
+        .trim();
+}
+
+/**
+ * Runs single-segment Translate or "Another version" with live streaming preview
+ * and soft-retries when tags/placeholders fail validation.
  * @param {{
- *   mode: 'translate'|'alternatives',
  *   source: string,
  *   blockId: number,
  *   sentenceIndex: number,
+ *   variantOf?: string,
+ *   avoidDrafts?: string[],
+ *   temperature?: number,
  *   signal?: AbortSignal,
+ *   onStreamPreview?: (displayText: string) => void,
  *   onSoftRetry?: (info: { attempt: number, maxAttempts: number }) => void
  * }} options
  * @returns {Promise<SegmentAiRunResult>}
@@ -190,17 +203,13 @@ export async function runSegmentAi(options) {
         sentenceIndex: options.sentenceIndex
     });
 
-    const mode = options.mode === 'alternatives' ? 'alternatives' : 'translate';
-    const built = buildTranslationPrompt({
-        pack: gathered.pack,
-        sourceLang: gathered.sourceLang,
-        targetLang: gathered.targetLang,
-        mode,
-        alternativesCount: 3,
-        profile: gathered.profile,
-        requireGlossaryTerms: gathered.requireGlossaryTerms
-    });
-
+    const variantOf = String(options.variantOf || '').trim();
+    const normDraft = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const priorNorms = new Set(
+        [variantOf, ...(Array.isArray(options.avoidDrafts) ? options.avoidDrafts : [])]
+            .map(normDraft)
+            .filter(Boolean)
+    );
     const providerId = getAiProvider();
     const provider = getProvider(providerId);
     const creds = getAiCredentials(providerId);
@@ -209,116 +218,113 @@ export async function runSegmentAi(options) {
         `${gathered.prefs.stylePreset || ''}\n${gathered.prefs.projectInstructions || ''}`
     );
 
-    /** @type {object} */
     const aiMetaBase = {
         runId,
-        origin: mode,
+        origin: variantOf ? 'variant' : 'translate',
         provider: providerId,
-        model: getAiModel() || provider?.defaultModel || '',
-        providerClass: resolveProviderClass(providerId, getAiBaseUrl()),
+        model: getAiModel(providerId) || provider?.defaultModel || '',
+        providerClass: resolveProviderClass(providerId),
         generatedAt: Date.now(),
         sourceHash: hashForAiMeta(source),
         instructionHash
     };
 
+    const temperature = Number.isFinite(options.temperature)
+        ? Number(options.temperature)
+        : (variantOf ? 0.5 : 0.2);
+
     /** @type {AiCandidateCard[]} */
     let candidates = [];
+    let lastRetryHint = '';
 
-    if (mode === 'alternatives') {
+    for (let attempt = 1; attempt <= MAX_TRANSLATE_ATTEMPTS; attempt++) {
+        const promptForAttempt = buildTranslationPrompt({
+            pack: gathered.pack,
+            sourceLang: gathered.sourceLang,
+            targetLang: gathered.targetLang,
+            profile: gathered.profile,
+            variantOf: variantOf || undefined,
+            avoidDrafts: Array.isArray(options.avoidDrafts) ? options.avoidDrafts : undefined,
+            retryHint: lastRetryHint
+        });
+
         let responseText = '';
+        const attemptTemp = attempt === 1 ? temperature : Math.min(0.65, temperature + (attempt - 1) * 0.1);
         try {
             const response = await sendChat(providerId, creds, {
-                messages: built.messages,
+                messages: promptForAttempt.messages,
                 model: creds.model,
-                temperature: 0.7,
-                signal: options.signal
+                temperature: attemptTemp,
+                signal: options.signal,
+                onChunk: typeof options.onStreamPreview === 'function'
+                    ? (_delta, accumulated) => {
+                          options.onStreamPreview(
+                              formatStreamingPreview(accumulated, promptForAttempt.placeholderMap)
+                          );
+                      }
+                    : undefined
             });
             responseText = String(response?.text ?? '');
         } catch (err) {
             return chatFailureResult(err, options.signal, gathered);
         }
 
-        const alts = parseModelAlternatives(responseText, 3);
-        if (!alts.length) {
-            return {
-                ...failResult('ai_error_bad_alternatives'),
-                pack: gathered.pack,
-                summary: gathered.summary,
-                aiMeta: aiMetaBase
-            };
-        }
-        for (const alt of alts) {
-            const validated = validatePlainOrMasked(source, alt, built.placeholderMap, gathered.profile);
-            candidates.push({
+        const validated = validateAiCandidate({
+            source,
+            candidate: responseText,
+            placeholderMap: promptForAttempt.placeholderMap,
+            profile: gathered.profile
+        });
+        candidates = [
+            {
                 text: validated.text,
                 ok: validated.ok,
                 issues: validated.issues
-            });
-        }
-    } else {
-        let lastRetryHint = '';
-        for (let attempt = 1; attempt <= MAX_TRANSLATE_ATTEMPTS; attempt++) {
-            const promptForAttempt =
-                attempt === 1 || !lastRetryHint
-                    ? built
-                    : buildTranslationPrompt({
-                          pack: gathered.pack,
-                          sourceLang: gathered.sourceLang,
-                          targetLang: gathered.targetLang,
-                          mode,
-                          alternativesCount: 3,
-                          profile: gathered.profile,
-                          requireGlossaryTerms: gathered.requireGlossaryTerms,
-                          retryHint: lastRetryHint
-                      });
-            let responseText = '';
-            try {
-                const response = await sendChat(providerId, creds, {
-                    messages: promptForAttempt.messages,
-                    model: creds.model,
-                    temperature: 0.2,
-                    signal: options.signal
-                });
-                responseText = String(response?.text ?? '');
-            } catch (err) {
-                return chatFailureResult(err, options.signal, gathered);
             }
+        ];
 
-            const validated = validateAiCandidate({
-                source,
-                candidate: responseText,
-                placeholderMap: promptForAttempt.placeholderMap,
-                profile: gathered.profile
-            });
-            candidates = [
-                {
-                    text: validated.text,
-                    ok: validated.ok,
-                    issues: validated.issues
+        if (validated.ok) {
+            const isRepeat = priorNorms.size > 0 && priorNorms.has(normDraft(validated.text));
+            if (isRepeat && attempt < MAX_TRANSLATE_ATTEMPTS) {
+                lastRetryHint = 'Your previous reply repeated an earlier draft verbatim. Write a genuinely different phrasing in TARGET_LANG.';
+                try {
+                    options.onSoftRetry?.({ attempt, maxAttempts: MAX_TRANSLATE_ATTEMPTS });
+                } catch {
+                    /* UI callback must not break the run */
                 }
-            ];
-
-            if (validated.ok) break;
-            if (!isRetryableAiValidationIssues(validated.issues)) break;
-            if (attempt >= MAX_TRANSLATE_ATTEMPTS) break;
-
-            lastRetryHint = buildValidationRetryHint(promptForAttempt.placeholderMap, validated.issues);
-
-            try {
-                options.onSoftRetry?.({ attempt, maxAttempts: MAX_TRANSLATE_ATTEMPTS });
-            } catch {
-                /* UI callback must not break the run */
+                const waitMs = Math.min(SOFT_RETRY_BASE_MS * attempt, SOFT_RETRY_MAX_MS);
+                try {
+                    await sleepMs(waitMs, options.signal);
+                } catch {
+                    return {
+                        ...failResult('ai_error_aborted'),
+                        pack: gathered.pack,
+                        summary: gathered.summary
+                    };
+                }
+                continue;
             }
-            const waitMs = Math.min(SOFT_RETRY_BASE_MS * attempt, SOFT_RETRY_MAX_MS);
-            try {
-                await sleepMs(waitMs, options.signal);
-            } catch {
-                return {
-                    ...failResult('ai_error_aborted'),
-                    pack: gathered.pack,
-                    summary: gathered.summary
-                };
-            }
+            break;
+        }
+        if (!isRetryableAiValidationIssues(validated.issues)) break;
+        if (attempt >= MAX_TRANSLATE_ATTEMPTS) break;
+
+        lastRetryHint = buildValidationRetryHint(promptForAttempt.placeholderMap, validated.issues);
+
+        try {
+            options.onSoftRetry?.({ attempt, maxAttempts: MAX_TRANSLATE_ATTEMPTS });
+        } catch {
+            /* UI callback must not break the run */
+        }
+        const waitMs = Math.min(SOFT_RETRY_BASE_MS * attempt, SOFT_RETRY_MAX_MS);
+        try {
+            await sleepMs(waitMs, options.signal);
+        } catch {
+            return {
+                ...failResult('ai_error_aborted'),
+                pack: gathered.pack,
+                summary: gathered.summary
+            };
         }
     }
 
@@ -342,51 +348,26 @@ export async function runSegmentAi(options) {
 }
 
 /**
- * @typedef {object} AssistReply
- * @property {'answer'|'rewrite'} kind
- * @property {string} text
- * @property {boolean} [ok]
- * @property {import('../core/ai/aiValidate.js').AiValidateIssue[]} [issues]
- */
-
-/**
- * @typedef {object} SegmentAssistResult
- * @property {boolean} ok
- * @property {string} [errorKey]
- * @property {string} [errorDetail]
- * @property {AssistReply|null} reply
- * @property {import('../core/ai/contextPack.js').ContextPack|null} pack
- * @property {ReturnType<typeof summarizeContextPack>|null} summary
- * @property {object|null} aiMeta
- */
-
-/**
- * Runs one Assist turn for the focused segment (question or rewrite).
- * Does not write the target; Apply does for rewrites.
+ * Plain-text streaming rewrite for Shorten / Refine (no JSON wrapper).
+ * Validates tags/placeholders with `aiValidate.js`.
  * @param {{
  *   source: string,
  *   blockId: number,
  *   sentenceIndex: number,
+ *   currentTarget: string,
  *   userMessage: string,
- *   currentTarget?: string,
- *   history?: Array<{ role: 'user'|'assistant', content: string }>,
  *   signal?: AbortSignal,
- *   expectRewrite?: boolean
+ *   onStreamPreview?: (displayText: string) => void
  * }} options
- * @returns {Promise<SegmentAssistResult>}
  */
-export async function runSegmentAssist(options) {
-    if (!isAiReady()) {
-        return assistFail('ai_error_not_connected');
-    }
-    if (isCurrentAiJobLocked()) {
-        return assistFail('ai_error_job_locked');
-    }
+export async function runSegmentRewrite(options) {
+    if (!isAiReady()) return { ok: false, errorKey: 'ai_error_not_connected', text: '', issues: [], aiMeta: null };
+    if (isCurrentAiJobLocked()) return { ok: false, errorKey: 'ai_error_job_locked', text: '', issues: [], aiMeta: null };
 
     const source = String(options.source ?? '').trim();
     const userMessage = String(options.userMessage ?? '').trim();
-    if (!source) return assistFail('ai_error_no_segment');
-    if (!userMessage) return assistFail('ai_assist_empty_request');
+    if (!source) return { ok: false, errorKey: 'ai_error_no_segment', text: '', issues: [], aiMeta: null };
+    if (!userMessage) return { ok: false, errorKey: 'ai_assist_empty_request', text: '', issues: [], aiMeta: null };
 
     const gathered = await gatherSegmentAiContext({
         source,
@@ -394,18 +375,13 @@ export async function runSegmentAssist(options) {
         sentenceIndex: options.sentenceIndex
     });
 
-    const currentTarget =
-        options.currentTarget != null
-            ? String(options.currentTarget)
-            : getActiveSegmentTarget()?.row?.dataset?.targetPlain || '';
-
-    const built = buildAssistPrompt({
+    const currentTarget = String(options.currentTarget ?? '');
+    const built = buildRewritePrompt({
         pack: gathered.pack,
         sourceLang: gathered.sourceLang,
         targetLang: gathered.targetLang,
         currentTarget,
         userMessage,
-        history: options.history || [],
         profile: gathered.profile
     });
 
@@ -413,99 +389,66 @@ export async function runSegmentAssist(options) {
     const provider = getProvider(providerId);
     const creds = getAiCredentials(providerId);
     const runId = createAiRunId();
-    const instructionHash = hashForAiMeta(
-        `${gathered.prefs.stylePreset || ''}\n${gathered.prefs.projectInstructions || ''}\n${userMessage}`
-    );
-
-    /** @type {object} */
-    const aiMetaBase = {
+    const aiMeta = {
         runId,
-        origin: 'assist',
+        origin: 'rewrite',
         provider: providerId,
-        model: getAiModel() || provider?.defaultModel || '',
-        providerClass: resolveProviderClass(providerId, getAiBaseUrl()),
+        model: getAiModel(providerId) || provider?.defaultModel || '',
+        providerClass: resolveProviderClass(providerId),
         generatedAt: Date.now(),
         sourceHash: hashForAiMeta(source),
-        instructionHash
+        instructionHash: hashForAiMeta(userMessage)
     };
 
     let responseText = '';
     try {
-        const response = await sendChatWithRetry(providerId, creds, {
+        const response = await sendChat(providerId, creds, {
             messages: built.messages,
             model: creds.model,
-            temperature: 0.3,
-            signal: options.signal
+            temperature: 0.25,
+            signal: options.signal,
+            onChunk: typeof options.onStreamPreview === 'function'
+                ? (_delta, accumulated) => {
+                      options.onStreamPreview(
+                          formatStreamingPreview(accumulated, built.placeholderMap)
+                      );
+                  }
+                : undefined
         });
-        responseText = String(response?.text ?? '');
+        responseText = String(response?.text ?? '').trim();
     } catch (err) {
-        return {
-            ...assistChatFailure(err, options.signal),
-            pack: gathered.pack,
-            summary: gathered.summary
-        };
-    }
-
-    const parsed = parseAssistResponse(responseText);
-    if (!parsed.text) {
-        return {
-            ...assistFail('ai_assist_empty_reply'),
-            pack: gathered.pack,
-            summary: gathered.summary,
-            aiMeta: aiMetaBase
-        };
-    }
-
-    /** @type {AssistReply} */
-    let reply = { kind: parsed.kind, text: parsed.text, ok: true, issues: [] };
-    if (options.expectRewrite && reply.kind !== 'rewrite') {
-        reply = { ...reply, kind: 'rewrite' };
-    }
-
-    if (reply.kind !== 'rewrite' && built.placeholderMap?.size) {
-        reply = {
-            ...reply,
-            text: restoreInlineTokensLoose(reply.text, built.placeholderMap)
-        };
-    }
-
-    if (reply.kind === 'rewrite') {
-        const validated = validatePlainOrMasked(
-            source,
-            parsed.text,
-            built.placeholderMap,
-            gathered.profile
-        );
-        reply = {
-            kind: 'rewrite',
-            text: validated.text,
-            ok: validated.ok,
-            issues: validated.issues
-        };
-        if (!validated.ok) {
-            return {
-                ok: false,
-                errorKey: 'ai_error_validation_failed',
-                reply,
-                pack: gathered.pack,
-                summary: gathered.summary,
-                aiMeta: aiMetaBase
-            };
+        if (isAbortLike(err, options.signal)) {
+            return { ok: false, errorKey: 'ai_error_aborted', text: '', issues: [], aiMeta };
         }
+        return { ok: false, errorKey: mapChatErrorKey(err), text: '', issues: [], aiMeta };
+    }
+
+    if (!responseText) {
+        return { ok: false, errorKey: 'ai_assist_empty_reply', text: '', issues: [], aiMeta };
+    }
+
+    const validated = validatePlainOrMasked(source, responseText, built.placeholderMap, gathered.profile);
+    if (!validated.ok) {
+        return {
+            ok: false,
+            errorKey: 'ai_error_validation_failed',
+            text: validated.text,
+            issues: validated.issues,
+            aiMeta
+        };
     }
 
     return {
         ok: true,
-        reply,
-        pack: gathered.pack,
+        text: validated.text,
+        issues: validated.issues,
         summary: gathered.summary,
-        aiMeta: aiMetaBase
+        aiMeta
     };
 }
 
 /**
- * Applies spoken post-edits or dictation cleanup to one segment using the connected AI.
- * Does not write the target to the DOM; caller inserts the returned validated text.
+ * Applies spoken post-edits or dictation cleanup to one segment using the connected local AI.
  * @param {{
  *   source: string,
  *   blockId: number,
@@ -514,24 +457,12 @@ export async function runSegmentAssist(options) {
  *   spokenText: string,
  *   signal?: AbortSignal
  * }} options
- * @returns {Promise<{
- *   ok: boolean,
- *   text: string,
- *   issues: import('../core/ai/aiValidate.js').AiValidateIssue[],
- *   errorKey?: string,
- *   aiMeta: object|null,
- *   voiceKind?: 'post_edit'|'clean_dictation'
- * }>}
  */
 export async function runSegmentVoiceEdit(options) {
     const emptyFail = (errorKey) => ({ ok: false, text: '', issues: [], errorKey, aiMeta: null });
 
-    if (!isAiReady()) {
-        return emptyFail('ai_error_not_connected');
-    }
-    if (isCurrentAiJobLocked()) {
-        return emptyFail('ai_error_job_locked');
-    }
+    if (!isAiReady()) return emptyFail('ai_error_not_connected');
+    if (isCurrentAiJobLocked()) return emptyFail('ai_error_job_locked');
 
     const source = String(options.source ?? '').trim();
     const spokenText = String(options.spokenText ?? '').trim();
@@ -561,29 +492,39 @@ export async function runSegmentVoiceEdit(options) {
         runId,
         origin: 'voice_edit',
         provider: providerId,
-        model: getAiModel() || provider?.defaultModel || '',
-        providerClass: resolveProviderClass(providerId, getAiBaseUrl()),
+        model: getAiModel(providerId) || provider?.defaultModel || '',
+        providerClass: resolveProviderClass(providerId),
         generatedAt: Date.now(),
         sourceHash: hashForAiMeta(source),
         instructionHash
     };
 
     const maxAttempts = 2;
+    const VOICE_EDIT_TEMPERATURES = [0.1, 0.35];
     let lastRetryHint = '';
     /** @type {{ text: string, ok: boolean, issues: import('../core/ai/aiValidate.js').AiValidateIssue[] }} */
     let lastValidated = { text: '', ok: false, issues: [] };
 
-    const normalizeEcho = (text) => String(text || '')
-        .trim()
-        .toLowerCase()
-        .replace(/[.!?。！？]+$/u, '')
-        .replace(/\s+/g, ' ');
+    if (currentTarget.trim()) {
+        const deterministic = tryApplyDeterministicVoiceReplace(
+            currentTarget,
+            spokenText,
+            gathered.profile
+        );
+        if (deterministic?.text?.trim()) {
+            return {
+                ok: true,
+                text: deterministic.text,
+                issues: [],
+                aiMeta,
+                voiceKind: 'post_edit'
+            };
+        }
+    }
 
-    const stripOuterWrapper = (text) => String(text || '')
-        .trim()
-        .replace(/^```[\w-]*\s*\n?([\s\S]*?)\n?```$/u, '$1')
-        .replace(/^["“«]([\s\S]*?)["”»]$/u, '$1')
-        .trim();
+    const promptSpokenText = currentTarget.trim()
+        ? formatVoiceInstructionForPrompt(currentTarget, spokenText)
+        : spokenText;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         const built = buildVoiceEditPrompt({
@@ -591,62 +532,39 @@ export async function runSegmentVoiceEdit(options) {
             sourceLang: gathered.sourceLang,
             targetLang: gathered.targetLang,
             currentTarget,
-            spokenText,
+            spokenText: promptSpokenText,
             profile: gathered.profile,
             retryHint: lastRetryHint
         });
+
+        const temperature = VOICE_EDIT_TEMPERATURES[Math.min(attempt - 1, VOICE_EDIT_TEMPERATURES.length - 1)];
 
         let responseText = '';
         try {
             const response = await sendChatWithRetry(providerId, creds, {
                 messages: built.messages,
                 model: creds.model,
-                temperature: 0.1,
+                temperature,
                 signal: options.signal
             });
             responseText = String(response?.text ?? '').trim();
         } catch (err) {
-            const failure = assistChatFailure(err, options.signal);
-            return {
-                ok: false,
-                text: '',
-                issues: [],
-                errorKey: failure.errorKey || 'voice_error_ai_failed',
-                aiMeta,
-                voiceKind: built.voiceKind
-            };
+            if (isAbortLike(err, options.signal)) {
+                return { ok: false, text: '', issues: [], errorKey: 'ai_error_aborted', aiMeta, voiceKind: built.voiceKind };
+            }
+            return { ok: false, text: '', issues: [], errorKey: mapChatErrorKey(err), aiMeta, voiceKind: built.voiceKind };
         }
 
         if (!responseText) {
-            return {
-                ok: false,
-                text: '',
-                issues: [],
-                errorKey: 'voice_toast_nothing_heard',
-                aiMeta,
-                voiceKind: built.voiceKind
-            };
+            return { ok: false, text: '', issues: [], errorKey: 'voice_toast_nothing_heard', aiMeta, voiceKind: built.voiceKind };
         }
 
         if (built.voiceKind === 'clean_dictation') {
             const cleaned = stripOuterWrapper(responseText);
             if (!cleaned) {
-                return {
-                    ok: false,
-                    text: '',
-                    issues: [],
-                    errorKey: 'voice_toast_nothing_heard',
-                    aiMeta,
-                    voiceKind: 'clean_dictation'
-                };
+                return { ok: false, text: '', issues: [], errorKey: 'voice_toast_nothing_heard', aiMeta, voiceKind: 'clean_dictation' };
             }
-            return {
-                ok: true,
-                text: cleaned,
-                issues: [],
-                aiMeta,
-                voiceKind: 'clean_dictation'
-            };
+            return { ok: true, text: cleaned, issues: [], aiMeta, voiceKind: 'clean_dictation' };
         }
 
         const validated = validatePlainOrMasked(
@@ -657,32 +575,22 @@ export async function runSegmentVoiceEdit(options) {
         );
         lastValidated = validated;
 
-        const echoedInstruction = currentTarget.trim().length >= 20
-            && normalizeEcho(validated.text) === normalizeEcho(spokenText);
+        const guard = validateVoicePostEditOutput({
+            currentTarget,
+            spokenText,
+            candidateText: validated.text
+        });
 
-        if (echoedInstruction) {
+        if (!guard.ok) {
             if (attempt >= maxAttempts) {
-                return {
-                    ok: false,
-                    text: '',
-                    issues: [],
-                    errorKey: 'voice_error_ai_failed',
-                    aiMeta,
-                    voiceKind: 'post_edit'
-                };
+                return { ok: false, text: '', issues: [], errorKey: 'voice_error_ai_failed', aiMeta, voiceKind: 'post_edit' };
             }
-            lastRetryHint = 'You echoed INSTRUCTION verbatim instead of editing CURRENT_TARGET. Return the full updated CURRENT_TARGET with the edit applied.';
+            lastRetryHint = guard.retryHint;
             continue;
         }
 
         if (validated.ok && validated.text.trim()) {
-            return {
-                ok: true,
-                text: validated.text,
-                issues: validated.issues,
-                aiMeta,
-                voiceKind: 'post_edit'
-            };
+            return { ok: true, text: validated.text, issues: validated.issues, aiMeta, voiceKind: 'post_edit' };
         }
 
         if (!isRetryableAiValidationIssues(validated.issues) || attempt >= maxAttempts) {
@@ -701,29 +609,6 @@ export async function runSegmentVoiceEdit(options) {
     };
 }
 
-/**
- * @param {string} errorKey
- * @param {string} [errorDetail]
- * @returns {SegmentAssistResult}
- */
-function assistFail(errorKey, errorDetail) {
-    return {
-        ok: false,
-        errorKey,
-        errorDetail,
-        reply: null,
-        pack: null,
-        summary: null,
-        aiMeta: null
-    };
-}
-
-/**
- * One retry on flaky browser/network failures (CORS-masked 4xx, dropped loopback).
- * @param {string} providerId
- * @param {import('../core/ai/providers/types.js').AiCredentials} creds
- * @param {import('../core/ai/providers/types.js').AiChatRequest} request
- */
 async function sendChatWithRetry(providerId, creds, request) {
     try {
         return await sendChat(providerId, creds, request);
@@ -736,56 +621,26 @@ async function sendChatWithRetry(providerId, creds, request) {
     }
 }
 
-/**
- * @param {unknown} err
- * @param {AbortSignal|undefined} signal
- */
 function isAbortLike(err, signal) {
     if (signal?.aborted) return true;
     if (err && typeof err === 'object' && 'name' in err && err.name === 'AbortError') return true;
     return false;
 }
 
-/**
- * @param {unknown} err
- */
 function isRetryableReachabilityError(err) {
     const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
     return code === 'cors' || code === 'network' || code === 'server';
 }
 
-/**
- * Maps normalized AiError codes to clear, localized user-facing error keys.
- * @param {unknown} err
- * @returns {string}
- */
 function mapChatErrorKey(err) {
     const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
+    if (code === 'quota') return 'ai_webgpu_error_quota';
+    if (code === 'device_lost') return 'ai_webgpu_error_device_lost';
     if (code === 'cors' || code === 'network') return 'ai_error_unreachable';
-    if (code === 'billing') return 'ai_error_billing';
-    if (code === 'rate_limit') return 'ai_error_rate_limit';
-    if (code === 'auth') return 'ai_error_auth';
     if (code === 'model') return 'ai_error_model';
     return 'ai_error_provider_failed';
 }
 
-/**
- * @param {unknown} err
- * @param {AbortSignal|undefined} signal
- */
-function assistChatFailure(err, signal) {
-    if (isAbortLike(err, signal)) {
-        return assistFail('ai_error_aborted');
-    }
-    return assistFail(mapChatErrorKey(err));
-}
-
-/**
- * @param {unknown} err
- * @param {AbortSignal|undefined} signal
- * @param {{ pack: *, summary: * }} gathered
- * @returns {SegmentAiRunResult}
- */
 function chatFailureResult(err, signal, gathered) {
     if (isAbortLike(err, signal)) {
         return {
@@ -801,11 +656,6 @@ function chatFailureResult(err, signal, gathered) {
     };
 }
 
-/**
- * @param {number} ms
- * @param {AbortSignal} [signal]
- * @returns {Promise<void>}
- */
 function sleepMs(ms, signal) {
     return new Promise((resolve, reject) => {
         if (signal?.aborted) {
@@ -825,8 +675,7 @@ function sleepMs(ms, signal) {
 }
 
 /**
- * Applies a validated AI candidate into the active segment as an unvalidated draft.
- * Overwrites a validated target without a confirm dialog (Apply is an explicit action).
+ * Applies a validated AI draft into the active segment as an unvalidated draft.
  * @param {string} text
  * @param {object|null} [aiMeta]
  * @returns {Promise<boolean>}
@@ -848,21 +697,14 @@ export async function applyAiCandidateToActiveSegment(text, aiMeta = null) {
         userEdited: false
     };
 
-    const applied = await insertIntoActiveSegment(text, {
+    return insertIntoActiveSegment(text, {
         mode: 'replace',
         aiDraft: true,
         aiMeta: metaWithTargets,
         forceUnvalidated: true
     });
-
-    return applied;
 }
 
-/**
- * @param {string} errorKey
- * @param {string} [errorDetail]
- * @returns {SegmentAiRunResult}
- */
 function failResult(errorKey, errorDetail) {
     return {
         ok: false,
@@ -875,24 +717,11 @@ function failResult(errorKey, errorDetail) {
     };
 }
 
-/**
- * Validates model output that may still contain placeholders or already-restored literals.
- * @param {string} source
- * @param {string} candidate
- * @param {Map<string, string>} placeholderMap
- * @param {import('../core/tags/tagProfiles.js').TagProfile} profile
- */
 function validatePlainOrMasked(source, candidate, placeholderMap, profile) {
     if (placeholderMap?.size && /\u27E6LVTAG\d+\u27E7/.test(candidate)) {
-        return validateAiCandidate({
-            source,
-            candidate,
-            placeholderMap,
-            profile
-        });
+        return validateAiCandidate({ source, candidate, placeholderMap, profile });
     }
     return validateAiCandidate({ source, candidate, profile });
 }
 
-// Re-export for callers that update Dexie without insert helper
 export { updateSegmentTarget, writeTargetToDocumentBlocks };

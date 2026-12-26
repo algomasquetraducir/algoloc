@@ -70,8 +70,8 @@ jobs:
               "## Standalone offline version\n\n"
               f"Download `algoloc-{tag}-offline.html` below and open it directly in any modern browser "
               "to work completely offline with no internet connection or installation required. "
-              "Local Voice input requires opening the web version at https://algoloc.algomasquetraducir.com "
-              "(where it works offline after the one-time speech model download).\n"
+              "Built-in Local AI (Gemma 4) and Local Voice input require opening the web version at "
+              "https://algoloc.algomasquetraducir.com (both work offline after their one-time model downloads).\n"
           )
           Path("release_notes.md").write_text(notes, encoding="utf-8")
           PY
@@ -170,5 +170,19 @@ jobs:
                 --config "$CURL_CFG" \
                 -T "$filepath" \
                 "ftp://${TLS_HOST}/voice/${filename}"
+            done
+          fi
+
+          if [ -d "dist/litert" ]; then
+            for filepath in dist/litert/*; do
+              [ -f "$filepath" ] || continue
+              filename="$(basename "$filepath")"
+              echo "Uploading litert/$filename..."
+              curl --ipv4 --ssl-reqd --tlsv1.2 --ftp-pasv --ftp-create-dirs --fail --show-error --silent \
+                --connect-timeout 20 --max-time 300 --retry 2 --retry-delay 5 \
+                --resolve "${TLS_HOST}:21:${SERVER_IP}" \
+                --config "$CURL_CFG" \
+                -T "$filepath" \
+                "ftp://${TLS_HOST}/litert/${filename}"
             done
           fi

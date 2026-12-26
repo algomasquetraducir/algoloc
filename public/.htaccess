@@ -23,8 +23,8 @@
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 
-  # Self-hosted optional voice runtime files are unhashed so upgrades revalidate daily.
-  <FilesMatch "^(transformers\.min\.js|ort-wasm-.*\.(?:mjs|wasm))$">
+  # Self-hosted optional voice and WebGPU AI runtime files are unhashed so upgrades revalidate daily.
+  <FilesMatch "^(transformers\.min\.js|ort-wasm-.*\.(?:mjs|wasm)|litert-lm\.min\.mjs|litertlm_wasm_internal\.(?:js|wasm))$">
     Header set Cache-Control "public, max-age=86400"
   </FilesMatch>
 

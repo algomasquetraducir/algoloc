@@ -88,6 +88,19 @@ export async function findActiveAiJobForProject(projectId) {
 }
 
 /**
+ * Latest completed AI job for a project (includes pre-translate and External AI Chat Handoff runs).
+ * @param {number} projectId
+ * @returns {Promise<AiJobRecord|undefined>}
+ */
+export async function findLatestCompletedAiJobForProject(projectId) {
+    const rows = await getDb().aiJobs.where('projectId').equals(projectId).toArray();
+    const completed = rows
+        .filter((j) => j.status === 'completed' && j.runId)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    return completed[0];
+}
+
+/**
  * @param {Omit<AiJobItemRecord, 'id'>[]} items
  * @returns {Promise<number>}
  */

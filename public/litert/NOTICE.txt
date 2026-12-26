@@ -1,0 +1,11 @@
+AlgoLoc self-hosted browser WebGPU LLM runtime
+
+Files in this directory are pinned from @litert-lm/core v0.21.0 (Apache License 2.0):
+- litert-lm.min.mjs — Bundled ESM wrapper (@litert-lm/core + /model-cache + @litertjs/utils)
+- litertlm_wasm_internal.js — LiteRT-LM WASM loader (single-threaded, relaxed SIMD + JSPI)
+- litertlm_wasm_internal.wasm — LiteRT-LM WASM runtime binary
+
+Loaded lazily in the browser only when the user enables Built-in Local AI (WebGPU).
+Re-generate or check for newer drivers/models with:
+  node scripts/vendor-litert.mjs
+  node scripts/vendor-litert.mjs --check

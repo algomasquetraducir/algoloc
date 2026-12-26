@@ -2,7 +2,7 @@
 
 AlgoLoc is a free, open-source CAT tool that runs directly in your browser, with no installs and no account required.
 
-Try it online at **[algoloc.algomasquetraducir.com](https://algoloc.algomasquetraducir.com)**, or download the standalone offline HTML build (`algoloc-v*-offline.html`) from **[GitHub Releases](https://github.com/algomasquetraducir/algoloc/releases/latest)** to open and use AlgoLoc locally with no internet connection.
+Try it online at **[algoloc.algomasquetraducir.com](https://algoloc.algomasquetraducir.com)**, or download the standalone offline HTML build (`algoloc-v*-offline.html`, full core CAT tool without built-in browser AI or voice) from **[GitHub Releases](https://github.com/algomasquetraducir/algoloc/releases/latest)** to open and use AlgoLoc locally with no internet connection.
 
 ## Why AlgoLoc
 
@@ -10,7 +10,7 @@ I built AlgoLoc mainly so translation teachers and students can learn how a CAT 
 
 Guided by the idea that simplicity is the ultimate sophistication, its interface is deliberately minimal. Do not expect hundreds of menus like in Trados or memoQ: the goal is to let you focus on the translation instead of the tool. Just as a good translation feels invisible, AlgoLoc aims to be a CAT tool that stays invisible too.
 
-Everything runs locally in your browser. Your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Text only leaves your computer if you decide to connect a cloud AI provider, and it goes only to the service you pick.
+Everything runs locally in your browser, including optional built-in AI and voice recognition. Your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking.
 
 ## What it includes
 
@@ -19,7 +19,7 @@ Everything runs locally in your browser. Your files, translation memories, and g
 - Built-in translation memory (TMX) and glossary (TBX/CSV) managers, with concordance search, auto-propagation, and term extraction.
 - Manual QA checks, a Review mode with downloadable HTML reports, a character counter (`View > Count characters...`), and customizable keyboard shortcuts.
 - Screenshot Review (LQA) to compare source and translated screens, mark visual issues, and export an annotated HTML report.
-- Optional AI assistance: Cloud AI (OpenRouter, Gemini, Anthropic, OpenAI, or a custom API) and fast Local AI (LM Studio or Ollama) for confidential work.
+- Optional 100% local AI: built-in browser AI (Google's Gemma 4 via WebGPU, no account or API key) and LM Studio support, plus local browser voice dictation and AI voice editing.
 - Light and dark modes, self-hosted fonts, and a single-file offline build (`dist/index.html`).
 
 ## Running locally (for developers)
@@ -31,7 +31,7 @@ To run or modify the source code on your computer (requires [Node.js](https://no
 ```bash
 npm install
 npm run dev    # start local server at http://localhost:5183
-npm test       # run all 57 test suites
+npm test       # run all 61 test suites
 npm run build  # build the single-file offline version in dist/index.html
 ```
 
