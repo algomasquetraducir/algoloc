@@ -1,5 +1,7 @@
 // src/core/ai/providers/lmstudio.js
 // Local LM Studio HTTP API (loopback OpenAI-compatible server, default port 1234).
+// Always sends reasoning_effort: 'none' unless allowReasoning is requested.
+// Supports SSE streaming when request.onChunk is provided.
 
 import { fetchJson, fetchRaw } from './http.js';
 import { createAiError, extractErrorBodyHint, normalizeHttpError } from './errors.js';
@@ -59,6 +61,78 @@ export async function listLmStudioModels(creds = {}, opts = {}) {
 }
 
 /**
+ * Parses an OpenAI-compatible SSE response body into `onChunk` callbacks.
+ * @param {Response} response
+ * @param {(delta: string, accumulated: string) => void} onChunk
+ * @param {string} fallbackModel
+ * @returns {Promise<import('./types.js').AiChatResponse>}
+ */
+async function readLmStudioSseStream(response, onChunk, fallbackModel) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let accumulated = '';
+    let model = fallbackModel;
+    let finishReason;
+
+    try {
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() || '';
+
+            for (const rawLine of lines) {
+                const line = rawLine.trim();
+                if (!line.startsWith('data:')) continue;
+                const payload = line.slice(5).trim();
+                if (!payload || payload === '[DONE]') continue;
+                try {
+                    const parsed = JSON.parse(payload);
+                    if (parsed?.model) model = parsed.model;
+                    const choice = parsed?.choices?.[0];
+                    if (choice?.finish_reason) finishReason = choice.finish_reason;
+                    const delta = choice?.delta?.content;
+                    if (typeof delta === 'string' && delta.length > 0) {
+                        accumulated += delta;
+                        try {
+                            onChunk(delta, accumulated);
+                        } catch {
+                            /* UI callback errors must not break stream */
+                        }
+                    }
+                } catch {
+                    /* ignore malformed partial SSE JSON lines */
+                }
+            }
+        }
+    } finally {
+        try {
+            reader.releaseLock?.();
+        } catch {
+            /* ignore */
+        }
+    }
+
+    if (!accumulated) {
+        throw createAiError({
+            code: 'unknown',
+            message: 'LM Studio returned an empty completion. Is a model loaded?',
+            retryable: true,
+            provider: 'lmstudio'
+        });
+    }
+
+    return {
+        text: accumulated,
+        model,
+        finishReason
+    };
+}
+
+/**
  * @param {import('./types.js').AiCredentials} creds
  * @param {import('./types.js').AiChatRequest} request
  * @returns {Promise<import('./types.js').AiChatResponse>}
@@ -66,6 +140,7 @@ export async function listLmStudioModels(creds = {}, opts = {}) {
 export async function sendLmStudioChat(creds = {}, request) {
     const baseUrl = (creds.baseUrl || LMSTUDIO_DEFAULT_BASE).replace(/\/+$/, '');
     const model = String(request.model || creds.model || '').trim();
+    const wantsStream = typeof request.onChunk === 'function';
 
     /** @type {Record<string, unknown>} */
     const body = {
@@ -73,11 +148,77 @@ export async function sendLmStudioChat(creds = {}, request) {
             role: m.role,
             content: m.content
         })),
-        stream: false,
+        stream: wantsStream,
         temperature: request.temperature ?? 0.2,
+        top_p: 0.95,
         ...(request.allowReasoning ? {} : { reasoning_effort: 'none' })
     };
     if (model) body.model = model;
+
+    if (wantsStream) {
+        const sendStream = (payload) => fetchRaw({
+            url: joinUrl(baseUrl, 'v1/chat/completions'),
+            method: 'POST',
+            provider: 'lmstudio',
+            fetchImpl: request.fetchImpl,
+            signal: request.signal,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        let response = await sendStream(body);
+        if (response.status === 400 && !request.allowReasoning) {
+            const { reasoning_effort: _ignored, ...fallbackBody } = body;
+            response = await sendStream(fallbackBody);
+        }
+
+        if (!response.ok) {
+            const rawText = await response.text().catch(() => '');
+            throw normalizeHttpError(response.status, {
+                provider: 'lmstudio',
+                retryAfterHeader: response.headers?.get?.('retry-after'),
+                bodyHint: extractErrorBodyHint(rawText)
+            });
+        }
+
+        const contentType = String(response.headers?.get?.('content-type') || '').toLowerCase();
+        if (contentType.includes('text/event-stream') && response.body?.getReader) {
+            return readLmStudioSseStream(response, request.onChunk, model);
+        }
+
+        // Fallback if server/mock answered with regular JSON despite stream: true
+        const rawText = await response.text().catch(() => '');
+        let data;
+        try {
+            data = JSON.parse(rawText || '{}');
+        } catch {
+            throw createAiError({
+                code: 'unknown',
+                message: 'LM Studio returned invalid JSON.',
+                retryable: true,
+                provider: 'lmstudio'
+            });
+        }
+        const text = data?.choices?.[0]?.message?.content;
+        if (typeof text !== 'string' || !text) {
+            throw createAiError({
+                code: 'unknown',
+                message: 'LM Studio returned an empty completion. Is a model loaded?',
+                retryable: true,
+                provider: 'lmstudio'
+            });
+        }
+        request.onChunk(text, text);
+        return {
+            text,
+            model: data?.model || model,
+            finishReason: data?.choices?.[0]?.finish_reason,
+            usage: {
+                promptTokens: data?.usage?.prompt_tokens,
+                completionTokens: data?.usage?.completion_tokens
+            }
+        };
+    }
 
     const sendWithBody = (payload) => fetchJson({
         url: joinUrl(baseUrl, 'v1/chat/completions'),
@@ -138,7 +279,6 @@ async function listLmStudioModelsWithRetry(creds, opts = {}) {
 
 /**
  * Probes LM Studio: list models (retry once) → confirm model → tiny test chat.
- * Failures set `stage`: tags | model | chat so the wizard picks the right tip.
  * @param {import('./types.js').AiCredentials} [creds]
  * @param {{ fetchImpl?: typeof fetch, signal?: AbortSignal }} [opts]
  * @returns {Promise<import('./types.js').AiProbeResult>}

@@ -13,6 +13,7 @@
  * @property {string} [model]
  * @property {number} [temperature]
  * @property {boolean} [stream]
+ * @property {(delta: string, accumulated: string) => void} [onChunk]
  * @property {AbortSignal} [signal]
  * @property {typeof fetch} [fetchImpl]
  * @property {string} [providerId]
@@ -41,7 +42,7 @@
  * @property {boolean} ok
  * @property {string} [detail]
  * @property {string[]} [models]
- * @property {'tags'|'model'|'chat'} [stage] Where a local probe failed (or last success step)
+ * @property {'tags'|'model'|'chat'|'capability'} [stage]
  * @property {import('./errors.js').AiError} [error]
  */
 
@@ -53,10 +54,9 @@
  * @property {string} [displayNameKey]
  * @property {boolean} requiresApiKey
  * @property {boolean} [supportsUnload]
+ * @property {boolean} [supportsStreaming]
  * @property {string} defaultBaseUrl
  * @property {string} defaultModel
- * @property {string} [pricingUrl]
- * @property {string} [privacyUrl]
  * @property {string} [docsUrl]
  * @property {(creds: AiCredentials, req: AiChatRequest) => Promise<AiChatResponse>} sendChat
  * @property {(creds: AiCredentials, opts?: { fetchImpl?: typeof fetch, signal?: AbortSignal }) => Promise<string[]>} listModels

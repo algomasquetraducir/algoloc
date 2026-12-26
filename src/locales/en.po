@@ -78,8 +78,8 @@ msgstr "It is designed mainly so translation teachers and students can learn how
 
 #. About AlgoLoc dialog: label or message.
 msgctxt "workspace_about_ai"
-msgid "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Text only leaves your device if you choose to connect a cloud AI provider, and it goes only to the service you pick."
-msgstr "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Text only leaves your device if you choose to connect a cloud AI provider, and it goes only to the service you pick."
+msgid "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Optional AI and voice models run 100% locally on your device, with no cloud AI, no accounts, and no API keys."
+msgstr "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Optional AI and voice models run 100% locally on your device, with no cloud AI, no accounts, and no API keys."
 
 #. About AlgoLoc dialog: label or message.
 msgctxt "workspace_about_author"
@@ -118,8 +118,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v1.2.0"
-msgstr "v1.2.0"
+msgid "v2.0.0"
+msgstr "v2.0.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -827,44 +827,14 @@ msgid "This project file uses an unsupported version. Save a new project from th
 msgstr "This project file uses an unsupported version. Save a new project from the current app."
 
 #. AI setup wizard: label or message.
-msgctxt "ai_provider_openrouter"
-msgid "OpenRouter"
-msgstr "OpenRouter"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_provider_gemini"
-msgid "Google Gemini"
-msgstr "Google Gemini"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_provider_openai"
-msgid "OpenAI (ChatGPT)"
-msgstr "OpenAI (ChatGPT)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_provider_anthropic"
-msgid "Anthropic (Claude)"
-msgstr "Anthropic (Claude)"
-
-#. AI setup wizard: label or message.
 msgctxt "ai_provider_lmstudio"
 msgid "LM Studio (local)"
 msgstr "LM Studio (local)"
 
-#. AI setup wizard: label or message.
-msgctxt "ai_provider_ollama"
-msgid "Ollama (local)"
-msgstr "Ollama (local)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_provider_openai_compatible"
-msgid "Other AI provider"
-msgstr "Other AI provider"
-
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_status_change"
-msgid "Change"
-msgstr "Change"
+msgid "Change model"
+msgstr "Change model"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_status_unload"
@@ -876,50 +846,10 @@ msgctxt "ai_status_unload_hint"
 msgid "Clears this model from memory. It stays installed."
 msgstr "Clears this model from memory. It stays installed."
 
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: brief toast notification.
-msgctxt "ai_status_unload_failed_toast"
-msgid "Could not unload the AI model. Is Ollama still running?"
-msgstr "Could not unload the AI model. Is Ollama still running?"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: helper text.
-msgctxt "ai_status_unloaded_hint"
-msgid "Not in memory. The first translation may be slow."
-msgstr "Not in memory. The first translation may be slow."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: helper text.
-msgctxt "ai_status_local_eject_hint"
-msgid "When finished, click Eject in LM Studio to free memory."
-msgstr "When finished, click Eject in LM Studio to free memory."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message. Keep {model}.
-msgctxt "ai_status_newer_model"
-msgid "Newer model: {model}."
-msgstr "Newer model: {model}."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_newer_model_dismiss"
-msgid "Hide"
-msgstr "Hide"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: accessible label (aria-label, read by screen readers).
-msgctxt "ai_status_newer_model_dismiss_aria"
-msgid "Hide newer model notice"
-msgstr "Hide newer model notice"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_newer_model_apply"
-msgid "Use this model"
-msgstr "Use this model"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: accessible label (aria-label, read by screen readers). Keep {model}.
-msgctxt "ai_status_newer_model_apply_aria"
-msgid "Switch to {model}"
-msgstr "Switch to {model}"
-
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_status_disconnect"
-msgid "Disconnect AI"
-msgstr "Disconnect AI"
+msgid "Disconnect"
+msgstr "Disconnect"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: helper text.
 msgctxt "ai_status_disconnect_hint"
@@ -927,24 +857,9 @@ msgid "Clears this AI connection. You will need to set it up again to use AI."
 msgstr "Clears this AI connection. You will need to set it up again to use AI."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_disconnect_confirm_cloud"
-msgid "Disconnect AI? You will need to set up the connection again."
-msgstr "Disconnect AI? You will need to set up the connection again."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_disconnect_confirm_local"
-msgid "Disconnect AI? You will need to set up the connection again. The model will also be cleared from memory."
-msgstr "Disconnect AI? You will need to set up the connection again. The model will also be cleared from memory."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_status_disconnect_confirm_local_no_unload"
 msgid "Disconnect AI? You will need to set up the connection again. You can eject the model inside LM Studio to free memory."
 msgstr "Disconnect AI? You will need to set up the connection again. You can eject the model inside LM Studio to free memory."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_path_cloud"
-msgid "Cloud"
-msgstr "Cloud"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_status_path_local"
@@ -952,64 +867,9 @@ msgid "Local"
 msgstr "Local"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_provider_openrouter"
-msgid "OpenRouter"
-msgstr "OpenRouter"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_provider_gemini"
-msgid "Google Gemini"
-msgstr "Google Gemini"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_provider_anthropic"
-msgid "Anthropic"
-msgstr "Anthropic"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_provider_openai"
-msgid "OpenAI"
-msgstr "OpenAI"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_provider_openai_compatible"
-msgid "Custom API"
-msgstr "Custom API"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_status_provider_lmstudio"
 msgid "LM Studio"
 msgstr "LM Studio"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_provider_ollama"
-msgid "Ollama"
-msgstr "Ollama"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: heading or dialog title.
-msgctxt "ai_empty_connect_title"
-msgid "AI is not connected yet."
-msgstr "AI is not connected yet."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_empty_connect_bubble"
-msgid "Connect a cloud or local model to get draft translations, alternatives, and explanations right in the editor."
-msgstr "Connect a cloud or local model to get draft translations, alternatives, and explanations right in the editor."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_empty_connect_cta"
-msgid "Connect AI"
-msgstr "Connect AI"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_empty_file_bubble"
-msgid "Open a supported file to get started."
-msgstr "Open a supported file to get started."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_empty_file_bubble_unloaded"
-msgid "Model cleared from memory. First suggestion after you open a file may take a while."
-msgstr "Model cleared from memory. First suggestion after you open a file may take a while."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_working_coach_bubble"
@@ -1143,8 +1003,8 @@ msgstr "Keep this window open."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: helper text.
 msgctxt "ai_job_blocked_hint"
-msgid "AI connection or account issue. Fix it, then Resume. Finished segments are kept."
-msgstr "AI connection or account issue. Fix it, then Resume. Finished segments are kept."
+msgid "Could not reach LM Studio or load the local model. Check your AI setup, then click Resume. Finished segments are kept."
+msgstr "Could not reach LM Studio or load the local model. Check your AI setup, then click Resume. Finished segments are kept."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message. Keep {n}.
 msgctxt "ai_job_rate_limit_waiting"
@@ -1153,8 +1013,8 @@ msgstr "Free use rate limited. Retrying in {n} s."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: helper text.
 msgctxt "ai_job_slowdown_hint"
-msgid "If this continues, wait a minute or use a paid key."
-msgstr "If this continues, wait a minute or use a paid key."
+msgid "If this continues, pause and try again in a minute."
+msgstr "If this continues, pause and try again in a minute."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_job_banner_edu"
@@ -1217,11 +1077,6 @@ msgid "Drafting a suggestion…"
 msgstr "Drafting a suggestion…"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_segment_busy_try_other"
-msgid "Generating suggestions…"
-msgstr "Generating suggestions…"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_segment_busy_retry"
 msgid "Tag check failed. Retrying…"
 msgstr "Tag check failed. Retrying…"
@@ -1282,36 +1137,6 @@ msgid "characters"
 msgstr "characters"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_suggestion_show_other"
-msgid "More suggestions"
-msgstr "More suggestions"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_suggestion_explain"
-msgid "Explain source"
-msgstr "Explain source"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_suggestion_about_source"
-msgid "About the source"
-msgstr "About the source"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_suggestion_explain_meaning"
-msgid "Meaning"
-msgstr "Meaning"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_suggestion_explain_tone"
-msgid "Tone"
-msgstr "Tone"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_suggestion_explain_tags"
-msgid "Tags"
-msgstr "Tags"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_suggestion_timeout"
 msgid "The AI took too long. Try again."
 msgstr "The AI took too long. Try again."
@@ -1320,11 +1145,6 @@ msgstr "The AI took too long. Try again."
 msgctxt "ai_suggestion_still_thinking"
 msgid "Still thinking…"
 msgstr "Still thinking…"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_suggestion_busy_explain"
-msgid "Explaining the source…"
-msgstr "Explaining the source…"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_suggestion_refine_prefix"
@@ -1428,8 +1248,8 @@ msgstr "You returned {got} characters. Shorten again so the full target string i
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_assist_empty_request"
-msgid "Type a question or rewrite request."
-msgstr "Type a question or rewrite request."
+msgid "Type how you want to refine the draft."
+msgstr "Type how you want to refine the draft."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_assist_empty_reply"
@@ -1442,11 +1262,6 @@ msgid "1 char"
 msgid_plural "{count} chars"
 msgstr[0] "1 char"
 msgstr[1] "{count} chars"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message. Keep {n}.
-msgctxt "ai_candidate_suggestion"
-msgid "Suggestion {n}"
-msgstr "Suggestion {n}"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_candidate_apply"
@@ -1493,21 +1308,6 @@ msgctxt "ai_error_provider_failed"
 msgid "The provider could not complete this request."
 msgstr "The provider could not complete this request."
 
-#. AI assistant sidebar, inline suggestions, and voice edits: billing or credit error.
-msgctxt "ai_error_billing"
-msgid "Insufficient credits or paid model selected. Switch to a free model or check your provider balance."
-msgstr "Insufficient credits or paid model selected. Switch to a free model or check your provider balance."
-
-#. AI assistant sidebar, inline suggestions, and voice edits: rate limit error.
-msgctxt "ai_error_rate_limit"
-msgid "Provider rate limit reached. Wait a moment and try again."
-msgstr "Provider rate limit reached. Wait a moment and try again."
-
-#. AI assistant sidebar, inline suggestions, and voice edits: authentication error.
-msgctxt "ai_error_auth"
-msgid "API key rejected. Reconnect your AI provider in the AI panel."
-msgstr "API key rejected. Reconnect your AI provider in the AI panel."
-
 #. AI assistant sidebar, inline suggestions, and voice edits: model rejection error.
 msgctxt "ai_error_model"
 msgid "This model could not handle the request. Try switching models in the AI panel."
@@ -1515,18 +1315,13 @@ msgstr "This model could not handle the request. Try switching models in the AI 
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_error_unreachable"
-msgid "Could not reach the AI provider. Try again."
-msgstr "Could not reach the AI provider. Try again."
+msgid "Could not reach LM Studio. Make sure it is open with the server running, or disconnect it in the AI panel."
+msgstr "Could not reach LM Studio. Make sure it is open with the server running, or disconnect it in the AI panel."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_suggestion_shorten_failed"
 msgid "Could not shorten this suggestion. Try again."
 msgstr "Could not shorten this suggestion. Try again."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_error_bad_alternatives"
-msgid "Could not read alternatives from the model response."
-msgstr "Could not read alternatives from the model response."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_error_validation_failed"
@@ -1585,865 +1380,8 @@ msgstr "Translate current segment with AI"
 
 #. Keyboard shortcuts modal: label or message.
 msgctxt "shortcut_ai_apply_1"
-msgid "Apply AI version 1"
-msgstr "Apply AI version 1"
-
-#. Keyboard shortcuts modal: label or message.
-msgctxt "shortcut_ai_apply_2"
-msgid "Apply AI version 2"
-msgstr "Apply AI version 2"
-
-#. Keyboard shortcuts modal: label or message.
-msgctxt "shortcut_ai_apply_3"
-msgid "Apply AI version 3"
-msgstr "Apply AI version 3"
-
-#. AI setup wizard: heading or dialog title.
-msgctxt "ai_wizard_step1_title"
-msgid "Where should AI run?"
-msgstr "Where should AI run?"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_step1_title_change"
-msgid "Change AI connection"
-msgstr "Change AI connection"
-
-#. AI setup wizard: heading or dialog title.
-msgctxt "ai_wizard_manage_title"
-msgid "Current connection"
-msgstr "Current connection"
-
-#. AI setup wizard: accessible label (aria-label, read by screen readers).
-msgctxt "ai_wizard_manage_aria"
-msgid "Manage current AI connection"
-msgstr "Manage current AI connection"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_step2_title_cloud"
-msgid "Connect your cloud AI provider"
-msgstr "Connect your cloud AI provider"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_step2_title_local"
-msgid "Set up local AI"
-msgstr "Set up local AI"
-
-#. AI setup wizard: heading or dialog title.
-msgctxt "ai_wizard_step3_title"
-msgid "Choose a model and connect"
-msgstr "Choose a model and connect"
-
-#. AI setup wizard: label or message. Keep {current}, {total}.
-msgctxt "ai_wizard_step_indicator"
-msgid "Step {current} of {total}"
-msgstr "Step {current} of {total}"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_continue"
-msgid "Continue"
-msgstr "Continue"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_check_again"
-msgid "Check again"
-msgstr "Check again"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_back"
-msgid "Back"
-msgstr "Back"
-
-#. AI setup wizard: heading or dialog title.
-msgctxt "ai_wizard_path_cloud_title"
-msgid "In the cloud"
-msgstr "In the cloud"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_path_cloud_bullet_setup"
-msgid "Ready in about a minute"
-msgstr "Ready in about a minute"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_path_cloud_bullet_speed"
-msgid "Fast and convenient"
-msgstr "Fast and convenient"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_path_cloud_bullet_privacy"
-msgid "Text goes to your AI provider"
-msgstr "Text goes to your AI provider"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_path_cloud_bullet_cost"
-msgid "Free or paid tiers available"
-msgstr "Free or paid tiers available"
-
-#. AI setup wizard: heading or dialog title.
-msgctxt "ai_wizard_path_local_title"
-msgid "On this computer"
-msgstr "On this computer"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_path_local_bullet_privacy"
-msgid "Private: nothing leaves this computer"
-msgstr "Private: nothing leaves this computer"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_path_local_bullet_cost"
-msgid "Free to run"
-msgstr "Free to run"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_path_local_bullet_speed"
-msgid "Slower; needs a local app (LM Studio or Ollama)"
-msgstr "Slower; needs a local app (LM Studio or Ollama)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_path_local_bullet_setup"
-msgid "More setup; needs enough RAM"
-msgstr "More setup; needs enough RAM"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_provider_label"
-msgid "AI provider"
-msgstr "AI provider"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_provider_option_openrouter"
-msgid "OpenRouter: 1-click sign-in, free & paid models"
-msgstr "OpenRouter: 1-click sign-in, free & paid models"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_provider_option_gemini"
-msgid "Google Gemini: free and paid (API key)"
-msgstr "Google Gemini: free and paid (API key)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_provider_option_openai"
-msgid "OpenAI (ChatGPT): paid credits (API key)"
-msgstr "OpenAI (ChatGPT): paid credits (API key)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_provider_option_anthropic"
-msgid "Anthropic (Claude): paid credits (API key)"
-msgstr "Anthropic (Claude): paid credits (API key)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_provider_option_openai_compatible"
-msgid "Other: Groq or another API URL"
-msgstr "Other: Groq or another API URL"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_oauth_cta"
-msgid "Sign in with OpenRouter"
-msgstr "Sign in with OpenRouter"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_oauth_waiting"
-msgid "Waiting for OpenRouter…"
-msgstr "Waiting for OpenRouter…"
-
-#. AI setup wizard: helper text.
-msgctxt "ai_wizard_openrouter_oauth_hint"
-msgid "No card needed. If asked for credits, click \"Maybe later! I'll start with free models.\""
-msgstr "No card needed. If asked for credits, click \"Maybe later! I'll start with free models.\""
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_oauth_offline_note"
-msgid "1-click sign-in only works in the web version of AlgoLoc. Paste an OpenRouter API key below instead."
-msgstr "1-click sign-in only works in the web version of AlgoLoc. Paste an OpenRouter API key below instead."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_oauth_ready"
-msgid "Signed in with OpenRouter. Choose a model below and click Connect."
-msgstr "Signed in with OpenRouter. Choose a model below and click Connect."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_oauth_failed"
-msgid "OpenRouter sign-in did not finish. Try again or paste an OpenRouter API key manually below."
-msgstr "OpenRouter sign-in did not finish. Try again or paste an OpenRouter API key manually below."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_key_present"
-msgid "Connected to OpenRouter. Click Continue, or sign in again to switch accounts."
-msgstr "Connected to OpenRouter. Click Continue, or sign in again to switch accounts."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_manual_toggle"
-msgid "Already have an OpenRouter API key?"
-msgstr "Already have an OpenRouter API key?"
-
-#. AI setup wizard: heading or dialog title.
-msgctxt "ai_wizard_openrouter_privacy_title"
-msgid "Free models aren't private"
-msgstr "Free models aren't private"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_privacy_body"
-msgid "Free models may log or train on your text. Don't use them for NDA files; for confidential work, use a paid model with Zero Data Retention (ZDR) or Local AI."
-msgstr "Free models may log or train on your text. Don't use them for NDA files; for confidential work, use a paid model with Zero Data Retention (ZDR) or Local AI."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_free_cap_summary"
-msgid "Free daily limits (50 to 1,000 requests/day)"
-msgstr "Free daily limits (50 to 1,000 requests/day)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_free_cap_body"
-msgid "New accounts get 50 free requests per day (about 50 segments, up to 20 per minute). Adding a one-time $10 credit top-up raises your free limit to 1,000 requests per day, and those $10 stay in your balance for paid models."
-msgstr "New accounts get 50 free requests per day (about 50 segments, up to 20 per minute). Adding a one-time $10 credit top-up raises your free limit to 1,000 requests per day, and those $10 stay in your balance for paid models."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_openrouter_step3_free_warn"
-msgid "Free model selected: your text may be logged or used for training. Don't use free models for confidential or NDA files."
-msgstr "Free model selected: your text may be logged or used for training. Don't use free models for confidential or NDA files."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_key_label"
-msgid "API key"
-msgstr "API key"
-
-#. AI setup wizard: input placeholder.
-msgctxt "ai_wizard_key_placeholder"
-msgid "Paste your API key here"
-msgstr "Paste your API key here"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_key_show"
-msgid "Show API key"
-msgstr "Show API key"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_key_hide"
-msgid "Hide API key"
-msgstr "Hide API key"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_api_key_required"
-msgid "Paste your API key to continue."
-msgstr "Paste your API key to continue."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_base_url_required"
-msgid "Enter the API URL to continue."
-msgstr "Enter the API URL to continue."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_toggle"
-msgid "How do I get an API key?"
-msgstr "How do I get an API key?"
-
-#. AI setup wizard: heading or dialog title.
-msgctxt "ai_wizard_get_key_title"
-msgid "How to get an API key"
-msgstr "How to get an API key"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_what_is_key"
-msgid "An API key is like a personal password that lets AlgoLoc talk to your AI provider."
-msgstr "An API key is like a personal password that lets AlgoLoc talk to your AI provider."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_how_header"
-msgid "How to get an API key:"
-msgstr "How to get an API key:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_gemini_link"
-msgid "Get a free or paid API key in Google AI Studio"
-msgstr "Get a free or paid API key in Google AI Studio"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openai_link"
-msgid "Get an OpenAI API key"
-msgstr "Get an OpenAI API key"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_anthropic_link"
-msgid "Get an Anthropic API key"
-msgstr "Get an Anthropic API key"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_generic_link"
-msgid "Get an API key from your provider"
-msgstr "Get an API key from your provider"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openrouter_link"
-msgid "Open OpenRouter API keys"
-msgstr "Open OpenRouter API keys"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openrouter_privacy_link"
-msgid "OpenRouter privacy settings"
-msgstr "OpenRouter privacy settings"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openai_compatible_link"
-msgid "Get a Groq API key"
-msgstr "Get a Groq API key"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_gemini_step1"
-msgid "Open Google AI Studio (link below) and sign in with a Google account."
-msgstr "Open Google AI Studio (link below) and sign in with a Google account."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_gemini_step2"
-msgid "Click Create API key (top right)."
-msgstr "Click Create API key (top right)."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_gemini_step3"
-msgid "Copy the key and paste it above. If you already have one in the list, use the copy icon next to it."
-msgstr "Copy the key and paste it above. If you already have one in the list, use the copy icon next to it."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openai_step1"
-msgid "Open the OpenAI API keys page (link below) and sign in."
-msgstr "Open the OpenAI API keys page (link below) and sign in."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openai_step2"
-msgid "Create a secret key."
-msgstr "Create a secret key."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openai_step3"
-msgid "Copy it and paste it above."
-msgstr "Copy it and paste it above."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_anthropic_step1"
-msgid "Open the Anthropic console keys page (link below) and sign in."
-msgstr "Open the Anthropic console keys page (link below) and sign in."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_anthropic_step2"
-msgid "Create an API key."
-msgstr "Create an API key."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_anthropic_step3"
-msgid "Copy it and paste it above."
-msgstr "Copy it and paste it above."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openai_compatible_step1"
-msgid "Open your provider's API keys page (for example Groq, link below) and sign in."
-msgstr "Open your provider's API keys page (for example Groq, link below) and sign in."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openai_compatible_step2"
-msgid "Create an API key and enter the API URL above."
-msgstr "Create an API key and enter the API URL above."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_openai_compatible_step3"
-msgid "Copy the key and paste it into the API key field above."
-msgstr "Copy the key and paste it into the API key field above."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_generic_step1"
-msgid "Open your provider’s API key page (link below) and sign in."
-msgstr "Open your provider’s API key page (link below) and sign in."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_generic_step2"
-msgid "Create an API key."
-msgstr "Create an API key."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_get_key_generic_step3"
-msgid "Copy it and paste it above."
-msgstr "Copy it and paste it above."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_fail_human_cloud"
-msgid "AlgoLoc couldn’t connect. Check the API key for extra spaces, then try again."
-msgstr "AlgoLoc couldn’t connect. Check the API key for extra spaces, then try again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_fail_human_local_offline"
-msgid "AlgoLoc can’t find Ollama running. Open the Ollama app and check that its icon appears near the clock on your computer."
-msgstr "AlgoLoc can’t find Ollama running. Open the Ollama app and check that its icon appears near the clock on your computer."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_fail_human_local_no_model"
-msgid "Ollama is running, but this model is not installed yet. Paste the line below into Terminal, press Enter, then try again."
-msgstr "Ollama is running, but this model is not installed yet. Paste the line below into Terminal, press Enter, then try again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_fail_human_local_load"
-msgid "Ollama is running, but this model did not respond. Close heavy apps to free RAM, or pick the lighter Gemma 4 E2B, then try again."
-msgstr "Ollama is running, but this model did not respond. Close heavy apps to free RAM, or pick the lighter Gemma 4 E2B, then try again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_fail_human_local_cors"
-msgid "Ollama is running, but this browser blocked the test. Try again, or open AlgoLoc in Chrome, Firefox, or Edge."
-msgstr "Ollama is running, but this browser blocked the test. Try again, or open AlgoLoc in Chrome, Firefox, or Edge."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_fail_human_lmstudio_offline"
-msgid "AlgoLoc can't reach LM Studio. Check that the Developer server is running on port 1234 and Enable CORS is turned ON."
-msgstr "AlgoLoc can't reach LM Studio. Check that the Developer server is running on port 1234 and Enable CORS is turned ON."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_fail_human_lmstudio_no_model"
-msgid "LM Studio is running, but no matching model is loaded. Load a model in LM Studio's top bar, then try again."
-msgstr "LM Studio is running, but no matching model is loaded. Load a model in LM Studio's top bar, then try again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_fail_human_lmstudio_load"
-msgid "LM Studio is running, but this model did not respond. Close heavy apps to free RAM or pick a lighter model in LM Studio, then try again."
-msgstr "LM Studio is running, but this model did not respond. Close heavy apps to free RAM or pick a lighter model in LM Studio, then try again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_fail_human_lmstudio_cors"
-msgid "LM Studio is running, but this browser blocked the test. Check that Enable CORS is ON in LM Studio Server Settings, or try Chrome, Firefox, or Edge."
-msgstr "LM Studio is running, but this browser blocked the test. Check that Enable CORS is ON in LM Studio Server Settings, or try Chrome, Firefox, or Edge."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_model_label"
-msgid "AI model"
-msgstr "AI model"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_step3_host_tip_cloud"
-msgid "We've picked a great default model (you can switch anytime). Click Connect to make sure everything works."
-msgstr "We've picked a great default model (you can switch anytime). Click Connect to make sure everything works."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_cloud_free_key_note"
-msgid "If you use a free AI key, long pre-translations can be slower and some segments may fail. A paid key is usually faster and more stable."
-msgstr "If you use a free AI key, long pre-translations can be slower and some segments may fail. A paid key is usually faster and more stable."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_step3_host_tip_local"
-msgid "Pick a model, then click Connect. AlgoLoc will load it and check that it can answer. Close other heavy apps first if this computer has little free memory."
-msgstr "Pick a model, then click Connect. AlgoLoc will load it and check that it can answer. Close other heavy apps first if this computer has little free memory."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_step3_host_tip_lmstudio"
-msgid "Pick a loaded model, then click Connect. AlgoLoc will send a quick test message to make sure LM Studio responds."
-msgstr "Pick a loaded model, then click Connect. AlgoLoc will send a quick test message to make sure LM Studio responds."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_step3_host_tip_local_offline"
-msgid "AlgoLoc can’t find Ollama running yet. If you use AlgoLoc in the browser, paste the permission command in Terminal, leave Terminal open, then connect again."
-msgstr "AlgoLoc can’t find Ollama running yet. If you use AlgoLoc in the browser, paste the permission command in Terminal, leave Terminal open, then connect again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_step3_host_tip_local_no_model"
-msgid "Ollama is running, but this model is not installed yet. Paste the line below, press Enter, wait for the download, then connect again."
-msgstr "Ollama is running, but this model is not installed yet. Paste the line below, press Enter, wait for the download, then connect again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_custom_model_label"
-msgid "Custom model name"
-msgstr "Custom model name"
-
-#. AI setup wizard: helper text.
-msgctxt "ai_wizard_custom_model_hint"
-msgid "Exact model ID from your provider (advanced)"
-msgstr "Exact model ID from your provider (advanced)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_custom_model_required"
-msgid "Enter a custom model name, or pick a recommended option."
-msgstr "Enter a custom model name, or pick a recommended option."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_models_from_provider"
-msgid "List updated from your AI provider."
-msgstr "List updated from your AI provider."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_models_from_ollama"
-msgid "Showing models installed in Ollama."
-msgstr "Showing models installed in Ollama."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_models_from_lmstudio"
-msgid "Showing models available in LM Studio."
-msgstr "Showing models available in LM Studio."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_models_loading"
-msgid "Fetching the latest models from your AI provider…"
-msgstr "Fetching the latest models from your AI provider…"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_models_loading_local"
-msgid "Checking models installed in Ollama…"
-msgstr "Checking models installed in Ollama…"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_models_loading_lmstudio"
-msgid "Checking models available in LM Studio…"
-msgstr "Checking models available in LM Studio…"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_base_url_label"
-msgid "API URL"
-msgstr "API URL"
-
-#. AI setup wizard: helper text.
-msgctxt "ai_wizard_base_url_hint"
-msgid "Works with Groq or any OpenAI-compatible API endpoint. Paste the API root, usually ending in /v1."
-msgstr "Works with Groq or any OpenAI-compatible API endpoint. Paste the API root, usually ending in /v1."
-
-#. AI setup wizard: input placeholder.
-msgctxt "ai_wizard_base_url_placeholder"
-msgid "https://api.groq.com/openai/v1"
-msgstr "https://api.groq.com/openai/v1"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_remember_label"
-msgid "Remember API key on this device"
-msgstr "Remember API key on this device"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_local_app_label"
-msgid "Local AI app"
-msgstr "Local AI app"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_local_app_lmstudio"
-msgid "LM Studio (recommended): easiest desktop app, suggests a model for your computer"
-msgstr "LM Studio (recommended): easiest desktop app, suggests a model for your computer"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_local_app_ollama"
-msgid "Ollama: lightweight alternative if you already use the command line"
-msgstr "Ollama: lightweight alternative if you already use the command line"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_lmstudio_checking"
-msgid "Checking for LM Studio…"
-msgstr "Checking for LM Studio…"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_lead_ready"
-msgid "AlgoLoc can reach LM Studio on this computer."
-msgstr "AlgoLoc can reach LM Studio on this computer."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_lead_empty"
-msgid "LM Studio is running, but no model is loaded yet."
-msgstr "LM Studio is running, but no model is loaded yet."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_empty_step1"
-msgid "In LM Studio, open Model Search on the left and download Gemma 4 E2B (faster, ~8 GB RAM) or E4B (higher quality, 16 GB+ RAM). First download takes a few minutes."
-msgstr "In LM Studio, open Model Search on the left and download Gemma 4 E2B (faster, ~8 GB RAM) or E4B (higher quality, 16 GB+ RAM). First download takes a few minutes."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_empty_step2"
-msgid "Open Model Server on the left and click + Load Model to load it."
-msgstr "Open Model Server on the left and click + Load Model to load it."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_empty_step3"
-msgid "Come back here and click Check again."
-msgstr "Come back here and click Check again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_lead_offline"
-msgid "AlgoLoc can't reach LM Studio on this computer yet."
-msgstr "AlgoLoc can't reach LM Studio on this computer yet."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_why"
-msgid "LM Studio runs AI privately on your computer. Follow these quick steps to connect it:"
-msgstr "LM Studio runs AI privately on your computer. Follow these quick steps to connect it:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_get_label"
-msgid "Get LM Studio:"
-msgstr "Get LM Studio:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_get_before"
-msgid "If you do not have it yet, "
-msgstr "If you do not have it yet, "
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_get_after"
-msgid " (not Bionic) and install it. During setup, turn Developer Mode ON."
-msgstr " (not Bionic) and install it. During setup, turn Developer Mode ON."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_install_lmstudio_link"
-msgid "Download LM Studio"
-msgstr "Download LM Studio"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_model_label"
-msgid "Download and load a model:"
-msgstr "Download and load a model:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_model_body"
-msgid "Accept the model LM Studio suggests (or pick Gemma 4 E2B for faster replies / E4B for higher quality under Model Search). First download is several GB and takes a few minutes."
-msgstr "Accept the model LM Studio suggests (or pick Gemma 4 E2B for faster replies / E4B for higher quality under Model Search). First download is several GB and takes a few minutes."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_server_label"
-msgid "Turn on the server:"
-msgstr "Turn on the server:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_lmstudio_server_body"
-msgid "Open Model Server on the left, click Server Settings and turn Enable CORS ON, then flip Status from Stopped to Running."
-msgstr "Open Model Server on the left, click Server Settings and turn Enable CORS ON, then flip Status from Stopped to Running."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_lead_offline"
-msgid "AlgoLoc can’t find Ollama running on this computer."
-msgstr "AlgoLoc can’t find Ollama running on this computer."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_lead_offline_web"
-msgid "AlgoLoc can’t reach local AI on this computer yet."
-msgstr "AlgoLoc can’t reach local AI on this computer yet."
-
-#. AI setup wizard: shown instead of the install steps on phones and tablets.
-msgctxt "ai_wizard_guide_local_handheld"
-msgid "Local AI runs on a computer, not on a phone or tablet. Open AlgoLoc on your computer to set it up, or go back and choose “In the cloud”."
-msgstr "Local AI runs on a computer, not on a phone or tablet. Open AlgoLoc on your computer to set it up, or go back and choose “In the cloud”."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_why"
-msgid "AlgoLoc uses a free helper app called Ollama to run AI on this machine. Because AlgoLoc is open in your browser, Ollama needs permission to connect."
-msgstr "AlgoLoc uses a free helper app called Ollama to run AI on this machine. Because AlgoLoc is open in your browser, Ollama needs permission to connect."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_get_label"
-msgid "Get Ollama:"
-msgstr "Get Ollama:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_get_before"
-msgid "If you do not have it yet, "
-msgstr "If you do not have it yet, "
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_get_after"
-msgid ", install it, then come back here."
-msgstr ", install it, then come back here."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_serve_label"
-msgid "Allow the connection:"
-msgstr "Allow the connection:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_serve_mac"
-msgid "Open Terminal, paste the line below, and press Enter. It stops Ollama if needed, then starts it with permission for this site."
-msgstr "Open Terminal, paste the line below, and press Enter. It stops Ollama if needed, then starts it with permission for this site."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_serve_win"
-msgid "Open Command Prompt, paste the line below, and press Enter. It stops Ollama if needed, then starts it with permission for this site."
-msgstr "Open Command Prompt, paste the line below, and press Enter. It stops Ollama if needed, then starts it with permission for this site."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_check_label"
-msgid "Check again:"
-msgstr "Check again:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_check_again"
-msgid "Come back here and press Check again."
-msgstr "Come back here and press Check again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_web_browser_note"
-msgid "If this still fails, try Chrome or Firefox, then Check again."
-msgstr "If this still fails, try Chrome or Firefox, then Check again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_web_serve_paste_hint_mac"
-msgid "Leave Terminal open while you work in AlgoLoc."
-msgstr "Leave Terminal open while you work in AlgoLoc."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_web_serve_paste_hint_win"
-msgid "Leave Command Prompt open while you work in AlgoLoc."
-msgstr "Leave Command Prompt open while you work in AlgoLoc."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_web_serve_busy_hint_mac"
-msgid "If it still says the address is already in use, wait a second and paste the same line again."
-msgstr "If it still says the address is already in use, wait a second and paste the same line again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_web_serve_busy_hint_win"
-msgid "If it still says the address is already in use, wait a second and paste the same line again."
-msgstr "If it still says the address is already in use, wait a second and paste the same line again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_lead_ready"
-msgid "AlgoLoc can reach Ollama on this computer."
-msgstr "AlgoLoc can reach Ollama on this computer."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_lead_empty"
-msgid "Ollama is running. Download a model, then continue."
-msgstr "Ollama is running. Download a model, then continue."
-
-#. AI setup wizard: label or message. Plural forms (n). Keep {count}.
-msgctxt "ai_wizard_guide_local_ready_models_count"
-msgid "1 model available on this computer"
-msgid_plural "{count} models available on this computer"
-msgstr[0] "1 model available on this computer"
-msgstr[1] "{count} models available on this computer"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_ready_next"
-msgid "Next: pick one and connect. Close other heavy apps first if this computer has little free memory."
-msgstr "Next: pick one and connect. Close other heavy apps first if this computer has little free memory."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_how_header"
-msgid "What to do:"
-msgstr "What to do:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_step1"
-msgid "If you already installed it: Open Ollama and leave it open. When it is running, its icon appears near the clock."
-msgstr "If you already installed it: Open Ollama and leave it open. When it is running, its icon appears near the clock."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_step2_before"
-msgid "If you do not have Ollama yet: "
-msgstr "If you do not have Ollama yet: "
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_guide_local_step2_after"
-msgid ", install it, then come back here."
-msgstr ", install it, then come back here."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_local_ram_label"
-msgid "Which model to download?"
-msgstr "Which model to download?"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_local_ram_light"
-msgid "Gemma 4 E2B: faster, less capable (~8 GB RAM). Best if you are unsure."
-msgstr "Gemma 4 E2B: faster, less capable (~8 GB RAM). Best if you are unsure."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_local_ram_quality"
-msgid "Gemma 4 E4B: smarter, slower (~16 GB RAM or more)"
-msgstr "Gemma 4 E4B: smarter, slower (~16 GB RAM or more)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_pull_run_label_mac"
-msgid "Run this in Terminal:"
-msgstr "Run this in Terminal:"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_pull_run_label_win"
-msgid "Run this in Command Prompt:"
-msgstr "Run this in Command Prompt:"
-
-#. AI setup wizard: helper text.
-msgctxt "ai_wizard_local_check_hint"
-msgid "Open Ollama, then check again."
-msgstr "Open Ollama, then check again."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_paste_hint_mac"
-msgid "Paste with ⌘V, then press Enter. You only need this once; you can close Terminal after the download finishes."
-msgstr "Paste with ⌘V, then press Enter. You only need this once; you can close Terminal after the download finishes."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_paste_hint_win"
-msgid "Paste with Ctrl+V, then press Enter. You only need this once; you can close Command Prompt after the download finishes."
-msgstr "Paste with Ctrl+V, then press Enter. You only need this once; you can close Command Prompt after the download finishes."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_open_terminal_toggle_mac"
-msgid "How do I open Terminal?"
-msgstr "How do I open Terminal?"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_open_terminal_toggle_win"
-msgid "How do I open Command Prompt?"
-msgstr "How do I open Command Prompt?"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_open_terminal_mac"
-msgid "Press ⌘ Space, type Terminal, then press Enter. A plain window opens. Click inside it, paste the line, and press Enter."
-msgstr "Press ⌘ Space, type Terminal, then press Enter. A plain window opens. Click inside it, paste the line, and press Enter."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_open_terminal_win"
-msgid "Press the Windows key, type Command Prompt (or cmd), then press Enter. A plain window opens. Click inside it, paste the line, and press Enter."
-msgstr "Press the Windows key, type Command Prompt (or cmd), then press Enter. A plain window opens. Click inside it, paste the line, and press Enter."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_install_local_link"
-msgid "Download Ollama"
-msgstr "Download Ollama"
-
-#. AI setup wizard: inline download link inside a sentence (lowercase).
-msgctxt "ai_wizard_install_local_inline"
-msgid "download Ollama"
-msgstr "download Ollama"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_ollama_checking"
-msgid "Checking for Ollama…"
-msgstr "Checking for Ollama…"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_copy_command"
-msgid "Copy"
-msgstr "Copy"
-
-#. AI setup wizard: accessible label (aria-label, read by screen readers).
-msgctxt "ai_wizard_copy_command_aria"
-msgid "Copy the install command"
-msgstr "Copy the install command"
-
-#. AI setup wizard: button label.
-msgctxt "ai_wizard_copied_button"
-msgid "Copied"
-msgstr "Copied"
-
-#. AI setup wizard: brief toast notification.
-msgctxt "ai_wizard_copied_toast"
-msgid "Copied"
-msgstr "Copied"
-
-#. AI setup wizard: brief toast notification.
-msgctxt "ai_wizard_copy_failed_toast"
-msgid "Could not copy. Select the command and copy it manually."
-msgstr "Could not copy. Select the command and copy it manually."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_test_connection"
-msgid "Connect"
-msgstr "Connect"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_testing"
-msgid "Connecting…"
-msgstr "Connecting…"
-
-#. AI setup wizard: helper text.
-msgctxt "ai_wizard_testing_hint"
-msgid "This can take a while…"
-msgstr "This can take a while…"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_connection_failed"
-msgid "Connection failed. Check the tip above, then try again."
-msgstr "Connection failed. Check the tip above, then try again."
+msgid "Apply AI suggestion"
+msgstr "Apply AI suggestion"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_preset_general_label"
@@ -2506,121 +1444,6 @@ msgid "Translate as legal or compliance text. Stay close to the source. Do not s
 msgstr "Translate as legal or compliance text. Stay close to the source. Do not soften obligations, rights, or defined terms."
 
 #. AI setup wizard: label or message.
-msgctxt "ai_model_openrouter_free"
-msgid "Free models: automatic"
-msgstr "Free models: automatic"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_openrouter_auto"
-msgid "Paid models: automatic"
-msgstr "Paid models: automatic"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_openrouter_free_short"
-msgid "Free (auto)"
-msgstr "Free (auto)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_openrouter_auto_short"
-msgid "Paid (auto)"
-msgstr "Paid (auto)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_gemini_helium"
-msgid "Gemini Helium"
-msgstr "Gemini Helium"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_gemini_4_neon"
-msgid "Gemini 4 Neon"
-msgstr "Gemini 4 Neon"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_gemini_4_carbon"
-msgid "Gemini 4 Carbon"
-msgstr "Gemini 4 Carbon"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_gemini_flash"
-msgid "Gemini 3.8 Flash"
-msgstr "Gemini 3.8 Flash"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_gemini_flash_36"
-msgid "Gemini 3.6 Flash"
-msgstr "Gemini 3.6 Flash"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_openai_luna"
-msgid "GPT-6 Luna"
-msgstr "GPT-6 Luna"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_openai_sol_62"
-msgid "GPT-6.2 Sol"
-msgstr "GPT-6.2 Sol"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_openai_astra"
-msgid "GPT-6 Astra"
-msgstr "GPT-6 Astra"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_openai_astra_62"
-msgid "GPT-6.2 Astra"
-msgstr "GPT-6.2 Astra"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_anthropic_sonnet_55"
-msgid "Claude Sonnet 5.5"
-msgstr "Claude Sonnet 5.5"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_anthropic_haiku_55"
-msgid "Claude Haiku 5.5"
-msgstr "Claude Haiku 5.5"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_anthropic_opus_55"
-msgid "Claude Opus 5.5"
-msgstr "Claude Opus 5.5"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_ollama_gemma4"
-msgid "Gemma 4"
-msgstr "Gemma 4"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_ollama_gemma4_e4b"
-msgid "Gemma 4 E4B: smarter, slower (~16 GB RAM or more)"
-msgstr "Gemma 4 E4B: smarter, slower (~16 GB RAM or more)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_ollama_gemma4_e2b"
-msgid "Gemma 4 E2B: faster, less capable (~8 GB RAM, or if unsure)"
-msgstr "Gemma 4 E2B: faster, less capable (~8 GB RAM, or if unsure)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_recommended_suffix"
-msgid "(recommended)"
-msgstr "(recommended)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_free_suffix"
-msgid "(free)"
-msgstr "(free)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_paid_suffix"
-msgid "(paid)"
-msgstr "(paid)"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_model_custom"
-msgid "Custom…"
-msgstr "Custom…"
-
-#. AI setup wizard: label or message.
 msgctxt "ai_doctor_unknown_provider"
 msgid "Unknown provider"
 msgstr "Unknown provider"
@@ -2639,36 +1462,6 @@ msgstr "Safari cannot use local models on this site"
 msgctxt "ai_doctor_safari_blocked_detail"
 msgid "Use Chrome, Firefox, or Edge for local AI when AlgoLoc is opened over HTTPS."
 msgstr "Use Chrome, Firefox, or Edge for local AI when AlgoLoc is opened over HTTPS."
-
-#. AI setup wizard: heading or dialog title.
-msgctxt "ai_doctor_local_expect_title"
-msgid "Local setup reminder"
-msgstr "Local setup reminder"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_doctor_local_expect_detail"
-msgid "Install the local helper app, download a model, and keep this tab open during long jobs."
-msgstr "Install the local helper app, download a model, and keep this tab open during long jobs."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_doctor_missing_key"
-msgid "Provider key missing"
-msgstr "Provider key missing"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_doctor_missing_key_detail"
-msgid "Paste the key from your provider account."
-msgstr "Paste the key from your provider account."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_doctor_key_present"
-msgid "Provider key entered"
-msgstr "Provider key entered"
-
-#. AI setup wizard: label or message.
-msgctxt "ai_doctor_missing_base_url"
-msgid "Custom base URL required"
-msgstr "Custom base URL required"
 
 #. AI setup wizard: label or message.
 msgctxt "ai_doctor_probe_ok"
@@ -3521,8 +2314,8 @@ msgstr "Default target language"
 
 #. Preferences / Settings modal: helper text.
 msgctxt "settings_default_langs_help"
-msgid "Defaults for new projects and the language pair on the start screen. Files with language metadata (e.g. XLIFF) override these. Change the pair for the open project from the language pair at the top."
-msgstr "Defaults for new projects and the language pair on the start screen. Files with language metadata (e.g. XLIFF) override these. Change the pair for the open project from the language pair at the top."
+msgid "Used for new projects unless a file includes its own languages (such as XLIFF). You can change the active project's languages from the top bar anytime."
+msgstr "Used for new projects unless a file includes its own languages (such as XLIFF). You can change the active project's languages from the top bar anytime."
 
 #. Preferences / Settings modal: label or message.
 msgctxt "settings_text_size_label"
@@ -3811,8 +2604,8 @@ msgstr "Redo in segment"
 
 #. Keyboard shortcuts modal: label or message.
 msgctxt "shortcut_validate"
-msgid "Validate & next segment"
-msgstr "Validate & next segment"
+msgid "Validate and next segment"
+msgstr "Validate and next segment"
 
 #. Keyboard shortcuts modal: label or message.
 msgctxt "shortcut_next"
@@ -4204,11 +2997,6 @@ msgid "1 repeat. Translate this segment first."
 msgid_plural "{count} repeats. Translate this segment first."
 msgstr[0] "1 repeat. Translate this segment first."
 msgstr[1] "{count} repeats. Translate this segment first."
-
-#. AI setup wizard: label or message.
-msgctxt "ai_wizard_cloud_confidentiality"
-msgid "Check your client agreement before sending their text to a cloud provider."
-msgstr "Check your client agreement before sending their text to a cloud provider."
 
 #. Main translation editor and top bar: heading or dialog title.
 msgctxt "editor_return_confirm_title"
@@ -5224,6 +4012,11 @@ msgctxt "settings_ui_language_help"
 msgid "Switch the interface language or load your own .po file to test a translation live in this browser. Missing strings fall back to English."
 msgstr "Switch the interface language or load your own .po file to test a translation live in this browser. Missing strings fall back to English."
 
+#. Preferences / Settings modal: disclosure summary for custom .po UI translation controls.
+msgctxt "settings_custom_locale_summary"
+msgid "Translate the interface (.po)"
+msgstr "Translate the interface (.po)"
+
 #. Preferences / Settings modal: button label.
 msgctxt "settings_custom_locale_load_btn"
 msgid "Load custom language (.po)"
@@ -5442,7 +4235,6 @@ msgctxt "shot_report_issues"
 msgid "Issues"
 msgstr "Issues"
 
-
 #. Screenshot Room visual LQA tool: toolbar button when marks are hidden.
 msgctxt "shot_show_marks"
 msgid "Show marks"
@@ -5494,11 +4286,6 @@ msgstr "Run QA checks again"
 msgctxt "editor_qa_stale_hint"
 msgid "Edited since the last check. Run QA checks again to refresh."
 msgstr "Edited since the last check. Run QA checks again to refresh."
-
-#. AI setup wizard: inline download link text for LM Studio.
-msgctxt "ai_wizard_install_lmstudio_inline"
-msgid "download the standard LM Studio app"
-msgstr "download the standard LM Studio app"
 
 #. About modal: feedback and community translation invitation before GitHub link.
 msgctxt "workspace_about_feedback"
@@ -5619,7 +4406,6 @@ msgid_plural "{count} glossary terms"
 msgstr[0] "1 glossary term"
 msgstr[1] "{count} glossary terms"
 
-
 #. Preferences: checkbox label to opt into local browser Voice input.
 msgctxt "settings_voice_label"
 msgid "Voice"
@@ -5655,10 +4441,15 @@ msgctxt "ai_panel_voice_hint"
 msgid "Click the mic or press Shift twice to speak edits, or switch to Dictate in the voice bar."
 msgstr "Click the mic or press Shift twice to speak edits, or switch to Dictate in the voice bar."
 
-#. AI panel: quiet privacy line inside the compact Voice editing card.
+#. AI panel: quiet privacy line inside the compact Voice editing card (100% local).
 msgctxt "ai_panel_voice_privacy"
-msgid "Audio stays in your browser; only text goes to your AI."
-msgstr "Audio stays in your browser; only text goes to your AI."
+msgid "Your voice and text stay on this computer."
+msgstr "Your voice and text stay on this computer."
+
+#. Accessible label and tooltip for the close button on the Voice editing tip card in the AI panel.
+msgctxt "ai_panel_voice_dismiss_aria"
+msgid "Hide tip"
+msgstr "Hide tip"
 
 #. Keyboard shortcuts panel: customizable action to start or stop voice input on a segment.
 msgctxt "shortcut_voice_toggle"
@@ -5849,3 +4640,460 @@ msgstr "Wait until pre-translation finishes before using Voice."
 msgctxt "workspace_about_license_voice"
 msgid "Transformers.js (Apache License 2.0) and ONNX Runtime Web (MIT License): optional local speech recognition."
 msgstr "Transformers.js (Apache License 2.0) and ONNX Runtime Web (MIT License): optional local speech recognition."
+
+#. About dialog: open-source license notice for LiteRT-LM and Gemma 4.
+msgctxt "workspace_about_license_litert"
+msgid "LiteRT-LM and Google's Gemma 4 (Apache License 2.0): optional built-in local AI."
+msgstr "LiteRT-LM and Google's Gemma 4 (Apache License 2.0): optional built-in local AI."
+
+#. Provider display name for built-in local WebGPU AI.
+msgctxt "ai_provider_webgpu"
+msgid "Local AI"
+msgstr "Local AI"
+
+#. Short provider label in the AI status card.
+msgctxt "ai_status_provider_webgpu"
+msgid "Local AI"
+msgstr "Local AI"
+
+#. Built-in AI fast model label.
+msgctxt "ai_model_webgpu_e2b"
+msgid "Fast"
+msgstr "Fast"
+
+#. Built-in AI higher quality model label.
+msgctxt "ai_model_webgpu_e4b"
+msgid "Higher quality"
+msgstr "Higher quality"
+
+#. Heading when switching between browser AI models or LM Studio.
+msgctxt "ai_switch_model_title"
+msgid "Switch AI model"
+msgstr "Switch AI model"
+
+#. Short intro for on-device local AI aimed at translators.
+msgctxt "ai_setup_lead"
+msgid "Translate 100% privately with local AI."
+msgstr "Translate 100% privately with local AI."
+
+#. Screen-reader legend for the browser AI model radio group.
+msgctxt "ai_model_picker_legend"
+msgid "Choose an AI model"
+msgstr "Choose an AI model"
+
+#. Tier label for default Gemma 4 E2B model.
+msgctxt "ai_webgpu_tier_fast"
+msgid "Fast"
+msgstr "Fast"
+
+#. Tier label for opt-in Gemma 4 E4B model.
+msgctxt "ai_webgpu_tier_quality"
+msgid "Higher quality"
+msgstr "Higher quality"
+
+#. Small badge shown when a model is already downloaded.
+msgctxt "ai_webgpu_cached_badge"
+msgid "Downloaded"
+msgstr "Downloaded"
+
+#. Download size and compatibility note for the fast browser AI model.
+msgctxt "ai_webgpu_meta_e2b"
+msgid "Works on most computers · 2.4 GB download"
+msgstr "Works on most computers · 2.4 GB download"
+
+#. Download size, accuracy, and memory note for the higher quality browser AI model.
+msgctxt "ai_webgpu_meta_e4b"
+msgid "Recommended for 16 GB+ RAM · Better accuracy · 3.4 GB download"
+msgstr "Recommended for 16 GB+ RAM · Better accuracy · 3.4 GB download"
+
+#. Tooltip explaining the fast browser AI model (Google's Gemma 4 E2B model).
+msgctxt "ai_webgpu_info_e2b"
+msgid "Uses Google's Gemma 4 E2B model (uses around 3 GB of RAM while running). Best balance of speed and quality for everyday translation."
+msgstr "Uses Google's Gemma 4 E2B model (uses around 3 GB of RAM while running). Best balance of speed and quality for everyday translation."
+
+#. Tooltip explaining the higher quality browser AI model (Google's Gemma 4 E4B model).
+msgctxt "ai_webgpu_info_e4b"
+msgid "Uses Google's Gemma 4 E4B model (uses around 4.5 GB of RAM while running). Stronger phrasing, consistency, and voice editing, though slightly slower."
+msgstr "Uses Google's Gemma 4 E4B model (uses around 4.5 GB of RAM while running). Stronger phrasing, consistency, and voice editing, though slightly slower."
+
+#. Primary button to download and activate the selected browser AI model.
+msgctxt "ai_webgpu_download_enable_cta"
+msgid "Download and enable"
+msgstr "Download and enable"
+
+#. Primary button when the selected browser AI model is already downloaded.
+msgctxt "ai_webgpu_enable_cached_cta"
+msgid "Enable"
+msgstr "Enable"
+
+#. Short note explaining that the model download is one-time.
+msgctxt "ai_webgpu_hardware_note"
+msgid "Downloaded once and saved in this browser."
+msgstr "Downloaded once and saved in this browser."
+
+#. Warning shown when only software graphics compatibility mode is available.
+msgctxt "ai_webgpu_fallback_adapter_warn"
+msgid "This computer is running graphics in compatibility mode, so local AI will be very slow. Connect LM Studio instead for smoother translation."
+msgstr "This computer is running graphics in compatibility mode, so local AI will be very slow. Connect LM Studio instead for smoother translation."
+
+#. Accessible label for the model download progress bar.
+msgctxt "ai_webgpu_progress_aria"
+msgid "AI model download progress"
+msgstr "AI model download progress"
+
+#. Status while preparing model download metadata.
+msgctxt "ai_webgpu_status_starting"
+msgid "Preparing download…"
+msgstr "Preparing download…"
+
+#. Status while downloading model weights.
+msgctxt "ai_webgpu_status_downloading"
+msgid "Downloading… {pct}%"
+msgstr "Downloading… {pct}%"
+
+#. Status after download completes while preparing the AI for first use.
+msgctxt "ai_webgpu_status_initializing"
+msgid "Getting the AI ready for first use…"
+msgstr "Getting the AI ready for first use…"
+
+#. Status while loading the downloaded model back into memory.
+msgctxt "ai_webgpu_status_warming"
+msgid "Starting local AI…"
+msgstr "Starting local AI…"
+
+#. Error when browser rejects saving model due to storage quota.
+msgctxt "ai_webgpu_error_quota"
+msgid "Not enough browser storage space to save this model. Free disk space or delete an unused model in Preferences."
+msgstr "Not enough browser storage space to save this model. Free disk space or delete an unused model in Preferences."
+
+#. Error shown before download when available quota is below model size.
+msgctxt "ai_webgpu_error_quota_space"
+msgid "This model needs about {needed}, but only {available} is available in browser storage."
+msgstr "This model needs about {needed}, but only {available} is available in browser storage."
+
+#. Error when graphics device resets during generation.
+msgctxt "ai_webgpu_error_device_lost"
+msgid "Your computer paused the local AI while freeing graphics memory. Try again to start it back up."
+msgstr "Your computer paused the local AI while freeing graphics memory. Try again to start it back up."
+
+#. Generic download or initialization failure for local AI model.
+msgctxt "ai_webgpu_error_download"
+msgid "Could not turn on local AI. Check your internet connection for the download and try again."
+msgstr "Could not turn on local AI. Check your internet connection for the download and try again."
+
+#. Heading for unsupported browser or file:// notice.
+msgctxt "ai_webgpu_unsupported_title"
+msgid "Local AI is not available here"
+msgstr "Local AI is not available here"
+
+#. Calm notice for Safari, Firefox, or older Chromium browsers.
+msgctxt "ai_webgpu_unsupported_browser"
+msgid "To run AI directly in the browser, open AlgoLoc in Chrome or Edge 140 or newer. You can also connect LM Studio on this computer."
+msgstr "To run AI directly in the browser, open AlgoLoc in Chrome or Edge 140 or newer. You can also connect LM Studio on this computer."
+
+#. Calm notice when running from offline file:// HTML file.
+msgctxt "ai_webgpu_unsupported_file"
+msgid "Local AI only works on the web version (https:// or localhost), not when opening a saved HTML file. You can still connect LM Studio on this computer."
+msgstr "Local AI only works on the web version (https:// or localhost), not when opening a saved HTML file. You can still connect LM Studio on this computer."
+
+#. Calm notice when no compatible graphics hardware exists.
+msgctxt "ai_webgpu_unsupported_gpu"
+msgid "This computer could not start local AI because its graphics hardware is not supported. Connect LM Studio on this computer instead."
+msgstr "This computer could not start local AI because its graphics hardware is not supported. Connect LM Studio on this computer instead."
+
+#. Neutral heading above the secondary LM Studio desktop option.
+msgctxt "ai_other_options_heading"
+msgid "Advanced"
+msgstr "Advanced"
+
+#. Quiet secondary link to open the LM Studio modal.
+msgctxt "ai_use_lmstudio_link"
+msgid "Connect LM Studio"
+msgstr "Connect LM Studio"
+
+#. Primary button in unsupported notice to open LM Studio modal.
+msgctxt "ai_lmstudio_connect_cta"
+msgid "Connect LM Studio"
+msgstr "Connect LM Studio"
+
+#. Badge when browser AI model is loaded and active in memory.
+msgctxt "ai_ram_state_loaded"
+msgid "Active"
+msgstr "Active"
+
+#. Badge when browser AI model is starting up from disk.
+msgctxt "ai_ram_state_waking"
+msgid "Starting…"
+msgstr "Starting…"
+
+#. Button to manually free memory used by browser AI.
+msgctxt "ai_unload_ram_btn"
+msgid "Free memory"
+msgstr "Free memory"
+
+#. Toast after freeing memory used by local AI.
+msgctxt "ai_unloaded_toast"
+msgid "Local AI freed from memory."
+msgstr "Local AI freed from memory."
+
+#. Button to switch between E2B and E4B models.
+msgctxt "ai_switch_model_btn"
+msgid "Switch model"
+msgstr "Switch model"
+
+#. Short hint when AI is ready but no file is open.
+msgctxt "ai_empty_file_lead"
+msgid "Open a file to generate segment drafts or pre-translate."
+msgstr "Open a file to generate segment drafts or pre-translate."
+
+#. Heading for the 1-screen LM Studio connection modal.
+msgctxt "ai_lmstudio_modal_title"
+msgid "Connect LM Studio"
+msgstr "Connect LM Studio"
+
+#. Friendly lead copy inside the LM Studio modal.
+msgctxt "ai_lmstudio_modal_lead"
+msgid "LM Studio is a free desktop app for running larger or custom AI models privately on your computer. Follow the steps below to connect it to AlgoLoc."
+msgstr "LM Studio is a free desktop app for running larger or custom AI models privately on your computer. Follow the steps below to connect it to AlgoLoc."
+
+#. Friendly lead copy inside the LM Studio modal when a loaded model is already detected.
+msgctxt "ai_lmstudio_modal_lead_ready"
+msgid "LM Studio is a free desktop app for running larger or custom AI models privately on your computer."
+msgstr "LM Studio is a free desktop app for running larger or custom AI models privately on your computer."
+
+#. Warning shown in LM Studio modal on Safari over HTTPS.
+msgctxt "ai_lmstudio_safari_warn"
+msgid "Safari on secure websites sometimes blocks connections to apps on your computer. If AlgoLoc cannot detect LM Studio, try Chrome, Edge, or Firefox."
+msgstr "Safari on secure websites sometimes blocks connections to apps on your computer. If AlgoLoc cannot detect LM Studio, try Chrome, Edge, or Firefox."
+
+#. Status text while searching for LM Studio.
+msgctxt "ai_lmstudio_status_checking"
+msgid "Looking for LM Studio on this computer…"
+msgstr "Looking for LM Studio on this computer…"
+
+#. Status text when LM Studio responds with loaded models.
+msgctxt "ai_lmstudio_status_ready"
+msgid "{count} model ready to connect"
+msgid_plural "{count} models ready to connect"
+msgstr[0] "{count} model ready to connect"
+msgstr[1] "{count} models ready to connect"
+
+#. Status text when LM Studio is open but no model is loaded yet.
+msgctxt "ai_lmstudio_status_empty"
+msgid "LM Studio is open, but no model is loaded yet."
+msgstr "LM Studio is open, but no model is loaded yet."
+
+#. Status text when LM Studio is not detected yet.
+msgctxt "ai_lmstudio_status_offline"
+msgid "AlgoLoc cannot find LM Studio running yet."
+msgstr "AlgoLoc cannot find LM Studio running yet."
+
+#. Button to re-run LM Studio auto-detection.
+msgctxt "ai_lmstudio_check_again"
+msgid "Check again"
+msgstr "Check again"
+
+#. Bold label for step 1 of LM Studio setup.
+msgctxt "ai_lmstudio_step_get_label"
+msgid "Get LM Studio:"
+msgstr "Get LM Studio:"
+
+#. Text before the LM Studio download link in step 1.
+msgctxt "ai_lmstudio_step_get_before"
+msgid "If you do not have it yet, "
+msgstr "If you do not have it yet, "
+
+#. Link text to LM Studio download page.
+msgctxt "ai_lmstudio_download_link"
+msgid "download the standard LM Studio app"
+msgstr "download the standard LM Studio app"
+
+#. Text after the LM Studio download link in step 1.
+msgctxt "ai_lmstudio_step_get_after"
+msgid " (not Bionic) and install it. During setup, turn \"Developer Mode\" on."
+msgstr " (not Bionic) and install it. During setup, turn \"Developer Mode\" on."
+
+#. Bold label for step 2 of LM Studio setup.
+msgctxt "ai_lmstudio_step_model_label"
+msgid "Download and load a model:"
+msgstr "Download and load a model:"
+
+#. Explanation for downloading a model in LM Studio.
+msgctxt "ai_lmstudio_step_model_body"
+msgid "Accept the model LM Studio suggests, or pick one under \"Model Search\" (for example, \"Gemma 4 E2B\" for faster replies or \"Gemma 4 E4B\" for higher quality). The first download is several GB and takes a few minutes."
+msgstr "Accept the model LM Studio suggests, or pick one under \"Model Search\" (for example, \"Gemma 4 E2B\" for faster replies or \"Gemma 4 E4B\" for higher quality). The first download is several GB and takes a few minutes."
+
+#. Bold label for step 3 of LM Studio setup.
+msgctxt "ai_lmstudio_step_server_label"
+msgid "Turn on the server:"
+msgstr "Turn on the server:"
+
+#. Explanation for starting the LM Studio server with CORS enabled.
+msgctxt "ai_lmstudio_step_server_body"
+msgid "Open \"Model Server\" on the left, click \"Server Settings\" and turn \"Enable CORS\" on, then flip \"Status\" from \"Stopped\" to \"Running\"."
+msgstr "Open \"Model Server\" on the left, click \"Server Settings\" and turn \"Enable CORS\" on, then flip \"Status\" from \"Stopped\" to \"Running\"."
+
+#. Bold label for step 4 of LM Studio setup.
+msgctxt "ai_lmstudio_step_check_label"
+msgid "Check again:"
+msgstr "Check again:"
+
+#. Explanation for re-checking LM Studio connection.
+msgctxt "ai_lmstudio_step_check_body"
+msgid "Come back here and click \"Check again\"."
+msgstr "Come back here and click \"Check again\"."
+
+#. Step 1 shown when LM Studio is open without a loaded model.
+msgctxt "ai_lmstudio_empty_step_1"
+msgid "Accept the model LM Studio suggests, or open \"Model Search\" on the left and download \"Gemma 4 E2B\" (faster) or \"Gemma 4 E4B\" (higher quality)."
+msgstr "Accept the model LM Studio suggests, or open \"Model Search\" on the left and download \"Gemma 4 E2B\" (faster) or \"Gemma 4 E4B\" (higher quality)."
+
+#. Step 2 shown when LM Studio is open without a loaded model.
+msgctxt "ai_lmstudio_empty_step_2"
+msgid "Open \"Model Server\" on the left and load the model."
+msgstr "Open \"Model Server\" on the left and load the model."
+
+#. Step 3 shown when LM Studio is open without a loaded model.
+msgctxt "ai_lmstudio_empty_step_3"
+msgid "Return here and click \"Check again\"."
+msgstr "Return here and click \"Check again\"."
+
+#. Reassuring tip shown when LM Studio models are ready to connect.
+msgctxt "ai_lmstudio_ready_tip"
+msgid "Pick a loaded model, then click \"Connect\". AlgoLoc sends a quick test message to make sure it replies."
+msgstr "Pick a loaded model, then click \"Connect\". AlgoLoc sends a quick test message to make sure it replies."
+
+#. Label for the LM Studio live model picker.
+msgctxt "ai_lmstudio_model_label"
+msgid "Loaded model"
+msgstr "Loaded model"
+
+#. Primary button to verify and connect to LM Studio.
+msgctxt "ai_lmstudio_connect_btn"
+msgid "Connect"
+msgstr "Connect"
+
+#. Button label while testing LM Studio connection.
+msgctxt "ai_lmstudio_connecting"
+msgid "Connecting…"
+msgstr "Connecting…"
+
+#. Human-friendly LM Studio offline error on Connect.
+msgctxt "ai_lmstudio_err_offline"
+msgid "AlgoLoc could not reach LM Studio. Check that the local server is started and \"Enable CORS\" is turned on."
+msgstr "AlgoLoc could not reach LM Studio. Check that the local server is started and \"Enable CORS\" is turned on."
+
+#. Human-friendly LM Studio CORS error on Connect.
+msgctxt "ai_lmstudio_err_cors"
+msgid "This browser blocked the connection to LM Studio. Make sure \"Enable CORS\" is turned on in LM Studio, or try Chrome, Edge, or Firefox."
+msgstr "This browser blocked the connection to LM Studio. Make sure \"Enable CORS\" is turned on in LM Studio, or try Chrome, Edge, or Firefox."
+
+#. Human-friendly LM Studio model-missing error on Connect.
+msgctxt "ai_lmstudio_err_no_model"
+msgid "LM Studio is running, but this model is no longer loaded. Load a model in LM Studio and check again."
+msgstr "LM Studio is running, but this model is no longer loaded. Load a model in LM Studio and check again."
+
+#. Human-friendly LM Studio timeout error on Connect.
+msgctxt "ai_lmstudio_err_load"
+msgid "LM Studio did not respond in time. Close heavy apps to free memory or try a lighter model in LM Studio."
+msgstr "LM Studio did not respond in time. Close heavy apps to free memory or try a lighter model in LM Studio."
+
+#. Fallback error message when LM Studio probe fails.
+msgctxt "ai_lmstudio_connect_failed"
+msgid "Could not connect to the selected LM Studio model. Check that it is loaded and try again."
+msgstr "Could not connect to the selected LM Studio model. Check that it is loaded and try again."
+
+#. Button on suggestion card to generate a fresh phrasing.
+msgctxt "ai_suggestion_another_version"
+msgid "Another version"
+msgstr "Another version"
+
+#. Status text while generating another phrasing.
+msgctxt "ai_segment_busy_another_version"
+msgid "Writing another version…"
+msgstr "Writing another version…"
+
+#. Button to step back to the previous suggestion draft.
+msgctxt "ai_suggestion_prev"
+msgid "Previous"
+msgstr "Previous"
+
+#. Button to step forward to the next suggestion draft.
+msgctxt "ai_suggestion_next"
+msgid "Next"
+msgstr "Next"
+
+#. Heading for unified AI and voice model storage section in Preferences.
+msgctxt "settings_storage_heading"
+msgid "Downloaded AI and voice models"
+msgstr "Downloaded AI and voice models"
+
+#. Quiet empty-state message in Preferences when no local AI or voice model is cached.
+msgctxt "settings_storage_empty"
+msgid "No local models downloaded yet."
+msgstr "No local models downloaded yet."
+
+#. Row label for cached local AI (Gemma) model.
+msgctxt "settings_storage_gemma_label"
+msgid "Local AI (Gemma)"
+msgstr "Local AI (Gemma)"
+
+#. Row label for cached Voice (Whisper) model.
+msgctxt "settings_storage_whisper_label"
+msgid "Voice (Whisper)"
+msgstr "Voice (Whisper)"
+
+#. Status text when a local model is not cached on disk.
+msgctxt "settings_storage_not_downloaded"
+msgid "Not downloaded"
+msgstr "Not downloaded"
+
+#. Fallback status text when cached size cannot be measured.
+msgctxt "settings_storage_downloaded"
+msgid "Downloaded"
+msgstr "Downloaded"
+
+#. Total disk usage summary for local models.
+msgctxt "settings_storage_total"
+msgid "Total disk usage: {size}"
+msgstr "Total disk usage: {size}"
+
+#. Button label to delete one cached local model.
+msgctxt "settings_storage_delete_btn"
+msgid "Delete"
+msgstr "Delete"
+
+#. Accessible label disambiguating the Delete button for Gemma.
+msgctxt "settings_storage_delete_gemma_aria"
+msgid "Delete local AI model"
+msgstr "Delete local AI model"
+
+#. Accessible label disambiguating the Delete button for Whisper.
+msgctxt "settings_storage_delete_whisper_aria"
+msgid "Delete Voice model"
+msgstr "Delete Voice model"
+
+#. Button to delete all downloaded AI and voice models.
+msgctxt "settings_storage_delete_all_btn"
+msgid "Delete all"
+msgstr "Delete all"
+
+#. Confirm dialog before deleting downloaded Gemma model.
+msgctxt "settings_storage_delete_gemma_confirm"
+msgid "Delete the downloaded local AI model from this computer? You can download it again later."
+msgstr "Delete the downloaded local AI model from this computer? You can download it again later."
+
+#. Confirm dialog before deleting downloaded Whisper voice model.
+msgctxt "settings_storage_delete_whisper_confirm"
+msgid "Delete the downloaded voice model from this computer? You can download it again later."
+msgstr "Delete the downloaded voice model from this computer? You can download it again later."
+
+#. Confirm dialog before deleting both Gemma and Whisper caches.
+msgctxt "settings_storage_delete_all_confirm"
+msgid "Delete all downloaded AI and voice models from this computer?"
+msgstr "Delete all downloaded AI and voice models from this computer?"
+
+#. Toast shown after deleting local model cache.
+msgctxt "settings_storage_deleted_toast"
+msgid "Downloaded model data removed."
+msgstr "Downloaded model data removed."

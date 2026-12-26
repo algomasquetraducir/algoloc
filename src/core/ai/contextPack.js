@@ -16,7 +16,7 @@ export function estimateTokenCount(text) {
 /**
  * @typedef {{ id?: string, source: string, target: string, score?: number }} ContextTmMatch
  * @typedef {{ term: string, target: string }} ContextGlossaryHit
- * @typedef {{ role: 'prev'|'next', source: string, target?: string }} ContextNeighbor
+ * @typedef {{ role: 'prev'|'next', distance?: number, source: string, target?: string }} ContextNeighbor
  */
 
 /**
@@ -28,9 +28,9 @@ export function estimateTokenCount(text) {
  * @property {ContextGlossaryHit[]} [glossaryHits]
  * @property {string} [projectInstructions]
  * @property {string} [presetInstruction]
- * @property {number} [budgetTokens] Default 3500 for one segment pack
- * @property {number} [maxTm] Default 3
- * @property {number} [maxNeighbors] Default 2
+ * @property {number} [budgetTokens] Default 900 for compact local-model prompts
+ * @property {number} [maxTm] Default 2
+ * @property {number} [maxNeighbors] Default 4 (±2 neighboring segments)
  */
 
 /**
@@ -48,26 +48,25 @@ export function estimateTokenCount(text) {
  */
 
 /**
- * Builds a context pack that fits within a token budget.
- * Protected (never truncated): current source, glossary hits that match, instructions up to a soft cap.
- * Dropped first when over budget: lower TM matches, then farther neighbors.
+ * Builds a compact context pack tailored for fast local-model prefill.
+ * Protected (never truncated): current source and matched glossary hits.
+ * Dropped first when over budget: lower TM matches, then neighbors, then long notes.
  * @param {ContextPackInput} input
  * @returns {ContextPack}
  */
 export function buildContextPack(input) {
-    const budget = Math.max(200, Number(input.budgetTokens) > 0 ? Number(input.budgetTokens) : 3500);
-    const maxTm = input.maxTm != null ? Math.max(0, Number(input.maxTm)) : 3;
-    const maxNeighbors = input.maxNeighbors != null ? Math.max(0, Number(input.maxNeighbors)) : 2;
+    const budget = Math.max(200, Number(input.budgetTokens) > 0 ? Number(input.budgetTokens) : 900);
+    const maxTm = input.maxTm != null ? Math.max(0, Number(input.maxTm)) : 2;
+    const maxNeighbors = input.maxNeighbors != null ? Math.max(0, Number(input.maxNeighbors)) : 4;
     /** @type {string[]} */
     const dropped = [];
 
     const source = String(input.source ?? '');
     const segmentId = input.segmentId ? String(input.segmentId) : undefined;
 
-    const projectInstructions = clampText(String(input.projectInstructions ?? ''), 1200);
-    const presetInstruction = clampText(String(input.presetInstruction ?? ''), 600);
+    const projectInstructions = clampText(String(input.projectInstructions ?? ''), 600);
+    const presetInstruction = clampText(String(input.presetInstruction ?? ''), 400);
 
-    // Glossary: only entries already matched to this source (caller responsibility).
     const glossaryHits = (input.glossaryHits || [])
         .filter((g) => g && String(g.term || '').trim())
         .map((g) => ({
@@ -92,6 +91,7 @@ export function buildContextPack(input) {
         .slice(0, maxNeighbors)
         .map((n) => ({
             role: n.role === 'next' ? 'next' : 'prev',
+            ...(n.distance != null ? { distance: Number(n.distance) } : {}),
             source: String(n.source),
             target: n.target != null ? String(n.target) : undefined
         }));
@@ -128,7 +128,6 @@ export function buildContextPack(input) {
         current = pack();
     }
 
-    // Still over budget: trim project instructions (never source or glossary).
     if (current.usedTokens > budget && projectInstructions) {
         const overflow = current.usedTokens - budget;
         const trimChars = Math.min(projectInstructions.length, overflow * 4 + 32);

@@ -13,7 +13,7 @@ import {
     stopPretranslateJob
 } from '../core/ai/aiJobRunner.js';
 import { formatEtaMinutes } from '../core/ai/aiJobPlan.js';
-import { markAiCloudSlowSeen } from '../core/ai/aiCloudRisk.js';
+import { WEBGPU_ENGINE_STATE_EVENT, getWebGpuEngineState } from '../core/ai/providers/webgpu.js';
 import { showAiInlineError } from './inlineNotice.js';
 import { confirmAsync } from '../core/fileManager.js';
 import {
@@ -118,6 +118,11 @@ export function initAiJobLockUi() {
     subscribeAiJobLock(() => {
         void refreshAiJobLockUi();
     });
+    document.addEventListener(WEBGPU_ENGINE_STATE_EVENT, () => {
+        if (isCurrentAiJobLocked()) {
+            void refreshAiJobLockUi();
+        }
+    });
     document.getElementById('ai-job-lock-banner')?.addEventListener('click', (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
@@ -207,11 +212,13 @@ export async function refreshAiJobLockUi() {
     banner.classList.toggle('is-running', snap.status === 'running' || snap.status === 'preparing');
     banner.classList.toggle('is-waiting', waiting);
 
-    const statusLabel = waiting
-        ? t('ai_job_status_waiting')
-        : t(`ai_job_status_${snap.status}`) !== `ai_job_status_${snap.status}`
-          ? t(`ai_job_status_${snap.status}`)
-          : snap.status;
+    const statusLabel = getWebGpuEngineState().state === 'warming'
+        ? t('ai_webgpu_status_warming')
+        : waiting
+          ? t('ai_job_status_waiting')
+          : t(`ai_job_status_${snap.status}`) !== `ai_job_status_${snap.status}`
+            ? t(`ai_job_status_${snap.status}`)
+            : snap.status;
 
     const columns = document.createElement('div');
     columns.className = 'ai-job-lock-banner-columns';
@@ -256,7 +263,6 @@ export async function refreshAiJobLockUi() {
 
     clearWaitCountdown();
     if (waiting) {
-        markAiCloudSlowSeen();
         const waitHint = document.createElement('p');
         waitHint.className = 'ai-job-lock-banner-wait';
         waitHint.id = 'ai-job-wait-hint';

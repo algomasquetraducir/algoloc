@@ -534,7 +534,7 @@ function isBlockingModalOpen() {
         'changelogModal',
         'aboutModal',
         'charCountModal',
-        'aiSetupWizardModal'
+        'lmStudioModal'
     ];
     return modalIds.some((id) => !document.getElementById(id)?.classList.contains('hidden'));
 }

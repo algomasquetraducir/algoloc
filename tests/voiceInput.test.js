@@ -390,6 +390,112 @@ console.log('\nbuildVoiceEditPrompt');
     assertEqual(dictatePrompt.sourceTokens.length, 0, 'clean-dictation tracks 0 tag tokens');
 }
 
+console.log('\nvoiceEditGuards');
+{
+    const {
+        tryApplyDeterministicVoiceReplace,
+        formatVoiceInstructionForPrompt,
+        validateVoicePostEditOutput
+    } = await import('../src/core/ai/voiceEditGuards.js');
+
+    const longEs = 'Tu progreso se guarda automáticamente en este navegador (hasta 5 proyectos recientes), así que puedes cerrar la pestaña y retomar donde lo dejaste.';
+    const esReplaced = tryApplyDeterministicVoiceReplace(longEs, 'Cambia tu progreso por esto es una prueba.');
+    assertEqual(
+        esReplaced?.text,
+        'Esto es una prueba se guarda automáticamente en este navegador (hasta 5 proyectos recientes), así que puedes cerrar la pestaña y retomar donde lo dejaste.',
+        'deterministic ES replace preserves leading capitalization and full remainder'
+    );
+
+    const taggedEs = 'Guarda tu <b>proyecto</b> en tu ordenador.';
+    const taggedReplaced = tryApplyDeterministicVoiceReplace(taggedEs, 'cambia ordenador por equipo');
+    assertEqual(
+        taggedReplaced?.text,
+        'Guarda tu <b>proyecto</b> en tu equipo.',
+        'deterministic replace keeps inline tags intact'
+    );
+
+    const enReplaced = tryApplyDeterministicVoiceReplace('Save your computer settings.', 'Replace computer with laptop');
+    assertEqual(
+        enReplaced?.text,
+        'Save your laptop settings.',
+        'deterministic EN replace works'
+    );
+
+    assertEqual(
+        tryApplyDeterministicVoiceReplace(taggedEs, 'cambia <b> por <i>'),
+        null,
+        'deterministic replace skips matches inside inline tags'
+    );
+    assertEqual(
+        tryApplyDeterministicVoiceReplace('Guarda tu archivo y tu archivo local.', 'cambia archivo por documento'),
+        null,
+        'deterministic replace falls back to LLM on 2+ occurrences'
+    );
+    assertEqual(
+        tryApplyDeterministicVoiceReplace('Guarda tu progreso.', 'cambia pro por algo'),
+        null,
+        'deterministic replace respects Unicode word boundaries'
+    );
+    assertEqual(
+        tryApplyDeterministicVoiceReplace(longEs, 'cambia tu progreso por... no, mejor esto es una prueba'),
+        null,
+        'deterministic replace skips self-corrections'
+    );
+
+    assertEqual(
+        formatVoiceInstructionForPrompt('Guarda tu archivo y tu archivo local.', 'cambia archivo por documento'),
+        'Cambia "archivo" por "documento".',
+        'formatVoiceInstructionForPrompt quotes unquoted multi-occurrence replace command'
+    );
+    assertEqual(
+        formatVoiceInstructionForPrompt(longEs, 'hazlo más formal'),
+        'hazlo más formal',
+        'formatVoiceInstructionForPrompt leaves non-replace commands untouched'
+    );
+
+    const leakCheck = validateVoicePostEditOutput({
+        currentTarget: longEs,
+        spokenText: 'Cambia tu progreso por esto es una prueba.',
+        candidateText: 'CURRENT_TARGET:\nTu progreso es esto es una prueba'
+    });
+    assert(!leakCheck.ok && leakCheck.reason === 'prompt_header_leak', 'rejects CURRENT_TARGET: leak');
+
+    const echoCheck = validateVoicePostEditOutput({
+        currentTarget: longEs,
+        spokenText: 'Cambia tu progreso por esto es una prueba.',
+        candidateText: 'cambia tu progreso por esto es una prueba'
+    });
+    assert(!echoCheck.ok && echoCheck.reason === 'echoed_instruction', 'rejects punctuation-differing echoed instruction');
+
+    const appendedCheck = validateVoicePostEditOutput({
+        currentTarget: longEs,
+        spokenText: 'Cambia tu progreso por esto es una prueba.',
+        candidateText: `${longEs} Cambia tu progreso por esto es una prueba.`
+    });
+    assert(!appendedCheck.ok && appendedCheck.reason === 'echoed_instruction', 'rejects appended spoken instruction');
+
+    const truncCheck = validateVoicePostEditOutput({
+        currentTarget: longEs,
+        spokenText: 'Cambia tu progreso por esto es una prueba.',
+        candidateText: 'Tu progreso es esto es una prueba.'
+    });
+    assert(!truncCheck.ok && truncCheck.reason === 'unexpected_truncation', 'rejects 34-char truncation of 149-char segment');
+
+    const shortenCheck = validateVoicePostEditOutput({
+        currentTarget: longEs,
+        spokenText: 'Acórtalo mucho para un botón',
+        candidateText: 'Tu progreso se guarda.'
+    });
+    assert(shortenCheck.ok, 'allows short output when user explicitly asks to shorten');
+
+    const validEditCheck = validateVoicePostEditOutput({
+        currentTarget: longEs,
+        spokenText: 'Cambia tu progreso por esto es una prueba.',
+        candidateText: 'Esto es una prueba se guarda automáticamente en este navegador (hasta 5 proyectos recientes), así que puedes cerrar la pestaña y retomar donde lo dejaste.'
+    });
+    assert(validEditCheck.ok, 'accepts valid full edited segment');
+}
+
 console.log('\ncspPolicy for Voice');
 {
     const csp = buildProductionCsp();

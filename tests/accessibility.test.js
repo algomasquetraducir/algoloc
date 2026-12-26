@@ -307,6 +307,22 @@ console.log('\n6. index.html ARIA structure + tablist & menu keyboard navigation
     document.body.appendChild(paneRight);
 
     assert(Boolean(shellDoc.getElementById('editor-segment-announcer')), 'index.html includes #editor-segment-announcer');
+    assert(!shellDoc.getElementById('aiSetupWizardModal'), 'index.html removed legacy #aiSetupWizardModal');
+    const lmModal = shellDoc.getElementById('lmStudioModal');
+    assert(
+        lmModal?.getAttribute('role') === 'dialog' &&
+            lmModal?.getAttribute('aria-modal') === 'true' &&
+            lmModal?.getAttribute('aria-labelledby') === 'lmStudioModalTitle',
+        'index.html #lmStudioModal has dialog ARIA contract'
+    );
+    assert(Boolean(shellDoc.getElementById('settingsLocalStorageSection')), 'index.html includes #settingsLocalStorageSection');
+    assert(
+        Boolean(shellDoc.getElementById('settingsDeleteGemmaBtn')?.getAttribute('aria-label')) &&
+            Boolean(shellDoc.getElementById('settingsDeleteWhisperBtn')?.getAttribute('aria-label')) &&
+            shellDoc.getElementById('settingsDeleteGemmaBtn')?.getAttribute('aria-label') !==
+                shellDoc.getElementById('settingsDeleteWhisperBtn')?.getAttribute('aria-label'),
+        'settings Delete Gemma and Delete Whisper buttons have disambiguated aria-labels'
+    );
     assertEqual(paneRight.querySelector('#tab-tm-glos')?.getAttribute('role'), 'tabpanel', '#tab-tm-glos has role="tabpanel"');
     assertEqual(paneRight.querySelector('#tab-btn-tm-glossary')?.getAttribute('aria-controls'), 'tab-tm-glos', 'TM tab controls #tab-tm-glos');
     assertEqual(paneRight.querySelector('#tab-qa')?.getAttribute('aria-labelledby'), 'tab-btn-qa', '#tab-qa labelledby tab button');

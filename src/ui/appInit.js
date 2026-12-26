@@ -187,7 +187,7 @@ export async function initAppUI() {
     makeModalDraggable(document.getElementById('shortcutsModal'));
     makeModalDraggable(document.getElementById('settingsModal'));
     makeModalDraggable(document.getElementById('addTermModal'));
-    makeModalDraggable(document.getElementById('aiSetupWizardModal'));
+    makeModalDraggable(document.getElementById('lmStudioModal'));
     initResourceWindows();
     initScreenshotRoom();
     initCharCountDialog();

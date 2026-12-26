@@ -1,5 +1,6 @@
 // src/ui/settings.js
-// Settings panel — interface language, custom .po/.json loader, default language pair, and display preferences.
+// Settings panel — interface language, custom .po/.json loader, default language pair,
+// display preferences, Voice, and unified Downloaded AI & Voice models storage manager.
 
 import {
     t,
@@ -19,7 +20,7 @@ import {
     removeSavedCustomLocale
 } from '../core/localePrefs.js';
 import { getState } from '../core/state.js';
-import { showMessage, downloadBlob } from '../core/fileManager.js';
+import { showMessage, downloadBlob, confirmAsync } from '../core/fileManager.js';
 import { showToast } from './toast.js';
 import { setLanguage, syncLanguagePickers } from './interface.js';
 import { getDefaultLangPair, setDefaultLangPair, normalizeLangCode } from '../core/langDefaults.js';
@@ -37,6 +38,14 @@ import {
     setVoiceLangPref,
     isVoiceSupportedOrigin
 } from '../core/voice/voicePrefs.js';
+import {
+    inspectLocalModelStorage,
+    deleteGemmaModelStorage,
+    deleteWhisperModelStorage,
+    deleteAllLocalModelStorage,
+    formatStorageBytes,
+    LOCAL_STORAGE_CHANGED_EVENT
+} from '../core/localModelStorage.js';
 
 export { getDefaultLangPair, setDefaultLangPair } from '../core/langDefaults.js';
 
@@ -73,6 +82,7 @@ export function refreshSettingsModalLanguage() {
         setListPickerOptions(voiceLangPicker, buildVoiceLangOptions());
         voiceLangPicker.value = currentValue;
     }
+    void refreshSettingsLocalStorageUi();
 }
 
 /**
@@ -113,6 +123,63 @@ function syncVoiceLangFieldState(enabled) {
     const select = voiceLangField.querySelector('select');
     if (select instanceof HTMLSelectElement) {
         select.disabled = !enabled;
+    }
+}
+
+/**
+ * Refreshes the unified Downloaded AI & Voice models section inside Preferences.
+ */
+export async function refreshSettingsLocalStorageUi() {
+    const sectionEl = document.getElementById('settingsLocalStorageSection');
+    const emptyEl = document.getElementById('settingsStorageEmpty');
+    const rowsEl = document.getElementById('settingsStorageRows');
+    const footerEl = document.getElementById('settingsStorageFooter');
+    const gemmaSizeEl = document.getElementById('settingsStorageGemmaSize');
+    const whisperSizeEl = document.getElementById('settingsStorageWhisperSize');
+    const totalEl = document.getElementById('settingsStorageTotal');
+    const deleteGemmaBtn = document.getElementById('settingsDeleteGemmaBtn');
+    const deleteWhisperBtn = document.getElementById('settingsDeleteWhisperBtn');
+    const deleteAllBtn = document.getElementById('settingsDeleteAllModelsBtn');
+    if (!gemmaSizeEl || !whisperSizeEl || !totalEl) return;
+
+    const lang = document.documentElement.lang || 'en';
+    const report = await inspectLocalModelStorage();
+    const hasGemma = report.gemma.totalBytes > 0;
+    const hasWhisper = Boolean(report.whisper.cached) || report.whisper.totalBytes > 0;
+    const hasAny = hasGemma || hasWhisper;
+
+    if (emptyEl) emptyEl.hidden = hasAny;
+    if (rowsEl) rowsEl.hidden = !hasAny;
+    if (footerEl) footerEl.hidden = !hasAny;
+    sectionEl?.classList.toggle('is-empty', !hasAny);
+
+    if (hasGemma) {
+        const names = report.gemma.models.map((m) => m.displayName).join(', ');
+        gemmaSizeEl.textContent = `${formatStorageBytes(report.gemma.totalBytes, lang)}${names ? ` · ${names}` : ''}`;
+    } else {
+        gemmaSizeEl.textContent = t('settings_storage_not_downloaded');
+    }
+
+    if (hasWhisper) {
+        whisperSizeEl.textContent = report.whisper.totalBytes > 0
+            ? formatStorageBytes(report.whisper.totalBytes, lang)
+            : t('settings_storage_downloaded');
+    } else {
+        whisperSizeEl.textContent = t('settings_storage_not_downloaded');
+    }
+
+    totalEl.textContent = t('settings_storage_total', {
+        size: formatStorageBytes(report.totalBytes, lang)
+    });
+
+    if (deleteGemmaBtn instanceof HTMLButtonElement) {
+        deleteGemmaBtn.disabled = !hasGemma;
+    }
+    if (deleteWhisperBtn instanceof HTMLButtonElement) {
+        deleteWhisperBtn.disabled = !hasWhisper;
+    }
+    if (deleteAllBtn instanceof HTMLButtonElement) {
+        deleteAllBtn.disabled = !hasAny;
     }
 }
 
@@ -171,6 +238,7 @@ export function openSettingsModal() {
         voiceLangPicker.value = getVoiceLangPref();
     }
 
+    void refreshSettingsLocalStorageUi();
     modal.classList.remove('hidden');
 }
 
@@ -217,7 +285,7 @@ async function handleCustomLocaleFile(file) {
     }
 }
 
-/** Wires Settings menu button, custom UI language loader, and modal save/cancel/close actions. */
+/** Wires Settings menu button, custom UI language loader, local model storage buttons, and modal actions. */
 export function initSettingsUI() {
     const uiLangHost = document.getElementById('settingsUiLanguage');
     if (uiLangHost) {
@@ -250,6 +318,48 @@ export function initSettingsUI() {
     document.getElementById('settingsVoiceEnabled')?.addEventListener('change', (event) => {
         const checked = event.target instanceof HTMLInputElement ? event.target.checked : false;
         syncVoiceLangFieldState(checked);
+    });
+
+    document.getElementById('settingsDeleteGemmaBtn')?.addEventListener('click', async () => {
+        const ok = await confirmAsync(t('settings_storage_delete_gemma_confirm'), {
+            primaryLabel: t('settings_storage_delete_btn'),
+            secondaryLabel: t('cancel_button')
+        });
+        if (!ok) return;
+        await deleteGemmaModelStorage(undefined);
+        document.dispatchEvent(new CustomEvent('algoloc:ai-connected-change'));
+        showToast(t('settings_storage_deleted_toast'), { durationMs: 3200 });
+        await refreshSettingsLocalStorageUi();
+    });
+
+    document.getElementById('settingsDeleteWhisperBtn')?.addEventListener('click', async () => {
+        const ok = await confirmAsync(t('settings_storage_delete_whisper_confirm'), {
+            primaryLabel: t('settings_storage_delete_btn'),
+            secondaryLabel: t('cancel_button')
+        });
+        if (!ok) return;
+        await deleteWhisperModelStorage();
+        showToast(t('settings_storage_deleted_toast'), { durationMs: 3200 });
+        await refreshSettingsLocalStorageUi();
+    });
+
+    document.getElementById('settingsDeleteAllModelsBtn')?.addEventListener('click', async () => {
+        const ok = await confirmAsync(t('settings_storage_delete_all_confirm'), {
+            primaryLabel: t('settings_storage_delete_all_btn'),
+            secondaryLabel: t('cancel_button')
+        });
+        if (!ok) return;
+        await deleteAllLocalModelStorage();
+        document.dispatchEvent(new CustomEvent('algoloc:ai-connected-change'));
+        showToast(t('settings_storage_deleted_toast'), { durationMs: 3200 });
+        await refreshSettingsLocalStorageUi();
+    });
+
+    document.addEventListener(LOCAL_STORAGE_CHANGED_EVENT, () => {
+        const modal = document.getElementById('settingsModal');
+        if (modal && !modal.classList.contains('hidden')) {
+            void refreshSettingsLocalStorageUi();
+        }
     });
 
     const closeModal = () => {

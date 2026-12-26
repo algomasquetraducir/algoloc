@@ -1,13 +1,49 @@
 // AI draft validation gate: placeholders → restore → exact tokens → integrity → sanity.
 
 import { exactInlineTokensMatch } from './exactInlineTokens.js';
-import { restoreInlineTokens } from './placeholders.js';
+import { restoreInlineTokens, restoreInlineTokensLoose } from './placeholders.js';
+import { extractTags } from '../inlineTokens.js';
 import { validateTagIntegrity } from '../tags/tagIntegrity.js';
 import { DEFAULT_TAG_PROFILE } from '../tags/tagProfiles.js';
 
 /**
- * @typedef {'empty'|'source_echo'|'json_leak'|'control_chars'|'length_ratio'|'placeholder'|'exact_tokens'|'tag_integrity'} AiValidateCode
+ * @typedef {'empty'|'source_echo'|'json_leak'|'control_chars'|'length_ratio'|'placeholder'|'exact_tokens'|'tag_integrity'|'empty_tag_pair'} AiValidateCode
  */
+
+/**
+ * Counts matched paired inline tags that contain only whitespace (e.g. `<color=orange></color>`).
+ * @param {string} text
+ * @param {import('../tags/tagProfiles.js').TagProfile} profile
+ * @returns {number}
+ */
+export function countEmptyPairedTags(text, profile) {
+    const raw = String(text ?? '');
+    if (!raw) return 0;
+    const tags = extractTags(raw, profile);
+    /** @type {Array<{ tagName: string, endIndex: number }>} */
+    const stack = [];
+    let emptyCount = 0;
+
+    for (const tag of tags) {
+        if (tag.kind === 'self-closing' || tag.kind === 'var') continue;
+        if (tag.kind === 'tag-open' || tag.kind === 'format-open') {
+            stack.push({ tagName: tag.tagName || '', endIndex: tag.index + tag.token.length });
+            continue;
+        }
+        if (tag.kind === 'tag-close' || tag.kind === 'format-close') {
+            const name = tag.tagName || '';
+            if (!stack.length) continue;
+            const top = stack[stack.length - 1];
+            if (top.tagName === name) {
+                stack.pop();
+                if (!raw.slice(top.endIndex, tag.index).trim()) {
+                    emptyCount += 1;
+                }
+            }
+        }
+    }
+    return emptyCount;
+}
 
 /**
  * @typedef {{ code: AiValidateCode, severity: 'error'|'warning', detail?: string }} AiValidateIssue
@@ -65,18 +101,37 @@ export function validateAiCandidate(input) {
         if (!literalTagsAlreadyMatch) {
             const restored = restoreInlineTokens(text, input.placeholderMap);
             if (!restored.ok) {
-                for (const err of restored.errors) {
-                    issues.push({ code: 'placeholder', severity: 'error', detail: err });
+                const looselyRestored = restoreInlineTokensLoose(text, input.placeholderMap);
+                const mixedTagsValid =
+                    hasMaskedPlaceholders &&
+                    !/\u27E6LVTAG\d+\u27E7/.test(looselyRestored) &&
+                    exactInlineTokensMatch(source, looselyRestored, profile) &&
+                    validateTagIntegrity(looselyRestored, profile).valid;
+                if (mixedTagsValid) {
+                    text = looselyRestored;
+                } else {
+                    for (const err of restored.errors) {
+                        issues.push({ code: 'placeholder', severity: 'error', detail: err });
+                    }
+                    return {
+                        ok: false,
+                        publishable: false,
+                        text,
+                        issues
+                    };
                 }
-                return {
-                    ok: false,
-                    publishable: false,
-                    text,
-                    issues
-                };
+            } else {
+                text = restored.text;
             }
-            text = restored.text;
         }
+    }
+
+    if (/\u27E6LVTAG[^\u27E7]*\u27E7/i.test(text)) {
+        issues.push({
+            code: 'placeholder',
+            severity: 'error',
+            detail: 'stray_placeholder'
+        });
     }
 
     const sanity = runAiSanityChecks({ source, candidate: text, ...ratioOpts(input) });
@@ -97,6 +152,12 @@ export function validateAiCandidate(input) {
             severity: 'error',
             detail: integrity.issues.map((i) => i.kind).join(',')
         });
+    } else if (countEmptyPairedTags(text, profile) > countEmptyPairedTags(source, profile)) {
+        issues.push({
+            code: 'empty_tag_pair',
+            severity: 'error',
+            detail: 'A paired inline tag was left empty instead of wrapping translated text.'
+        });
     }
 
     const hasError = issues.some((i) => i.severity === 'error');
@@ -113,6 +174,7 @@ export const RETRYABLE_AI_VALIDATE_CODES = Object.freeze([
     'placeholder',
     'exact_tokens',
     'tag_integrity',
+    'empty_tag_pair',
     'empty',
     'source_echo'
 ]);
@@ -139,14 +201,22 @@ export function isRetryableAiValidationIssues(issues) {
 export function buildValidationRetryHint(placeholderMap, issues) {
     const errors = Array.isArray(issues) ? issues.filter((i) => i.severity === 'error') : [];
     if (!errors.length) return '';
+    const hasEmptyTagPair = errors.some((i) => i.code === 'empty_tag_pair');
     const hasTagIssue = errors.some((i) =>
         ['placeholder', 'exact_tokens', 'tag_integrity'].includes(i.code)
     );
     const expected = placeholderMap
         ? [...placeholderMap.keys()].filter((k) => k.startsWith('\u27E6'))
         : [];
+    if (hasEmptyTagPair) {
+        const listPart = expected.length ? ` Expected placeholders in order: ${expected.join(', ')}.` : '';
+        return `Your previous draft left a paired tag empty (e.g. \u27E6LVTAG0\u27E7\u27E6LVTAG1\u27E7). Wrap the translated words inside every paired placeholder.${listPart}`;
+    }
     if (hasTagIssue && expected.length) {
         return `Your previous draft broke inline placeholders. Keep these exact placeholders unchanged and in order: ${expected.join(', ')}.`;
+    }
+    if (hasTagIssue && !expected.length) {
+        return 'Your previous draft included an internal placeholder token. Output only the plain translated text with no placeholder tokens.';
     }
     if (errors.some((i) => i.code === 'empty')) {
         return 'Your previous draft was empty. Return the translated text only.';

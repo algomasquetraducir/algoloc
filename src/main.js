@@ -7,6 +7,7 @@ import { applyVoiceEnabledBodyClass } from './core/voice/voicePrefs.js';
 import { getState } from './core/state.js';
 import { registerCustomLocale } from './core/i18n.js';
 import { getSavedUiLanguage, loadSavedCustomLocale } from './core/localePrefs.js';
+import { migrateLegacyAiSettings } from './core/aiSettings.js';
 
 applyTextSize();
 applyTheme();
@@ -16,14 +17,11 @@ import { openStartFiles } from './ui/openStartFiles.js';
 import { openDatabase } from './core/db.js';
 import { initAppUI } from './ui/appInit.js';
 import { initAppRouter, markAppReady } from './ui/app.js';
-import { handleOpenRouterOAuthReturn } from './ui/aiPanel.js';
-import { relayOpenRouterOAuthPopupIfNeeded } from './core/ai/openrouterAuth.js';
 import { installGlobalErrorHandlers, runSafe, ErrorContext } from './core/errorBoundary.js';
 import { getListPickerRoot, replaceSelectWithListPicker } from './ui/listPicker.js';
 import { checkDeployedBuildVersion } from './core/buildVersion.js';
 
 document.addEventListener('DOMContentLoaded', () => {
-    if (relayOpenRouterOAuthPopupIfNeeded()) return;
     installGlobalErrorHandlers();
     void checkDeployedBuildVersion();
 
@@ -45,6 +43,8 @@ document.addEventListener('DOMContentLoaded', () => {
             applyVoiceEnabledBodyClass();
             bindThemeToggle();
 
+            migrateLegacyAiSettings();
+
             initAppRouter();
 
             document.getElementById('ui-language-selector')?.addEventListener('change', (event) => {
@@ -54,7 +54,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
             await openDatabase();
             await initAppUI();
-            await handleOpenRouterOAuthReturn();
 
             document.getElementById('sourceFile')?.addEventListener('change', async (event) => {
                 const files = event.target.files;

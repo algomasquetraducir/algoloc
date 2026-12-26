@@ -177,6 +177,41 @@ console.log('\nsnapshot segment note mapping');
     assertEqual(mapped.note, 'saved note', 'snapshot note normalized on restore');
 }
 
+console.log('\nisValidAlgolocZipBytes');
+{
+    const { default: JSZip } = await import('jszip');
+    const { ALGOLOC_VERSION, isValidAlgolocZipBytes } = await import('../src/core/algolocSchema.js');
+
+    const goodZip = new JSZip();
+    goodZip.file(
+        'project.json',
+        JSON.stringify({
+            version: ALGOLOC_VERSION,
+            project: { name: 'a.po', format: 'po' },
+            segments: [],
+            documentBlocks: []
+        })
+    );
+    assertEqual(await isValidAlgolocZipBytes(await goodZip.generateAsync({ type: 'uint8array' })), true, 'accepts valid algoloc zip');
+
+    const noProjectZip = new JSZip();
+    noProjectZip.file('hello.txt', 'hi');
+    assertEqual(await isValidAlgolocZipBytes(await noProjectZip.generateAsync({ type: 'uint8array' })), false, 'rejects zip without project.json');
+
+    const bogusZip = new JSZip();
+    bogusZip.file('project.json', JSON.stringify({ foo: 'bar' }));
+    assertEqual(await isValidAlgolocZipBytes(await bogusZip.generateAsync({ type: 'uint8array' })), false, 'rejects zip with bogus project.json');
+
+    const wrongVerZip = new JSZip();
+    wrongVerZip.file(
+        'project.json',
+        JSON.stringify({ version: 1, project: { format: 'po' }, segments: [], documentBlocks: [] })
+    );
+    assertEqual(await isValidAlgolocZipBytes(await wrongVerZip.generateAsync({ type: 'uint8array' })), false, 'rejects zip with unsupported schema version');
+
+    assertEqual(await isValidAlgolocZipBytes(new Uint8Array([1, 2, 3, 4])), false, 'rejects corrupt non-zip bytes');
+}
+
 console.log(`\n${'─'.repeat(40)}`);
 console.log(`Project store tests: ${passed}/${total} passed${failed ? `, ${failed} FAILED` : ''}`);
 

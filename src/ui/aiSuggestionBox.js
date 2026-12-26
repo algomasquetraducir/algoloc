@@ -1,4 +1,6 @@
-// Inline AI suggestion box: segment-anchored Translate / Alternatives (AI mode).
+// src/ui/aiSuggestionBox.js
+// Inline single-card AI suggestion box with live token streaming (real inline tag chips),
+// "Another version" + Previous/Next history, Shorten, and Refine.
 
 import { t, tp } from '../core/i18n.js';
 import { getState } from '../core/state.js';
@@ -7,20 +9,20 @@ import {
     getAiLocalModelUnloaded,
     setAiLocalModelUnloaded
 } from '../core/aiSettings.js';
+import { WEBGPU_ENGINE_STATE_EVENT, getWebGpuEngineState } from '../core/ai/providers/webgpu.js';
 import { getProjectAiPreferences } from '../core/projectStore.js';
 import { hashForAiMeta } from '../core/ai/segmentTranslate.js';
 import {
     applyAiCandidateToActiveSegment,
     runSegmentAi,
-    runSegmentAssist
+    runSegmentRewrite
 } from './aiSegmentActions.js';
 import {
     subscribeAiJobLock,
     isCurrentAiJobLocked
 } from '../core/ai/aiJobLockStore.js';
 import { formatShortcut, defaultShortcutConfig } from '../core/shortcutRegistry.js';
-import { renderInlineTokens, getEditorTagProfile, extractTags } from '../core/inlineTokens.js';
-import { parseExplainSections, shouldShowTagsSection } from './aiExplainFormat.js';
+import { renderInlineTokens, getEditorTagProfile } from '../core/inlineTokens.js';
 import { getTargetEditorRenderOptions } from './tagEditor.js';
 import {
     computeSuggestionBoxRect,
@@ -32,10 +34,9 @@ import {
     AI_SUGGESTION_PLACEMENT_HEIGHT
 } from './aiSuggestionGeometry.js';
 import { createAiBusySpinner } from './aiDomHelpers.js';
-import { buildTipCharacterBlock } from './brandCharacters.js';
 import { isFocusOnEditorChrome, restoreSegmentTargetFocus } from './editorFocus.js';
 
-const OPEN_DEBOUNCE_MS = 250;
+const OPEN_DEBOUNCE_MS = 180;
 const STILL_THINKING_MS = 10000;
 const ASSIST_TIMEOUT_MS = 60000;
 const BOX_ID = 'ai-suggestion-box';
@@ -47,17 +48,25 @@ let anchorRow = null;
 /** @type {{ source: string, blockId: number, sentenceIndex: number, segmentId: number|null, validated: boolean } | null} */
 let activeSegment = null;
 
-/** @type {import('./aiSegmentActions.js').AiCandidateCard[]} */
-let candidates = [];
-/** @type {object|null} */
-let lastAiMeta = null;
-/** @type {ReturnType<import('../core/ai/segmentTranslate.js').summarizeContextPack> | null} */
-let lastSummary = null;
+/**
+ * @typedef {{
+ *   text: string,
+ *   issues: import('../core/ai/aiValidate.js').AiValidateIssue[],
+ *   aiMeta: object|null,
+ *   charCountContext: { previous: number, limit: number|null }|null
+ * }} DraftHistoryItem
+ */
+
+/** @type {DraftHistoryItem[]} */
+let draftHistory = [];
+let historyIndex = -1;
 
 let busy = false;
+/** @type {''|'translate'|'variant'|'retry'|'shorten'|'shorten-retry'|'refine'} */
 let busyMode = '';
+let warmingEngine = false;
 let lastError = '';
-/** @type {''|'translate'|'alternatives'|'shorten'|'refine'|'explain'} */
+/** @type {''|'translate'|'variant'|'shorten'|'refine'} */
 let lastFailedAction = '';
 /** @type {AbortController|null} */
 let abortController = null;
@@ -71,9 +80,7 @@ let stillThinking = false;
 let openDebounceTimer = null;
 /** @type {number|null} */
 let rafPos = null;
-/** When a rAF is queued, false means the frame should do a full (open/resize) layout. */
 let rafFollowRow = true;
-/** Placement chosen on first open; kept until close (scroll/resize/draft must not flip). */
 /** @type {'below'|'above'|null} */
 let lockedPlacement = null;
 /** @type {ResizeObserver|null} */
@@ -81,57 +88,28 @@ let editorResizeObserver = null;
 let inited = false;
 let boxOpen = false;
 
-/**
- * @typedef {{
- *   candidates: import('./aiSegmentActions.js').AiCandidateCard[],
- *   aiMeta: object|null,
- *   summary: ReturnType<import('../core/ai/segmentTranslate.js').summarizeContextPack>|null,
- *   charCountContext?: { previous: number, limit: number }|null
- * }} SuggestionCacheEntry
- */
-
-/** @type {number|null} Preserved Shorten max across re-renders. */
+/** @type {number|null} */
 let shortenMaxDraft = null;
-
-/**
- * @typedef {{
- *   candidates: import('./aiSegmentActions.js').AiCandidateCard[],
- *   aiMeta: object|null,
- *   summary: ReturnType<import('../core/ai/segmentTranslate.js').summarizeContextPack>|null,
- *   shortenMaxDraft: number|null
- * }} ShortenUndoSnapshot
- */
-
-/** @type {ShortenUndoSnapshot|null} */
-let preShortenSnapshot = null;
-
-/** @type {{ previous: number, limit: number }|null} */
-let charCountContext = null;
-
-/** One-shot Explain answer for the open box (not applied). */
-let explainText = '';
-/** Explain-only error; stays under the draft, not in the translate live slot. */
-let explainError = '';
 let refineDraft = '';
 
-/** @type {Map<string, SuggestionCacheEntry>} */
+/** @type {Map<string, { history: DraftHistoryItem[], index: number, summary: any }>} */
 const sessionCache = new Map();
 
-/**
- * @returns {boolean}
- */
+function currentDraft() {
+    if (historyIndex >= 0 && historyIndex < draftHistory.length) {
+        return draftHistory[historyIndex];
+    }
+    return null;
+}
+
 export function isSuggestionBoxBusy() {
     return busy;
 }
 
-/**
- * @returns {boolean}
- */
 export function isSuggestionBoxOpen() {
     return boxOpen;
 }
 
-/** One-time wiring for the floating suggestion box. */
 export function initAiSuggestionBox() {
     if (inited) return;
     inited = true;
@@ -156,6 +134,16 @@ export function initAiSuggestionBox() {
         editorResizeObserver.observe(center);
     }
 
+    document.addEventListener(WEBGPU_ENGINE_STATE_EVENT, (event) => {
+        if (!boxOpen || !busy) return;
+        const st = event?.detail?.state;
+        const nextWarm = st === 'warming';
+        if (nextWarm !== warmingEngine) {
+            warmingEngine = nextWarm;
+            renderBoxBody();
+        }
+    });
+
     subscribeAiJobLock(() => {
         if (isCurrentAiJobLocked() && boxOpen) {
             closeSuggestionBox();
@@ -169,11 +157,6 @@ export function initAiSuggestionBox() {
     });
 }
 
-/**
- * Opens the box for a segment row (or toggles closed if already open on that row).
- * @param {HTMLElement} row
- * @param {{ forceTranslateAgain?: boolean, skipToggle?: boolean }} [options]
- */
 export async function openSuggestionBoxForRow(row, options = {}) {
     if (!(row instanceof HTMLElement)) return;
     if (!canOpenSuggestionBox()) return;
@@ -212,27 +195,20 @@ export async function openSuggestionBoxForRow(row, options = {}) {
     row.querySelector('[data-action="open-ai-suggestion"]')?.blur();
 
     if (options.forceTranslateAgain) {
-        await runTranslate('translate', { bypassCache: true });
+        await runTranslate({ bypassCache: true });
         return;
     }
 
     const cacheKey = await buildCacheKeyForActive();
     const cached = cacheKey ? sessionCache.get(cacheKey) : null;
-    if (cached) {
-        candidates = cached.candidates.slice();
-        lastAiMeta = cached.aiMeta;
-        lastSummary = cached.summary;
+    if (cached && cached.history.length) {
+        draftHistory = cached.history.map((item) => ({ ...item }));
+        historyIndex = Math.min(Math.max(0, cached.index), draftHistory.length - 1);
         lastError = '';
         lastFailedAction = '';
         busy = false;
         busyMode = '';
         shortenMaxDraft = null;
-        preShortenSnapshot = null;
-        charCountContext = cached.charCountContext
-            ? { previous: cached.charCountContext.previous, limit: cached.charCountContext.limit }
-            : null;
-        explainText = '';
-        explainError = '';
         refineDraft = '';
         renderBoxBody();
         emitBusyChange();
@@ -242,30 +218,22 @@ export async function openSuggestionBoxForRow(row, options = {}) {
     clearOpenDebounce();
     busy = true;
     busyMode = 'translate';
+    warmingEngine = getWebGpuEngineState().state === 'warming';
     lastError = '';
     lastFailedAction = '';
-    candidates = [];
-    lastAiMeta = null;
-    lastSummary = null;
-    preShortenSnapshot = null;
-    charCountContext = null;
-    explainText = '';
-    explainError = '';
+    draftHistory = [];
+    historyIndex = -1;
     refineDraft = '';
     renderBoxBody();
     emitBusyChange();
 
     openDebounceTimer = setTimeout(() => {
         openDebounceTimer = null;
-        void runTranslate('translate', { bypassCache: false });
+        void runTranslate({ bypassCache: false });
     }, OPEN_DEBOUNCE_MS);
 }
 
-/**
- * Closes the box and aborts any in-flight translate.
- * @param {{ keepBusyAbort?: boolean }} [options]
- */
-export function closeSuggestionBox(options = {}) {
+export function closeSuggestionBox() {
     const row = anchorRow;
     const active = document.activeElement;
     const restoreTarget =
@@ -280,17 +248,12 @@ export function closeSuggestionBox(options = {}) {
     }
     busy = false;
     busyMode = '';
+    warmingEngine = false;
     lastError = '';
     lastFailedAction = '';
-    // Keep candidates in session cache; clear working set so closed-box Apply no-ops.
-    candidates = [];
-    lastAiMeta = null;
-    lastSummary = null;
+    draftHistory = [];
+    historyIndex = -1;
     shortenMaxDraft = null;
-    preShortenSnapshot = null;
-    charCountContext = null;
-    explainText = '';
-    explainError = '';
     refineDraft = '';
 
     if (anchorRow) setTriggerExpanded(anchorRow, false);
@@ -303,15 +266,8 @@ export function closeSuggestionBox(options = {}) {
     if (restoreTarget) {
         queueMicrotask(() => restoreSegmentTargetFocus(row));
     }
-    if (options.keepBusyAbort === false) {
-        /* already aborted above */
-    }
 }
 
-/**
- * Closes when the editor focuses a different segment.
- * @param {{ blockId?: number, sentenceIndex?: number, segmentId?: number|null }} next
- */
 export function closeSuggestionBoxIfSegmentChanged(next) {
     if (!boxOpen || !activeSegment) return;
     const same =
@@ -321,9 +277,6 @@ export function closeSuggestionBoxIfSegmentChanged(next) {
     if (!same) closeSuggestionBox();
 }
 
-/**
- * Shortcut entry: open (or Translate again if already open on the active row).
- */
 export async function translateActiveSegmentWithAi() {
     if (!canOpenSuggestionBox()) return;
     const row =
@@ -343,28 +296,19 @@ export async function translateActiveSegmentWithAi() {
     await openSuggestionBoxForRow(row, { skipToggle: true });
 }
 
-/**
- * Applies the Nth OK candidate while the box is open, then closes.
- * @param {number} index 0-based among offerable candidates
- * @returns {Promise<boolean>}
- */
-export async function applyAiCandidateAtIndex(index) {
+export async function applyAiCandidateAtIndex(index = 0) {
+    if (index !== 0) return false;
     if (!boxOpen || busy || isCurrentAiJobLocked()) return false;
-    const offerable = candidates.filter((card) => card.ok);
-    const card = offerable[index];
-    if (!card?.ok) return false;
+    const draft = currentDraft();
+    if (!draft?.text) return false;
 
-    const applied = await applyAiCandidateToActiveSegment(card.text, lastAiMeta);
+    const applied = await applyAiCandidateToActiveSegment(draft.text, draft.aiMeta);
     if (applied) {
         closeSuggestionBox();
     }
     return applied;
 }
 
-/**
- * Syncs body class used for CSS trigger visibility.
- * @param {boolean} [connected]
- */
 export function syncAiSuggestionTriggers(connected) {
     const ready = connected != null ? connected : isAiReady();
     document.body.classList.toggle('is-ai-connected', ready);
@@ -384,36 +328,18 @@ function ensureBoxElement() {
     if (boxEl) return boxEl;
     const existing = document.getElementById(BOX_ID);
     if (existing instanceof HTMLElement) {
-        const candidates = existing.querySelector('#ai-suggestion-candidates');
-        const footer = existing.querySelector('#ai-suggestion-footer');
-        const nudge = existing.querySelector('#ai-suggestion-nudge');
-        let explainSlot = existing.querySelector('#ai-suggestion-explain-slot');
-        if (!explainSlot && candidates) {
-            explainSlot = document.createElement('div');
-            explainSlot.id = 'ai-suggestion-explain-slot';
-            explainSlot.className = 'ai-suggestion-explain-slot';
-            candidates.after(explainSlot);
-        }
-        if (
-            footer instanceof HTMLElement &&
-            nudge instanceof HTMLElement &&
-            (nudge.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING)
-        ) {
-            nudge.before(footer);
-        }
-        existing.querySelector('#ai-suggestion-hitl')?.remove();
         boxEl = existing;
         bindBoxClicks(boxEl);
         return boxEl;
     }
 
-    const el = document.createElement('div');
-    el.id = BOX_ID;
-    el.className = 'ai-suggestion-box is-hidden';
-    el.setAttribute('hidden', '');
-    el.setAttribute('role', 'region');
-    el.setAttribute('aria-label', t('ai_suggestion_region_aria'));
-    el.innerHTML = `
+    const host = document.createElement('div');
+    host.id = BOX_ID;
+    host.className = 'ai-suggestion-box is-hidden';
+    host.setAttribute('hidden', '');
+    host.setAttribute('role', 'region');
+    host.setAttribute('aria-label', t('ai_suggestion_region_aria'));
+    host.innerHTML = `
       <div class="ai-suggestion-header">
         <h3 class="ai-suggestion-title"></h3>
         <button type="button" class="btn-icon ai-suggestion-close" data-ai-suggestion-action="close" aria-label=""></button>
@@ -421,21 +347,17 @@ function ensureBoxElement() {
       <div class="ai-suggestion-body">
         <div class="ai-suggestion-live" id="ai-suggestion-live"></div>
         <div class="ai-suggestion-candidates" id="ai-suggestion-candidates"></div>
-        <div class="ai-suggestion-explain-slot" id="ai-suggestion-explain-slot"></div>
-        <div class="ai-suggestion-footer" id="ai-suggestion-footer"></div>
         <div class="ai-suggestion-nudge" id="ai-suggestion-nudge"></div>
+        <div class="ai-suggestion-footer" id="ai-suggestion-footer"></div>
       </div>
       <div class="ai-suggestion-caret" aria-hidden="true"></div>
     `;
-    document.body.appendChild(el);
-    boxEl = el;
-    bindBoxClicks(el);
-    return el;
+    document.body.appendChild(host);
+    boxEl = host;
+    bindBoxClicks(host);
+    return host;
 }
 
-/**
- * @param {HTMLElement} host
- */
 function bindBoxClicks(host) {
     host.addEventListener('click', (event) => {
         const target = event.target;
@@ -445,48 +367,29 @@ function bindBoxClicks(host) {
         event.preventDefault();
         event.stopPropagation();
         const action = actionEl.getAttribute('data-ai-suggestion-action');
+
         if (action === 'close') {
             closeSuggestionBox();
-            return;
-        }
-        if (action === 'apply') {
-            const index = Number(
-                actionEl.closest('[data-candidate-index]')?.getAttribute('data-candidate-index')
-            );
-            void applyAiCandidateAtIndex(Number.isFinite(index) ? index : 0);
-            return;
-        }
-        if (action === 'alternatives') {
-            void runTranslate('alternatives', { bypassCache: true });
-            return;
-        }
-        if (action === 'shorten') {
+        } else if (action === 'cancel-stream') {
+            abortController?.abort();
+        } else if (action === 'apply') {
+            void applyAiCandidateAtIndex(0);
+        } else if (action === 'another-version') {
+            void runTranslate({ variant: true, bypassCache: true });
+        } else if (action === 'history-prev') {
+            stepHistory(-1);
+        } else if (action === 'history-next') {
+            stepHistory(1);
+        } else if (action === 'shorten') {
             void runShorten();
-            return;
-        }
-        if (action === 'undo-shorten') {
-            undoLastShorten();
-            return;
-        }
-        if (action === 'shorten-dec') {
+        } else if (action === 'shorten-dec') {
             stepShortenMax(-1);
-            return;
-        }
-        if (action === 'shorten-inc') {
+        } else if (action === 'shorten-inc') {
             stepShortenMax(1);
-            return;
-        }
-        if (action === 'explain') {
-            void runExplain();
-            return;
-        }
-        if (action === 'refine-send') {
+        } else if (action === 'refine-send') {
             void runRefine();
-            return;
-        }
-        if (action === 'retry') {
+        } else if (action === 'retry') {
             void retryLastFailedAction();
-            return;
         }
     });
 
@@ -497,17 +400,31 @@ function bindBoxClicks(host) {
             if (target.value !== digits) target.value = digits;
             const n = Number(digits);
             shortenMaxDraft = Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
-            return;
-        }
-        if (target instanceof HTMLInputElement && target.id === 'ai-suggestion-refine') {
+        } else if (target instanceof HTMLInputElement && target.id === 'ai-suggestion-refine') {
             refineDraft = target.value;
+            const hasText = Boolean(refineDraft.trim());
+            const sendBtn = boxEl?.querySelector('[data-ai-suggestion-action="refine-send"]');
+            if (sendBtn instanceof HTMLButtonElement) {
+                sendBtn.disabled = busy || isCurrentAiJobLocked() || !hasText;
+            }
+            if (hasText && lastError === t('ai_assist_empty_request')) {
+                lastError = '';
+                renderBoxBody();
+                const refocused = boxEl?.querySelector('#ai-suggestion-refine');
+                if (refocused instanceof HTMLInputElement) {
+                    refocused.focus();
+                    const end = refocused.value.length;
+                    refocused.setSelectionRange(end, end);
+                }
+            }
         }
     });
 
     host.addEventListener('focusin', (event) => {
         const target = event.target;
-        if (!(target instanceof HTMLInputElement) || target.id !== 'ai-suggestion-shorten-max') return;
-        target.select();
+        if (target instanceof HTMLInputElement && target.id === 'ai-suggestion-shorten-max') {
+            target.select();
+        }
     });
 
     host.addEventListener('keydown', (event) => {
@@ -516,28 +433,46 @@ function bindBoxClicks(host) {
         if (target instanceof HTMLInputElement && target.id === 'ai-suggestion-shorten-max') {
             event.preventDefault();
             void runShorten();
-            return;
-        }
-        if (target instanceof HTMLInputElement && target.id === 'ai-suggestion-refine') {
+        } else if (target instanceof HTMLInputElement && target.id === 'ai-suggestion-refine') {
             event.preventDefault();
             void runRefine();
         }
     });
 }
 
+function stepHistory(delta) {
+    if (busy || draftHistory.length <= 1) return;
+    const next = Math.min(draftHistory.length - 1, Math.max(0, historyIndex + delta));
+    if (next === historyIndex) return;
+    historyIndex = next;
+    shortenMaxDraft = null;
+    lastError = '';
+    renderBoxBody();
+    void persistOpenSuggestionCache();
+}
+
+function pushDraftHistory(entry) {
+    // Discard any forward entries when branching from an earlier version.
+    if (historyIndex < draftHistory.length - 1) {
+        draftHistory = draftHistory.slice(0, historyIndex + 1);
+    }
+    draftHistory.push(entry);
+    historyIndex = draftHistory.length - 1;
+}
+
 function showBox() {
-    const el = ensureBoxElement();
-    const title = el.querySelector('.ai-suggestion-title');
+    const host = ensureBoxElement();
+    const title = host.querySelector('.ai-suggestion-title');
     if (title) title.textContent = t('ai_suggestion_title');
-    const closeBtn = el.querySelector('.ai-suggestion-close');
+    const closeBtn = host.querySelector('.ai-suggestion-close');
     if (closeBtn instanceof HTMLButtonElement) {
         closeBtn.setAttribute('aria-label', t('ai_suggestion_close_aria'));
         closeBtn.innerHTML =
             '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
     }
-    el.setAttribute('aria-label', t('ai_suggestion_region_aria'));
-    el.classList.remove('is-hidden');
-    el.removeAttribute('hidden');
+    host.setAttribute('aria-label', t('ai_suggestion_region_aria'));
+    host.classList.remove('is-hidden');
+    host.removeAttribute('hidden');
     renderBoxBody();
 }
 
@@ -548,10 +483,6 @@ function hideBox() {
     boxEl.classList.remove('is-placement-above', 'is-placement-below', 'is-offscreen', 'is-compact');
 }
 
-/**
- * @param {HTMLElement} row
- * @param {boolean} expanded
- */
 function setTriggerExpanded(row, expanded) {
     const btn = row.querySelector('[data-action="open-ai-suggestion"]');
     if (!(btn instanceof HTMLButtonElement)) return;
@@ -579,9 +510,6 @@ function clearAssistTimeout() {
     stillThinking = false;
 }
 
-/**
- * @param {AbortController} controller
- */
 function armAssistTimeout(controller) {
     clearAssistTimeout();
     stillThinkingTimer = setTimeout(() => {
@@ -596,9 +524,6 @@ function armAssistTimeout(controller) {
     }, ASSIST_TIMEOUT_MS);
 }
 
-/**
- * @returns {string}
- */
 function timedOutMessage() {
     return assistTimedOut ? t('ai_suggestion_timeout') : '';
 }
@@ -621,11 +546,7 @@ async function buildCacheKeyForActive() {
     });
 }
 
-/**
- * @param {'translate'|'alternatives'} mode
- * @param {{ bypassCache?: boolean }} [options]
- */
-async function runTranslate(mode, options = {}) {
+async function runTranslate(options = {}) {
     clearOpenDebounce();
     if (!boxOpen || !activeSegment?.source?.trim()) return;
     if (isCurrentAiJobLocked()) return;
@@ -634,72 +555,75 @@ async function runTranslate(mode, options = {}) {
         abortController = null;
     }
 
+    const isVariant = Boolean(options.variant && currentDraft()?.text);
+    const previousDraftText = isVariant ? currentDraft().text : '';
+
     busy = true;
-    busyMode = mode;
+    busyMode = isVariant ? 'variant' : 'translate';
+    warmingEngine = getWebGpuEngineState().state === 'warming';
     lastError = '';
     lastFailedAction = '';
-    preShortenSnapshot = null;
-    charCountContext = null;
-    explainText = '';
-    explainError = '';
-    refineDraft = '';
-    if (mode === 'translate' || options.bypassCache) {
-        candidates = [];
+    if (!isVariant) {
+        draftHistory = [];
+        historyIndex = -1;
+        refineDraft = '';
     }
+
     abortController = new AbortController();
+    const signal = abortController.signal;
     armAssistTimeout(abortController);
     renderBoxBody();
     emitBusyChange();
 
     const result = await runSegmentAi({
-        mode,
         source: activeSegment.source,
         blockId: activeSegment.blockId,
         sentenceIndex: activeSegment.sentenceIndex,
-        signal: abortController.signal,
+        variantOf: previousDraftText || undefined,
+        avoidDrafts: isVariant ? draftHistory.map((d) => d.text).filter(Boolean) : undefined,
+        temperature: isVariant ? 0.5 : 0.2,
+        signal,
+        onStreamPreview: () => {
+            if (!boxOpen || signal.aborted || !warmingEngine) return;
+            warmingEngine = false;
+            renderBoxBody();
+        },
         onSoftRetry: () => {
+            if (!boxOpen || signal.aborted) return;
             busyMode = 'retry';
             renderBoxBody();
         }
     });
 
-    if (!boxOpen) return;
+    if (!boxOpen || signal !== abortController?.signal) return;
 
     const timeoutCopy = timedOutMessage();
     clearAssistTimeout();
     busy = false;
     busyMode = '';
+    warmingEngine = false;
     abortController = null;
 
-    if (result.summary) lastSummary = result.summary;
-    lastAiMeta = result.aiMeta;
-    candidates = result.candidates || [];
-
-    if (!result.ok) {
-        if (result.errorKey === 'ai_error_aborted') {
-            lastError = timeoutCopy;
-        } else {
-            lastError = t(result.errorKey || 'ai_error_provider_failed');
-        }
-        lastFailedAction = mode;
+    if (!result.ok || !result.candidates?.length || !result.candidates[0].ok) {
+        lastError = result.errorKey === 'ai_error_aborted'
+            ? timeoutCopy
+            : t(result.errorKey || 'ai_error_provider_failed');
+        lastFailedAction = isVariant ? 'variant' : 'translate';
     } else {
+        const card = result.candidates[0];
         lastError = '';
         lastFailedAction = '';
         if (getAiLocalModelUnloaded()) {
             setAiLocalModelUnloaded(false);
-            document.getElementById('ai-status-unloaded-hint')?.remove();
         }
+        pushDraftHistory({
+            text: card.text,
+            issues: card.issues || [],
+            aiMeta: result.aiMeta,
+            charCountContext: null
+        });
         shortenMaxDraft = null;
-        charCountContext = null;
-        const key = await buildCacheKeyForActive();
-        if (key) {
-            sessionCache.set(key, {
-                candidates: candidates.slice(),
-                aiMeta: lastAiMeta,
-                summary: lastSummary,
-                charCountContext: null
-            });
-        }
+        await persistOpenSuggestionCache();
     }
 
     renderBoxBody();
@@ -707,14 +631,9 @@ async function runTranslate(mode, options = {}) {
     scheduleReposition();
 }
 
-/**
- * Shortens the current box suggestion (sandbox), not the target cell.
- * Counts the full string including markup; retries once if still over the limit.
- */
 async function runShorten() {
     if (!boxOpen || busy || isCurrentAiJobLocked()) return;
-    const offerable = candidates.filter((card) => card.ok);
-    const primary = offerable[0];
+    const primary = currentDraft();
     if (!primary?.text?.trim()) return;
 
     const input = boxEl?.querySelector('#ai-suggestion-shorten-max');
@@ -723,24 +642,11 @@ async function runShorten() {
             ? Math.floor(Number(input.value))
             : shortenMaxDraft || suggestShortenLimit(primary.text.length);
     maxChars = Math.max(1, maxChars);
-    const previousShortenMax = shortenMaxDraft;
     shortenMaxDraft = maxChars;
-
-    clearOpenDebounce();
-    if (abortController) {
-        abortController.abort();
-        abortController = null;
-    }
-
-    const snapshot = {
-        candidates: candidates.map((card) => ({ ...card })),
-        aiMeta: lastAiMeta,
-        summary: lastSummary,
-        shortenMaxDraft: previousShortenMax
-    };
 
     busy = true;
     busyMode = 'shorten';
+    warmingEngine = getWebGpuEngineState().state === 'warming';
     lastError = '';
     lastFailedAction = '';
     abortController = new AbortController();
@@ -750,106 +656,82 @@ async function runShorten() {
     emitBusyChange();
 
     try {
-        let result = await runSegmentAssist({
+        let result = await runSegmentRewrite({
             source: activeSegment.source,
             blockId: activeSegment.blockId,
             sentenceIndex: activeSegment.sentenceIndex,
             currentTarget: primary.text,
             userMessage: t('ai_assist_shorten_seed', { n: maxChars }),
             signal,
-            expectRewrite: true
+            onStreamPreview: () => {
+                if (!boxOpen || signal.aborted || !warmingEngine) return;
+                warmingEngine = false;
+                renderBoxBody();
+            }
         });
 
-        if (!boxOpen) return;
+        if (!boxOpen || signal !== abortController?.signal) return;
 
         if (!result.ok && result.errorKey === 'ai_error_validation_failed' && !signal.aborted) {
-            busyMode = 'retry';
+            busyMode = 'shorten-retry';
             renderBoxBody();
-            const tagRetry = await runSegmentAssist({
+            result = await runSegmentRewrite({
                 source: activeSegment.source,
                 blockId: activeSegment.blockId,
                 sentenceIndex: activeSegment.sentenceIndex,
                 currentTarget: primary.text,
                 userMessage: t('ai_assist_shorten_tags_retry', { n: maxChars }),
                 signal,
-                expectRewrite: true
+                onStreamPreview: () => {
+                    if (!boxOpen || signal.aborted || !warmingEngine) return;
+                    warmingEngine = false;
+                    renderBoxBody();
+                }
             });
-            if (!boxOpen) return;
-            result = tagRetry;
+            if (!boxOpen || signal !== abortController?.signal) return;
         }
 
-        if (!result.ok) {
-            if (result.errorKey === 'ai_error_aborted') {
-                lastError = timedOutMessage();
-            } else {
-                lastError = t(
-                    result.errorKey === 'ai_error_unreachable' ||
-                        result.errorKey === 'ai_error_validation_failed'
-                        ? 'ai_suggestion_shorten_failed'
-                        : result.errorKey || 'ai_suggestion_shorten_failed'
-                );
-            }
+        if (!result.ok || !result.text.trim()) {
+            lastError = result.errorKey === 'ai_error_aborted'
+                ? timedOutMessage()
+                : t(result.errorKey || 'ai_suggestion_shorten_failed');
             lastFailedAction = 'shorten';
             return;
         }
 
-        let reply = result.reply;
-        if (!reply || !String(reply.text || '').trim()) {
-            lastError = t('ai_assist_empty_reply');
-            lastFailedAction = 'shorten';
-            return;
-        }
-
-        if (String(reply.text).length > maxChars && !signal.aborted) {
+        if (result.text.length > maxChars && !signal.aborted) {
             busyMode = 'shorten-retry';
             renderBoxBody();
-            const retry = await runSegmentAssist({
+            const retry = await runSegmentRewrite({
                 source: activeSegment.source,
                 blockId: activeSegment.blockId,
                 sentenceIndex: activeSegment.sentenceIndex,
-                currentTarget: reply.text,
+                currentTarget: result.text,
                 userMessage: t('ai_assist_shorten_retry', {
-                    got: String(reply.text).length,
+                    got: result.text.length,
                     n: maxChars
                 }),
                 signal,
-                expectRewrite: true
+                onStreamPreview: () => {
+                    if (!boxOpen || signal.aborted || !warmingEngine) return;
+                    warmingEngine = false;
+                    renderBoxBody();
+                }
             });
-            if (!boxOpen) return;
-            if (retry.ok && retry.reply && String(retry.reply.text || '').trim()) {
-                result = retry;
-                reply = retry.reply;
-            }
+            if (!boxOpen || signal !== abortController?.signal) return;
+            if (retry.ok && retry.text.trim()) result = retry;
         }
 
         lastError = '';
         lastFailedAction = '';
-        lastAiMeta = result.aiMeta;
-        if (result.summary) lastSummary = result.summary;
-        preShortenSnapshot = snapshot;
-        charCountContext = { previous: primary.text.length, limit: maxChars };
-        candidates = [{ text: reply.text, ok: true, issues: reply.issues || [] }];
-        shortenMaxDraft = suggestShortenLimit(reply.text.length);
-
-        if (getAiLocalModelUnloaded()) {
-            setAiLocalModelUnloaded(false);
-            document.getElementById('ai-status-unloaded-hint')?.remove();
-        }
-
-        const key = await buildCacheKeyForActive();
-        if (key) {
-            sessionCache.set(key, {
-                candidates: candidates.slice(),
-                aiMeta: lastAiMeta,
-                summary: lastSummary,
-                charCountContext: { ...charCountContext }
-            });
-        }
-    } catch (err) {
-        if (boxOpen && !signal.aborted) {
-            lastError = t('ai_suggestion_shorten_failed');
-            lastFailedAction = 'shorten';
-        }
+        pushDraftHistory({
+            text: result.text,
+            issues: result.issues || [],
+            aiMeta: result.aiMeta,
+            charCountContext: { previous: primary.text.length, limit: maxChars }
+        });
+        shortenMaxDraft = suggestShortenLimit(result.text.length);
+        await persistOpenSuggestionCache();
     } finally {
         if (abortController?.signal === signal) {
             abortController = null;
@@ -857,99 +739,7 @@ async function runShorten() {
         clearAssistTimeout();
         busy = false;
         busyMode = '';
-        if (boxOpen) {
-            renderBoxBody();
-            emitBusyChange();
-            scheduleReposition();
-        }
-    }
-}
-
-function undoLastShorten() {
-    if (!boxOpen || busy || !preShortenSnapshot) return;
-    candidates = preShortenSnapshot.candidates.map((card) => ({ ...card }));
-    lastAiMeta = preShortenSnapshot.aiMeta;
-    lastSummary = preShortenSnapshot.summary;
-    shortenMaxDraft = preShortenSnapshot.shortenMaxDraft;
-    preShortenSnapshot = null;
-    charCountContext = null;
-    lastError = '';
-    renderBoxBody();
-    scheduleReposition();
-    void persistOpenSuggestionCache();
-}
-
-async function persistOpenSuggestionCache() {
-    const key = await buildCacheKeyForActive();
-    if (!key) return;
-    sessionCache.set(key, {
-        candidates: candidates.slice(),
-        aiMeta: lastAiMeta,
-        summary: lastSummary,
-        charCountContext: charCountContext ? { ...charCountContext } : null
-    });
-}
-
-async function runExplain() {
-    if (!boxOpen || busy || isCurrentAiJobLocked()) return;
-    if (!activeSegment?.source?.trim()) return;
-
-    clearOpenDebounce();
-    if (abortController) {
-        abortController.abort();
-        abortController = null;
-    }
-
-    busy = true;
-    busyMode = 'explain';
-    lastError = '';
-    lastFailedAction = '';
-    explainError = '';
-    abortController = new AbortController();
-    const signal = abortController.signal;
-    armAssistTimeout(abortController);
-    renderBoxBody();
-    emitBusyChange();
-
-    try {
-        const result = await runSegmentAssist({
-            source: activeSegment.source,
-            blockId: activeSegment.blockId,
-            sentenceIndex: activeSegment.sentenceIndex,
-            currentTarget: candidates.find((card) => card.ok)?.text || '',
-            userMessage: t('ai_assist_preset_explain_msg'),
-            signal
-        });
-
-        if (!boxOpen) return;
-        if (!result.ok) {
-            if (result.errorKey === 'ai_error_aborted') {
-                explainError = timedOutMessage();
-            } else {
-                explainError = result.errorDetail || t(result.errorKey || 'ai_error_provider_failed');
-            }
-            lastFailedAction = 'explain';
-            return;
-        }
-        const text = String(result.reply?.text || '').trim();
-        if (!text) {
-            explainError = t('ai_assist_empty_reply');
-            lastFailedAction = 'explain';
-            return;
-        }
-        explainError = '';
-        lastFailedAction = '';
-        explainText = text;
-    } catch {
-        if (boxOpen && !signal.aborted) {
-            explainError = t('ai_error_provider_failed');
-            lastFailedAction = 'explain';
-        }
-    } finally {
-        if (abortController?.signal === signal) abortController = null;
-        clearAssistTimeout();
-        busy = false;
-        busyMode = '';
+        warmingEngine = false;
         if (boxOpen) {
             renderBoxBody();
             emitBusyChange();
@@ -960,36 +750,23 @@ async function runExplain() {
 
 async function runRefine() {
     if (!boxOpen || busy || isCurrentAiJobLocked()) return;
-    const offerable = candidates.filter((card) => card.ok);
-    const primary = offerable[0];
+    const primary = currentDraft();
     if (!primary?.text?.trim()) return;
 
     const input = boxEl?.querySelector('#ai-suggestion-refine');
-    const message = (
-        input instanceof HTMLInputElement ? input.value : refineDraft
-    ).trim();
+    const message = (input instanceof HTMLInputElement ? input.value : refineDraft).trim();
     if (!message) {
         lastError = t('ai_assist_empty_request');
         lastFailedAction = '';
         renderBoxBody();
+        const refocused = boxEl?.querySelector('#ai-suggestion-refine');
+        if (refocused instanceof HTMLInputElement) refocused.focus();
         return;
-    }
-
-    const snapshot = {
-        candidates: candidates.map((card) => ({ ...card })),
-        aiMeta: lastAiMeta,
-        summary: lastSummary,
-        shortenMaxDraft
-    };
-
-    clearOpenDebounce();
-    if (abortController) {
-        abortController.abort();
-        abortController = null;
     }
 
     busy = true;
     busyMode = 'refine';
+    warmingEngine = getWebGpuEngineState().state === 'warming';
     lastError = '';
     lastFailedAction = '';
     abortController = new AbortController();
@@ -999,52 +776,45 @@ async function runRefine() {
     emitBusyChange();
 
     try {
-        const result = await runSegmentAssist({
+        const result = await runSegmentRewrite({
             source: activeSegment.source,
             blockId: activeSegment.blockId,
             sentenceIndex: activeSegment.sentenceIndex,
             currentTarget: primary.text,
             userMessage: message,
             signal,
-            expectRewrite: true
+            onStreamPreview: () => {
+                if (!boxOpen || signal.aborted || !warmingEngine) return;
+                warmingEngine = false;
+                renderBoxBody();
+            }
         });
 
-        if (!boxOpen) return;
-        if (!result.ok) {
-            if (result.errorKey === 'ai_error_aborted') {
-                lastError = timedOutMessage();
-            } else {
-                lastError = result.errorDetail || t(result.errorKey || 'ai_error_provider_failed');
-            }
-            lastFailedAction = 'refine';
-            return;
-        }
-        const reply = result.reply;
-        if (!reply || !String(reply.text || '').trim()) {
-            lastError = t('ai_assist_empty_reply');
+        if (!boxOpen || signal !== abortController?.signal) return;
+        if (!result.ok || !result.text.trim()) {
+            lastError = result.errorKey === 'ai_error_aborted'
+                ? timedOutMessage()
+                : t(result.errorKey || 'ai_error_provider_failed');
             lastFailedAction = 'refine';
             return;
         }
 
         lastError = '';
         lastFailedAction = '';
-        lastAiMeta = result.aiMeta;
-        if (result.summary) lastSummary = result.summary;
-        preShortenSnapshot = snapshot;
-        charCountContext = { previous: primary.text.length, limit: null };
-        candidates = [{ text: reply.text, ok: true, issues: reply.issues || [] }];
+        pushDraftHistory({
+            text: result.text,
+            issues: result.issues || [],
+            aiMeta: result.aiMeta,
+            charCountContext: { previous: primary.text.length, limit: null }
+        });
         refineDraft = '';
         await persistOpenSuggestionCache();
-    } catch {
-        if (boxOpen && !signal.aborted) {
-            lastError = t('ai_error_provider_failed');
-            lastFailedAction = 'refine';
-        }
     } finally {
         if (abortController?.signal === signal) abortController = null;
         clearAssistTimeout();
         busy = false;
         busyMode = '';
+        warmingEngine = false;
         if (boxOpen) {
             renderBoxBody();
             emitBusyChange();
@@ -1053,38 +823,30 @@ async function runRefine() {
     }
 }
 
-/**
- * Re-runs the action that last failed (Translate, Shorten, Refine, or Explain).
- */
 function retryLastFailedAction() {
     if (!boxOpen || busy || isCurrentAiJobLocked()) return;
-    if (lastFailedAction === 'alternatives') {
-        void runTranslate('alternatives', { bypassCache: true });
-        return;
-    }
-    if (lastFailedAction === 'shorten') {
-        void runShorten();
-        return;
-    }
-    if (lastFailedAction === 'refine') {
-        void runRefine();
-        return;
-    }
-    if (lastFailedAction === 'explain') {
-        void runExplain();
-        return;
-    }
-    void runTranslate('translate', { bypassCache: true });
+    if (lastFailedAction === 'variant') void runTranslate({ variant: true, bypassCache: true });
+    else if (lastFailedAction === 'shorten') void runShorten();
+    else if (lastFailedAction === 'refine') void runRefine();
+    else void runTranslate({ bypassCache: true });
+}
+
+async function persistOpenSuggestionCache() {
+    const key = await buildCacheKeyForActive();
+    if (!key) return;
+    sessionCache.set(key, {
+        history: draftHistory.map((item) => ({ ...item })),
+        index: historyIndex,
+        summary: null
+    });
 }
 
 function renderBoxBody() {
     if (!boxEl || !boxOpen) return;
 
     const focusWasInBox = boxEl.contains(document.activeElement);
-
     const live = boxEl.querySelector('#ai-suggestion-live');
     const candidatesHost = boxEl.querySelector('#ai-suggestion-candidates');
-    const explainSlot = boxEl.querySelector('#ai-suggestion-explain-slot');
     const nudge = boxEl.querySelector('#ai-suggestion-nudge');
     const footer = boxEl.querySelector('#ai-suggestion-footer');
     if (
@@ -1098,28 +860,23 @@ function renderBoxBody() {
     live.replaceChildren();
     candidatesHost.replaceChildren();
     footer.replaceChildren();
-    if (explainSlot instanceof HTMLElement) explainSlot.replaceChildren();
     if (nudge instanceof HTMLElement) nudge.replaceChildren();
 
-    const explainBusy = busy && busyMode === 'explain';
-    const hasDraft = candidates.some((card) => card.ok);
-    const showWaitCoach =
-        busy &&
-        !explainBusy &&
-        (busyMode === 'translate' || (busyMode === 'retry' && !hasDraft));
-    if (busy && !explainBusy) {
+    const draft = currentDraft();
+
+    if (busy) {
         let busyKey = 'ai_segment_busy_translate';
-        if (stillThinking) busyKey = 'ai_suggestion_still_thinking';
-        else if (busyMode === 'alternatives') busyKey = 'ai_segment_busy_try_other';
+        if (warmingEngine) busyKey = 'ai_webgpu_status_warming';
+        else if (stillThinking) busyKey = 'ai_suggestion_still_thinking';
+        else if (busyMode === 'variant') busyKey = 'ai_segment_busy_another_version';
         else if (busyMode === 'retry') busyKey = 'ai_segment_busy_retry';
         else if (busyMode === 'shorten') busyKey = 'ai_suggestion_busy_shorten';
         else if (busyMode === 'shorten-retry') busyKey = 'ai_suggestion_busy_shorten_retry';
         else if (busyMode === 'refine') busyKey = 'ai_suggestion_busy_refine';
-        live.appendChild(createBusyRow(busyKey, { coach: showWaitCoach }));
-    } else if (lastError && !explainBusy) {
-        const canRetry = Boolean(lastFailedAction) && lastFailedAction !== 'explain';
-        if (canRetry) {
-            live.appendChild(createErrorRow(lastError, { primary: !hasDraft }));
+        live.appendChild(createBusyRow(busyKey, { showCancel: true }));
+    } else if (lastError) {
+        if (lastFailedAction) {
+            live.appendChild(createErrorRow(lastError, { primary: !draft }));
         } else {
             const err = document.createElement('p');
             err.className = 'ai-wizard-error';
@@ -1128,207 +885,85 @@ function renderBoxBody() {
         }
     }
 
-    if (explainSlot instanceof HTMLElement) {
-        if (explainBusy) {
-            explainSlot.appendChild(
-                createBusyRow(
-                    stillThinking ? 'ai_suggestion_still_thinking' : 'ai_suggestion_busy_explain'
-                )
-            );
-        } else if (explainText) {
-            explainSlot.appendChild(createExplainCard(explainText));
-        } else if (explainError) {
-            if (lastFailedAction === 'explain') {
-                explainSlot.appendChild(createErrorRow(explainError, { primary: false }));
-            } else {
-                const err = document.createElement('p');
-                err.className = 'ai-wizard-error';
-                err.textContent = explainError;
-                explainSlot.appendChild(err);
-            }
-        }
-    }
-
-    const offerable = candidates.filter((card) => card.ok);
-    const single = offerable.length === 1;
-
-    offerable.forEach((card, index) => {
+    // Single finalized validated suggestion card (no mid-stream layout jump)
+    if (draft) {
         const wrap = document.createElement('article');
-        wrap.className = `ai-candidate-card${single ? ' ai-candidate-card--solo' : ''}`;
-        wrap.setAttribute('data-candidate-index', String(index));
+        wrap.className = 'ai-candidate-card ai-candidate-card--solo';
+        wrap.setAttribute('data-candidate-index', '0');
 
-        const count = String(card.text || '').length;
-        const countMeta = suggestionCharCountMeta(count, charCountContext || {});
+        const count = String(draft.text || '').length;
+        const countMeta = suggestionCharCountMeta(count, draft.charCountContext || {});
         const chars = document.createElement('span');
-        chars.className = `ai-suggestion-chars${single ? ' ai-suggestion-chars--inline' : ''}${
+        chars.className = `ai-suggestion-chars ai-suggestion-chars--inline${
             countMeta.overLimit ? ' is-over' : ''
         }`;
         chars.textContent = formatSuggestionChars(countMeta);
 
-        if (!single) {
-            const head = document.createElement('div');
-            head.className = 'ai-suggestion-choice-head';
-            head.appendChild(elP('ai-candidate-version', t('ai_candidate_suggestion', { n: index + 1 })));
-            head.appendChild(chars);
-            if (!busy && !isCurrentAiJobLocked()) {
-                head.appendChild(
-                    createApplyButton(index, 'btn-primary ai-candidate-apply ai-suggestion-apply-compact', {
-                        showShortcut: false
-                    })
-                );
-            }
-            wrap.appendChild(head);
-            wrap.appendChild(createSuggestionPreview(card.text));
-        } else {
-            const draftRow = document.createElement('div');
-            draftRow.className = 'ai-suggestion-draft-row';
-            const preview = createSuggestionPreview(card.text);
-            preview.appendChild(document.createTextNode(' '));
-            preview.appendChild(chars);
-            draftRow.appendChild(preview);
-            const explainBtn = document.createElement('button');
-            explainBtn.type = 'button';
-            explainBtn.className = 'btn-secondary ai-suggestion-explain-btn';
-            explainBtn.setAttribute('data-ai-suggestion-action', 'explain');
-            explainBtn.textContent = t('ai_suggestion_explain');
-            explainBtn.disabled = busy || isCurrentAiJobLocked();
-            draftRow.appendChild(explainBtn);
-            wrap.appendChild(draftRow);
-        }
+        const draftRow = document.createElement('div');
+        draftRow.className = 'ai-suggestion-draft-row';
+        const preview = createSuggestionPreview(draft.text);
+        preview.appendChild(document.createTextNode(' '));
+        preview.appendChild(chars);
+        draftRow.appendChild(preview);
+        wrap.appendChild(draftRow);
 
-        if (card.issues?.length) {
-            const warnings = card.issues.filter((i) => i.severity === 'warning');
-            if (warnings.length) {
-                const issueText = warnings
-                    .map((i) =>
-                        t(`ai_issue_${i.code}`) !== `ai_issue_${i.code}` ? t(`ai_issue_${i.code}`) : i.code
-                    )
-                    .join(' · ');
-                wrap.appendChild(elP('ai-candidate-issues', issueText));
-            }
+        const warnings = (draft.issues || []).filter((i) => i.severity === 'warning');
+        if (warnings.length) {
+            const issueText = warnings
+                .map((i) =>
+                    t(`ai_issue_${i.code}`) !== `ai_issue_${i.code}` ? t(`ai_issue_${i.code}`) : i.code
+                )
+                .join(' · ');
+            const warnEl = document.createElement('p');
+            warnEl.className = 'ai-candidate-issues';
+            warnEl.textContent = issueText;
+            wrap.appendChild(warnEl);
         }
 
         candidatesHost.appendChild(wrap);
-    });
+    }
 
-    if (nudge instanceof HTMLElement && single && offerable.length) {
+    if (nudge instanceof HTMLElement && draft) {
         paintNudgeRow(nudge, busy || isCurrentAiJobLocked());
     }
-    if (offerable.length && !isCurrentAiJobLocked() && (!busy || explainBusy)) {
-        paintFooterToolbar(footer, offerable, single, explainBusy);
+    if (draft && !isCurrentAiJobLocked()) {
+        paintFooterToolbar(footer, draft, busy);
     }
 
     scheduleReposition({ followRow: busy });
 
-    if (
-        focusWasInBox &&
-        (isFocusOnEditorChrome() || !boxEl.contains(document.activeElement))
-    ) {
+    if (focusWasInBox && (isFocusOnEditorChrome() || !boxEl.contains(document.activeElement))) {
         restoreSegmentTargetFocus(anchorRow);
     }
 }
 
-function elP(className, text) {
-    const node = document.createElement('p');
-    node.className = className;
-    node.textContent = text;
-    return node;
-}
-
-/**
- * @param {string} text
- * @returns {HTMLElement}
- */
-function createExplainCard(text) {
-    const explain = document.createElement('div');
-    explain.className = 'ai-suggestion-explain';
-    const heading = document.createElement('p');
-    heading.className = 'ai-suggestion-explain-label';
-    heading.textContent = t('ai_suggestion_about_source');
-    explain.appendChild(heading);
-
-    const sections = parseExplainSections(text);
-    const hasSourceTags = Boolean(
-        activeSegment?.source && extractTags(activeSegment.source, getEditorTagProfile()).length
-    );
-    const visible = sections.filter((section) => {
-        if (section.id === 'tags') return shouldShowTagsSection(section, hasSourceTags);
-        return Boolean(section.body);
-    });
-
-    if (!visible.length || visible.every((section) => section.id === 'body')) {
-        const body = document.createElement('p');
-        body.className = 'ai-suggestion-explain-text';
-        body.textContent = text;
-        explain.appendChild(body);
-        return explain;
-    }
-
-    const list = document.createElement('dl');
-    list.className = 'ai-suggestion-explain-sections';
-    for (const section of visible) {
-        if (section.id === 'body') continue;
-        const block = document.createElement('div');
-        block.className = `ai-suggestion-explain-block${
-            section.id === 'tags' ? ' ai-suggestion-explain-block--tags' : ''
-        }`;
-        const dt = document.createElement('dt');
-        dt.textContent = t(`ai_suggestion_explain_${section.id}`);
-        const dd = document.createElement('dd');
-        if (section.id === 'tags') {
-            const lines = section.body.split(/\n/).map((line) => line.trim()).filter(Boolean);
-            lines.forEach((line) => {
-                const row = document.createElement('p');
-                row.className = 'ai-suggestion-explain-tag-line';
-                row.innerHTML = renderInlineTokens(line, getEditorTagProfile(), {
-                    showSpaces: false
-                });
-                dd.appendChild(row);
-            });
-        } else {
-            dd.textContent = section.body;
-        }
-        block.append(dt, dd);
-        list.appendChild(block);
-    }
-    explain.appendChild(list);
-    return explain;
-}
-
-/**
- * @param {string} messageKey
- * @param {{ coach?: boolean }} [options]
- * @returns {HTMLElement}
- */
 function createBusyRow(messageKey, options = {}) {
     const row = document.createElement('div');
     row.className = 'ai-suggestion-busy';
     row.setAttribute('role', 'status');
     row.setAttribute('aria-live', 'polite');
-    row.setAttribute('aria-label', t('ai_segment_busy_aria'));
 
     const status = document.createElement('div');
     status.className = 'ai-suggestion-busy-status';
     status.appendChild(createAiBusySpinner());
-
-    const copy = document.createElement('div');
-    copy.className = 'ai-suggestion-busy-copy';
     const help = document.createElement('p');
     help.className = 'settings-help';
     help.textContent = t(messageKey);
-    copy.appendChild(help);
-
-    void options;
-    status.appendChild(copy);
+    status.appendChild(help);
     row.appendChild(status);
+
+    if (options.showCancel) {
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'btn-secondary ai-suggestion-cancel-btn';
+        cancel.setAttribute('data-ai-suggestion-action', 'cancel-stream');
+        cancel.textContent = t('cancel_button');
+        row.appendChild(cancel);
+    }
+
     return row;
 }
 
-/**
- * @param {string} message
- * @param {{ primary?: boolean }} [options]
- * @returns {HTMLElement}
- */
 function createErrorRow(message, options = {}) {
     const row = document.createElement('div');
     row.className = 'ai-suggestion-error-row';
@@ -1350,10 +985,6 @@ function createErrorRow(message, options = {}) {
     return row;
 }
 
-/**
- * @param {HTMLElement} host
- * @param {boolean} [disabled]
- */
 function paintNudgeRow(host, disabled = false) {
     const row = document.createElement('div');
     row.className = 'ai-suggestion-refine-row';
@@ -1380,54 +1011,54 @@ function paintNudgeRow(host, disabled = false) {
     send.className = 'btn-secondary';
     send.setAttribute('data-ai-suggestion-action', 'refine-send');
     send.textContent = t('ai_suggestion_refine_send');
-    send.disabled = disabled;
+    send.disabled = disabled || !refineDraft.trim();
     row.appendChild(send);
     host.appendChild(row);
 }
 
-/**
- * Footer: Undo + Shorten on the left; More suggestions + Apply on the right (solo).
- * Multi-card: More suggestions only.
- * @param {HTMLElement} footer
- * @param {import('./aiSegmentActions.js').AiCandidateCard[]} offerable
- * @param {boolean} single
- * @param {boolean} [disabled]
- */
-function paintFooterToolbar(footer, offerable, single, disabled = false) {
+function paintFooterToolbar(footer, draft, disabled = false) {
     const row = document.createElement('div');
     row.className = 'ai-suggestion-toolbar';
 
     const left = document.createElement('div');
     left.className = 'ai-suggestion-toolbar-left';
+    left.appendChild(buildShortenGroup(draft));
 
-    if (single) {
-        if (preShortenSnapshot) left.appendChild(createUndoShortenButton());
-        left.appendChild(buildShortenGroup(offerable[0]));
+    const right = document.createElement('div');
+    right.className = 'ai-suggestion-toolbar-right';
+
+    if (draftHistory.length > 1) {
+        const nav = document.createElement('div');
+        nav.className = 'ai-suggestion-history-nav';
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'btn-secondary ai-suggestion-history-btn';
+        prevBtn.setAttribute('data-ai-suggestion-action', 'history-prev');
+        prevBtn.textContent = t('ai_suggestion_prev');
+        prevBtn.disabled = historyIndex <= 0;
+
+        const nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
+        nextBtn.className = 'btn-secondary ai-suggestion-history-btn';
+        nextBtn.setAttribute('data-ai-suggestion-action', 'history-next');
+        nextBtn.textContent = t('ai_suggestion_next');
+        nextBtn.disabled = historyIndex >= draftHistory.length - 1;
+
+        nav.append(prevBtn, nextBtn);
+        right.appendChild(nav);
     }
 
-    const tryOther = document.createElement('button');
-    tryOther.type = 'button';
-    tryOther.className = 'btn-secondary ai-try-other-drafts';
-    tryOther.setAttribute('data-ai-suggestion-action', 'alternatives');
-    tryOther.textContent = t('ai_suggestion_show_other');
+    const anotherBtn = document.createElement('button');
+    anotherBtn.type = 'button';
+    anotherBtn.className = 'btn-secondary ai-another-version-btn';
+    anotherBtn.setAttribute('data-ai-suggestion-action', 'another-version');
+    anotherBtn.textContent = t('ai_suggestion_another_version');
+    right.appendChild(anotherBtn);
 
-    if (single) {
-        const right = document.createElement('div');
-        right.className = 'ai-suggestion-toolbar-right';
-        right.appendChild(tryOther);
-        right.appendChild(
-            createApplyButton(0, 'btn-primary ai-candidate-apply ai-suggestion-apply-main', {
-                showShortcut: false
-            })
-        );
-        row.appendChild(left);
-        row.appendChild(right);
-    } else {
-        left.appendChild(tryOther);
-        row.appendChild(left);
-    }
-
+    right.appendChild(createApplyButton());
+    row.append(left, right);
     footer.appendChild(row);
+
     if (disabled) {
         footer.querySelectorAll('button, input').forEach((node) => {
             node.disabled = true;
@@ -1435,21 +1066,6 @@ function paintFooterToolbar(footer, offerable, single, disabled = false) {
     }
 }
 
-function createUndoShortenButton() {
-    const undo = document.createElement('button');
-    undo.type = 'button';
-    undo.className = 'btn-secondary';
-    undo.setAttribute('data-ai-suggestion-action', 'undo-shorten');
-    undo.setAttribute('aria-label', t('ai_suggestion_undo_aria'));
-    undo.textContent = t('ai_suggestion_undo');
-    return undo;
-}
-
-/**
- * Full-string count (markup included), with optional was/limit parentheticals.
- * @param {{ count: number, previous: number|null, limit: number|null, overLimit: boolean }} meta
- * @returns {string}
- */
 function formatSuggestionChars(meta) {
     const base = tp('ai_assist_suggestion_chars', meta.count);
     if (meta.overLimit && meta.previous != null) {
@@ -1467,45 +1083,24 @@ function formatSuggestionChars(meta) {
     return `(${base})`;
 }
 
-/**
- * @param {number} index
- * @param {string} className
- * @param {{ showShortcut?: boolean }} [options]
- * @returns {HTMLButtonElement}
- */
-function createApplyButton(index, className, options = {}) {
-    const showShortcut = options.showShortcut !== false;
+function createApplyButton() {
     const apply = document.createElement('button');
     apply.type = 'button';
-    apply.className = className;
+    apply.className = 'btn-primary ai-candidate-apply ai-suggestion-apply-main';
     apply.setAttribute('data-ai-suggestion-action', 'apply');
-    apply.setAttribute('data-candidate-index', String(index));
-    apply.appendChild(document.createTextNode(t('ai_candidate_apply')));
-    if (index < 3) {
-        const actionId = `applyAiCandidate${index + 1}`;
-        const shortcut = formatShortcut(defaultShortcutConfig[actionId]);
-        if (shortcut) {
-            apply.setAttribute('aria-keyshortcuts', shortcut);
-            apply.setAttribute(
-                'data-tooltip',
-                t('tooltip_with_shortcut', { action: t('ai_candidate_apply'), shortcut })
-            );
-            if (showShortcut) {
-                const hint = document.createElement('span');
-                hint.className = 'ai-candidate-apply-shortcut';
-                hint.textContent = shortcut;
-                apply.appendChild(hint);
-            }
-        }
+    apply.setAttribute('data-candidate-index', '0');
+    apply.textContent = t('ai_candidate_apply');
+    const shortcut = formatShortcut(defaultShortcutConfig.applyAiCandidate1);
+    if (shortcut) {
+        apply.setAttribute('aria-keyshortcuts', shortcut);
+        apply.setAttribute(
+            'data-tooltip',
+            t('tooltip_with_shortcut', { action: t('ai_candidate_apply'), shortcut })
+        );
     }
     return apply;
 }
 
-/**
- * Read-only suggestion preview with the same green tag chips as the editor.
- * @param {string} [text]
- * @returns {HTMLElement}
- */
 function createSuggestionPreview(text) {
     const preview = document.createElement('div');
     preview.className = 'ai-candidate-text ai-suggestion-preview';
@@ -1518,10 +1113,6 @@ function createSuggestionPreview(text) {
     return preview;
 }
 
-/**
- * @param {import('./aiSegmentActions.js').AiCandidateCard} [primary]
- * @returns {HTMLElement}
- */
 function buildShortenGroup(primary) {
     const group = document.createElement('div');
     group.className = 'ai-suggestion-shorten';
@@ -1568,9 +1159,7 @@ function buildShortenGroup(primary) {
     inc.setAttribute('aria-label', t('ai_suggestion_shorten_increase_aria'));
     inc.textContent = '+';
 
-    stepper.appendChild(dec);
-    stepper.appendChild(maxInput);
-    stepper.appendChild(inc);
+    stepper.append(dec, maxInput, inc);
     group.appendChild(stepper);
 
     const unit = document.createElement('span');
@@ -1589,9 +1178,6 @@ function buildShortenGroup(primary) {
     return group;
 }
 
-/**
- * @param {number} delta
- */
 function stepShortenMax(delta) {
     const input = boxEl?.querySelector('#ai-suggestion-shorten-max');
     const current =
@@ -1607,10 +1193,6 @@ function stepShortenMax(delta) {
     }
 }
 
-/**
- * @param {HTMLElement} row
- * @returns {{ trigger: DOMRect|null, targetCol: DOMRect|null, count: DOMRect|null }}
- */
 function measureAnchorRects(row) {
     return {
         trigger: row.querySelector('[data-action="open-ai-suggestion"]')?.getBoundingClientRect() || null,
@@ -1636,9 +1218,6 @@ function scheduleReposition(options = {}) {
     });
 }
 
-/**
- * @param {{ followRow?: boolean }} [options]
- */
 function repositionBox(options = {}) {
     if (!boxOpen || !boxEl || !anchorRow) return;
     if (!document.body.contains(anchorRow)) {
@@ -1655,7 +1234,7 @@ function repositionBox(options = {}) {
     const estimatedHeight = Math.max(boxRect.height || 0, 160);
     const hasLock = lockedPlacement === 'above' || lockedPlacement === 'below';
 
-    const waitOrError = !candidates.some((card) => card.ok);
+    const waitOrError = !currentDraft();
     boxEl.classList.toggle('is-compact', waitOrError);
     const widthFloor = waitOrError ? AI_SUGGESTION_COMPACT_MIN_WIDTH : AI_SUGGESTION_MIN_WIDTH;
     const geoInput = {
@@ -1702,9 +1281,6 @@ function repositionBox(options = {}) {
     boxEl.classList.toggle('is-offscreen', geo.offscreen);
 }
 
-/**
- * @param {MouseEvent} event
- */
 function onDocumentClick(event) {
     if (!boxOpen) return;
     const target = event.target;
@@ -1715,12 +1291,9 @@ function onDocumentClick(event) {
     closeSuggestionBox();
 }
 
-/**
- * @param {KeyboardEvent} event
- */
 function onDocumentKeydown(event) {
     if (!boxOpen || event.key !== 'Escape') return;
-    if (document.querySelector('.modal:not([hidden])')) return;
+    if (document.querySelector('.modal:not(.hidden), .modal:not([hidden])')) return;
     event.preventDefault();
     closeSuggestionBox();
 }

@@ -24,7 +24,7 @@ import {
 import { listExactInlineTokens } from './exactInlineTokens.js';
 import { getEditorTagProfile } from '../inlineTokens.js';
 import { fetchAllTmEntries, rankTmMatches } from '../tmStore.js';
-import { buildSegmentNeighbors } from '../tmContext.js';
+import { buildSegmentNeighbors, buildAiNeighborContext } from '../tmContext.js';
 import {
     fetchAllGlossaryEntries,
     findTermsInSource,
@@ -192,7 +192,7 @@ export async function startPretranslateJob() {
             stylePreset: prefs.stylePreset || 'general',
             projectInstructions: prefs.projectInstructions || '',
             requireGlossaryTerms: Boolean(prefs.requireGlossaryTerms),
-            deepReasoning: getAiBatchDeepReasoning()
+            deepReasoning: providerId === 'lmstudio' && getAiBatchDeepReasoning()
         }
     });
 
@@ -386,11 +386,13 @@ async function runJobLoop(jobId) {
 
             pending.sort((a, b) => a.blockId - b.blockId || a.sentenceIndex - b.sentenceIndex);
 
-            const batchEligible = pending.filter(
-                (i) => !batchAttemptedIds.has(i.id) && (i.attempts || 0) === 0
-            );
+            const jobForMode = await getAiJob(jobId);
+            const allowBatch = jobForMode?.provider !== 'webgpu';
+            const batchEligible = allowBatch
+                ? pending.filter((i) => !batchAttemptedIds.has(i.id) && (i.attempts || 0) === 0)
+                : [];
             if (batchEligible.length >= 2) {
-                const jobSnap = (await getAiJob(jobId))?.settingsSnapshot || {};
+                const jobSnap = jobForMode?.settingsSnapshot || {};
                 const maxBatch = jobSnap.deepReasoning ? BATCH_DEEP_REASONING_MAX_ITEMS : BATCH_MAX_ITEMS;
                 const batchItems = await selectBatchItems(batchEligible, maxBatch);
                 if (batchItems.length >= 2) {
@@ -865,7 +867,7 @@ async function processAiBatch(jobId, batchItems, signal) {
                 stagedCount: 0
             };
         }
-        if (code === 'auth' || code === 'billing') {
+        if (code === 'auth' || code === 'billing' || code === 'network' || code === 'cors') {
             return { blocked: true, errorCode: code, stagedCount: 0 };
         }
         return { stagedCount: 0 };
@@ -959,10 +961,7 @@ async function processAiItem(jobId, item, signal) {
     const profile = getEditorTagProfile();
     const segments = await fetchProjectSegments(job.projectId);
     const neighborsCtx = buildSegmentNeighbors(segments, seg.blockId, seg.sentenceIndex);
-    /** @type {import('./contextPack.js').ContextNeighbor[]} */
-    const neighbors = [];
-    if (neighborsCtx.prevSource) neighbors.push({ role: 'prev', source: neighborsCtx.prevSource });
-    if (neighborsCtx.nextSource) neighbors.push({ role: 'next', source: neighborsCtx.nextSource });
+    const neighbors = buildAiNeighborContext(segments, seg.blockId, seg.sentenceIndex, 2);
 
     const [tmEntries, glossaryEntries] = await Promise.all([
         fetchAllTmEntries(),
@@ -1009,12 +1008,15 @@ async function processAiItem(jobId, item, signal) {
     });
 
     let responseText = '';
+    const valFailsBefore = validationFailuresByItemId.get(item.id) || 0;
+    const retryTemp = [0.2, 0.45, 0.65][Math.min(valFailsBefore, 2)];
     try {
+        const allowReasoning = job.provider === 'lmstudio' && Boolean(snap.deepReasoning);
         const response = await sendChat(job.provider, getAiCredentials(job.provider), {
             messages: built.messages,
             model: job.model,
-            temperature: 0.2,
-            allowReasoning: Boolean(snap.deepReasoning),
+            temperature: retryTemp,
+            allowReasoning,
             signal
         });
         responseText = String(response?.text ?? '');
@@ -1032,7 +1034,7 @@ async function processAiItem(jobId, item, signal) {
                 retryAfterMs: err?.retryAfterMs || DEFAULT_RATE_LIMIT_WAIT_MS
             };
         }
-        if (code === 'auth' || code === 'billing') {
+        if (code === 'auth' || code === 'billing' || code === 'quota' || code === 'device_lost' || code === 'network' || code === 'cors') {
             await updateAiJobItem(item.id, { status: 'pending', errorCode: code });
             return { ok: false, blocked: true, errorCode: code };
         }

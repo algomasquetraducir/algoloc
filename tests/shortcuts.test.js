@@ -50,7 +50,7 @@ function fakeKeyEvent(props) {
 console.log('\n── shortcuts.test.js ──\n');
 
 console.log('defaultShortcutConfig');
-assertEqual(Object.keys(defaultShortcutConfig).length, 25, '25 customizable actions');
+assertEqual(Object.keys(defaultShortcutConfig).length, 23, '23 customizable actions');
 assertEqual(
     formatShortcut(defaultShortcutConfig.toggleVoiceInput, { platform: 'win' }),
     'Alt + Shift + V',

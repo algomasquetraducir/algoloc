@@ -2,6 +2,8 @@
 // Self-hosted lazy Whisper speech recognition + in-browser microphone capture.
 // Loads runtime from ./voice/ only on demand so main bundle stays small and offline-ready.
 
+import { clearVoiceSetUp } from './voicePrefs.js';
+
 export const WHISPER_MODEL_ID = 'onnx-community/whisper-small';
 export const WHISPER_MAX_RECORDING_MS = 45000;
 
@@ -161,6 +163,93 @@ export async function hasCachedWhisperModel(modelId = WHISPER_MODEL_ID) {
     } catch {
         return false;
     }
+}
+
+/**
+ * Returns exact disk usage for the Whisper CacheStorage bucket (`transformers-cache`).
+ * Sums Content-Length headers and falls back to blob.size when absent.
+ * @param {{ cacheStorage?: CacheStorage }} [env]
+ * @returns {Promise<{ cached: boolean, totalBytes: number, fileCount: number }>}
+ */
+export async function getWhisperCacheUsage(env = {}) {
+    const store = env.cacheStorage ?? (typeof caches !== 'undefined' ? caches : undefined);
+    if (!store || typeof store.open !== 'function') {
+        return { cached: false, totalBytes: 0, fileCount: 0 };
+    }
+    try {
+        const cache = await store.open('transformers-cache');
+        const requests = await cache.keys();
+        let totalBytes = 0;
+        let fileCount = 0;
+        let onnxCount = 0;
+        for (const req of requests) {
+            const url = String(req?.url || '');
+            if (!url) continue;
+            fileCount += 1;
+            if (url.includes('.onnx')) onnxCount += 1;
+            const resp = await cache.match(req);
+            if (!resp) continue;
+            const contentLength = Number(resp.headers?.get?.('content-length'));
+            if (Number.isFinite(contentLength) && contentLength > 0) {
+                totalBytes += contentLength;
+            } else if (typeof resp.clone === 'function') {
+                try {
+                    const blob = await resp.clone().blob();
+                    totalBytes += Number(blob?.size) || 0;
+                } catch {
+                    /* ignore unreadable cache response */
+                }
+            }
+        }
+        return {
+            cached: onnxCount >= 2 || (fileCount > 0 && totalBytes > 0),
+            totalBytes,
+            fileCount
+        };
+    } catch {
+        return { cached: false, totalBytes: 0, fileCount: 0 };
+    }
+}
+
+/**
+ * Deletes cached Whisper model weights and disposes any in-memory pipeline.
+ * @param {{ cacheStorage?: CacheStorage }} [env]
+ * @returns {Promise<{ deletedBytes: number, deletedFiles: number }>}
+ */
+export async function clearWhisperCache(env = {}) {
+    const usageBefore = await getWhisperCacheUsage(env);
+    const pipelineToDispose = loadedPipeline;
+    loadedPipeline = null;
+    pipelinePromise = null;
+    if (pipelineToDispose && typeof pipelineToDispose.dispose === 'function') {
+        try {
+            await pipelineToDispose.dispose();
+        } catch {
+            /* ignore dispose errors */
+        }
+    }
+
+    const store = env.cacheStorage ?? (typeof caches !== 'undefined' ? caches : undefined);
+    if (store && typeof store.delete === 'function') {
+        try {
+            await store.delete('transformers-cache');
+        } catch {
+            /* fall back to per-entry deletion if cache.delete is restricted */
+            try {
+                const cache = await store.open('transformers-cache');
+                const keys = await cache.keys();
+                await Promise.all(keys.map((req) => cache.delete(req)));
+            } catch {
+                /* ignore */
+            }
+        }
+    }
+
+    clearVoiceSetUp();
+    return {
+        deletedBytes: usageBefore.totalBytes,
+        deletedFiles: usageBefore.fileCount
+    };
 }
 
 /**
