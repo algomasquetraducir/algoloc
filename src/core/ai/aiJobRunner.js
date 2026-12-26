@@ -997,6 +997,7 @@ async function processAiItem(jobId, item, signal) {
         presetInstruction: preset ? t(preset.instructionKey) : ''
     });
 
+    const valFailsBefore = validationFailuresByItemId.get(item.id) || 0;
     const built = buildTranslationPrompt({
         pack,
         sourceLang: job.sourceLang,
@@ -1004,11 +1005,11 @@ async function processAiItem(jobId, item, signal) {
         mode: 'translate',
         profile,
         requireGlossaryTerms: Boolean(snap.requireGlossaryTerms),
-        retryHint: retryHintsByItemId.get(item.id) || ''
+        retryHint: retryHintsByItemId.get(item.id) || '',
+        tagStyle: valFailsBefore >= 1 ? 'literal' : 'auto'
     });
 
     let responseText = '';
-    const valFailsBefore = validationFailuresByItemId.get(item.id) || 0;
     const retryTemp = [0.2, 0.45, 0.65][Math.min(valFailsBefore, 2)];
     try {
         const allowReasoning = job.provider === 'lmstudio' && Boolean(snap.deepReasoning);
@@ -1071,7 +1072,22 @@ async function processAiItem(jobId, item, signal) {
             await bumpJobCounts(jobId, { failed: 1, done: 1 });
             return { ok: false, errorCode: code };
         }
-        const hint = buildValidationRetryHint(built.placeholderMap, validated.issues);
+        const errorCodes = validated.issues.filter((i) => i.severity === 'error').map((i) => i.code);
+        console.debug('[AlgoLoc AI] job item rejected', {
+            itemId: item.id,
+            valFails,
+            tagStyle: built.tagStyle,
+            codes: errorCodes
+        });
+        const useLiteralHint = built.sourceTokens.length > 0;
+        const hint = buildValidationRetryHint(
+            useLiteralHint ? null : built.placeholderMap,
+            validated.issues,
+            {
+                sourceTokens: built.sourceTokens,
+                tagStyle: useLiteralHint ? 'literal' : built.tagStyle
+            }
+        );
         if (hint) retryHintsByItemId.set(item.id, hint);
         // Empty / echo / tag glitches get bounded soft-retries with explicit guidance.
         await updateAiJobItem(item.id, {

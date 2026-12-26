@@ -482,6 +482,12 @@ async function handleShortcutAction(action) {
         return;
     }
 
+    if (action === 'togglePreview') {
+        const { togglePreviewDrawer } = await import('./previewPanel.js');
+        togglePreviewDrawer();
+        return;
+    }
+
     const currentFocused = getCurrentFocusedIndex();
     if (!currentFocused) return;
 

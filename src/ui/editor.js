@@ -243,6 +243,12 @@ function scheduleSilentSave(row) {
                 refreshAiDraftBadge(row);
             }
             updateStatsDisplay();
+            const entryIdx = getEntryIndexForBlockId(getState('documentBlocks'), blockId);
+            if (entryIdx >= 0) {
+                import('./previewPanel.js')
+                    .then((module) => module.schedulePreviewSegmentPatch(entryIdx, sentenceIndex))
+                    .catch(() => {});
+            }
             import('./qaPanel.js').then((module) => module.scheduleQaRefreshIfActive());
             import('./feedbackPanel.js').then((module) => module.scheduleFeedbackRefreshIfActive());
         }, SILENT_SAVE_MS)
@@ -285,6 +291,12 @@ async function persistTargetNow(row, { showBadge = false } = {}) {
     refreshAiDraftBadge(row);
     refreshRowCharCount(row);
     updateStatsDisplay();
+    const entryIdx = getEntryIndexForBlockId(getState('documentBlocks'), blockId);
+    if (entryIdx >= 0) {
+        import('./previewPanel.js')
+            .then((module) => module.schedulePreviewSegmentPatch(entryIdx, sentenceIndex))
+            .catch(() => {});
+    }
 
     if (showBadge) showAutosaveSaved();
     import('./feedbackPanel.js').then((module) => module.scheduleFeedbackRefreshIfActive());
@@ -916,6 +928,12 @@ export function activateSegmentRow(row) {
     setState({
         lastFocusedSegment: entryIndex >= 0 ? { entryIndex, segmentIndex: sentenceIndex } : null
     });
+
+    if (entryIndex >= 0) {
+        import('./previewPanel.js')
+            .then((module) => module.syncPreviewActiveSegment(entryIndex, sentenceIndex))
+            .catch(() => {});
+    }
 
     hideGlossaryTooltip();
     const panelsReady = refreshPanelsForActiveSegment();

@@ -235,6 +235,7 @@ export function hideEditorWorkspace() {
     document.getElementById('top-stats-area')?.classList.add('is-hidden');
     setRightPaneVisible(false);
     import('./resourceSearch.js').then((mod) => mod.closeResourceSearch()).catch(() => {});
+    import('./previewPanel.js').then((mod) => mod.teardownPreviewForWorkspaceExit()).catch(() => {});
     syncDropZoneCharacters(true);
     import('./projectRecents.js').then((mod) => mod.renderProjectRecents()).catch(() => {});
 }
@@ -265,6 +266,8 @@ export async function onEditorProjectReady() {
         await renderGlossaryPanel();
         const { applyViewChrome } = await import('./viewMenu.js');
         applyViewChrome();
+        const { refreshPreviewForProject } = await import('./previewPanel.js');
+        refreshPreviewForProject();
         const { syncDocumentTitle } = await import('./pageTitle.js');
         syncDocumentTitle();
     }, ErrorContext.RENDER);

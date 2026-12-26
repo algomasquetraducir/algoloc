@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.2.0 · December 26, 2026
+
+- Added 100% local, offline Live Preview across all 28 formats inside a collapsible bottom drawer (starts folded to a quiet `⌃ Preview` handle with `View > Preview` and customizable `Ctrl+Shift+P` shortcut, keeping top menus and the right pane uncluttered): sandboxed zero-script, zero-network rendering for HTML, EPUB (with chapter picker and inlined CSS), DOCX, ODT, PPTX, ODP (with slide picker and speaker notes), XLSX, ODS, CSV (with sheet switcher), Markdown (including GFM tables), DITA, and TXT, plus a clean distraction-free Reading pass for software and CAT formats (with safe inline formatting rendered cleanly)
+- Preview supports `Target`, `Source`, and side-by-side `Both` modes with synced scrolling, sentence-level click-to-segment navigation, live debounced in-place updates without flicker, automatic chapter/slide/sheet following, calm offline `alt`-text placeholders for blocked or unbundled images, readable fallback CSS when external stylesheets are absent, RTL direction support, true light paper surfaces over a warm-dark desk in dark mode, `Open in a separate window` with `Dock in editor`, percentage-based resizers with double-click reset, and a 2-pane mobile layout
+- Improved Local AI inline-tag reliability across all formats (including dense multi-tag segments such as 6-tag DOCX paragraphs): sends pure zero-attribute Office tags (`<b>`, `<i>`, `<u>`, `<sup>`) literally on Attempt 1, accepts valid target-language reordering via exact multiset token matching while preserving balanced nesting and non-empty pair checks, normalizes minor bracket/spacing/casing typos on valid placeholder indices only, automatically falls back to literal tags on retry in Translate, Rewrite, and Pre-translate, and maps EPUB and MQXLZ to their proper tag profiles
+- Fixed per-project isolation for `Notes for AI` when switching files, matched Preview toolbar controls to AlgoLoc's standard `28px / 13px` panel button scale, hid duplicate editor menus on the start screen, and improved narrow mobile layout with an unwrapped 2-row search bar and a compact circular autosave status dot
+- Added a concise `DESIGN.md` visual guide and summarized core UI token invariants in `AGENTS.md`
+
 ## v2.1.0 · December 26, 2026
 
 - Added 100% private, on-device AI Visual LQA to Screenshot Review, reusing built-in Gemma 4 models (Higher quality / E4B recommended, plus Fast and Highest quality) with no extra download, alongside optional LM Studio vision model support

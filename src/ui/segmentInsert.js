@@ -239,6 +239,7 @@ export function maybeUnvalidateOnEdit(row) {
 
     updateStatsDisplay();
     syncSegmentStatusA11y(row);
+    import('./previewPanel.js').then((mod) => mod.refreshPreviewBulkTargets()).catch(() => {});
     return true;
 }
 
@@ -400,6 +401,7 @@ export async function insertIntoActiveSegment(text, { mode = 'replace', aiDraft 
 
     updateStatsDisplay();
     showAutosaveSaved();
+    import('./previewPanel.js').then((mod) => mod.refreshPreviewBulkTargets()).catch(() => {});
     targetBox.focus();
     return true;
 }

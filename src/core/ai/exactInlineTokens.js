@@ -1,6 +1,7 @@
-// Exact ordered literal inline-token comparison for AI drafts.
-// Unlike tagSignaturesMatch() (kind+name only), this requires full token strings
-// so XLIFF ids/attributes and multiplicity survive.
+// Exact literal inline-token comparison for AI drafts.
+// Compares multiset counts of full literal token strings so target languages can
+// naturally reorder formatted phrases while XLIFF ids/attributes and multiplicity survive.
+// Proper LIFO nesting and non-empty pairs are enforced separately by validateTagIntegrity().
 
 import { extractTags } from '../inlineTokens.js';
 import { DEFAULT_TAG_PROFILE } from '../tags/tagProfiles.js';
@@ -16,7 +17,7 @@ export function listExactInlineTokens(text, profile = DEFAULT_TAG_PROFILE) {
 }
 
 /**
- * True when source and candidate have the same ordered literal inline tokens.
+ * True when source and candidate contain the exact same multiset of literal inline tokens.
  * Empty/absent tags on both sides match.
  * @param {string} sourceText
  * @param {string} candidateText
@@ -27,8 +28,17 @@ export function exactInlineTokensMatch(sourceText, candidateText, profile = DEFA
     const a = listExactInlineTokens(sourceText, profile);
     const b = listExactInlineTokens(candidateText, profile);
     if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) {
-        if (a[i] !== b[i]) return false;
+    if (a.length === 0) return true;
+
+    /** @type {Map<string, number>} */
+    const counts = new Map();
+    for (const token of a) {
+        counts.set(token, (counts.get(token) || 0) + 1);
+    }
+    for (const token of b) {
+        const remaining = counts.get(token) || 0;
+        if (remaining <= 0) return false;
+        counts.set(token, remaining - 1);
     }
     return true;
 }

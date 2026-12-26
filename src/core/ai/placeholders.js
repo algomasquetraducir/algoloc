@@ -53,6 +53,32 @@ export function maskInlineTokens(text, profile = DEFAULT_TAG_PROFILE, options = 
 }
 
 /**
+ * Normalizes minor local-model cosmetic typos in placeholder brackets, spacing, or casing
+ * (e.g. `[[LVTAG0]]`, `[LVTAG1]`, `⟦LVTAG 2⟧`, `⟦lvtag3⟧`) ONLY for indices present in `map`.
+ * Never alters unknown indices so hallucinated tokens remain rejected.
+ * @param {string} text
+ * @param {Map<string, string>|null|undefined} map
+ * @returns {string}
+ */
+export function normalizePlaceholderTypos(text, map) {
+    const input = String(text ?? '');
+    if (!input || !map?.size) return input;
+
+    const expectedIndices = new Set();
+    for (const key of map.keys()) {
+        const m = key.match(/^\u27E6LVTAG(\d+)\u27E7$/);
+        if (m) expectedIndices.add(m[1]);
+    }
+    if (!expectedIndices.size) return input;
+
+    const normalize = (full, idx) => (expectedIndices.has(idx) ? `\u27E6LVTAG${idx}\u27E7` : full);
+    return input
+        .replace(/\[\[\s*LVTAG\s*(\d+)\s*\]\]/gi, normalize)
+        .replace(/\[\s*LVTAG\s*(\d+)\s*\]/gi, normalize)
+        .replace(/[\u27E6[]\s*LVTAG\s*(\d+)\s*[\u27E7\]]/gi, normalize);
+}
+
+/**
  * Restores placeholders using the mask map. Fails if any placeholder is missing,
  * duplicated, mutated, or unknown.
  * @param {string} text
@@ -60,7 +86,7 @@ export function maskInlineTokens(text, profile = DEFAULT_TAG_PROFILE, options = 
  * @returns {{ ok: boolean, text: string, errors: string[] }}
  */
 export function restoreInlineTokens(text, map) {
-    const source = String(text ?? '');
+    const source = normalizePlaceholderTypos(text, map);
     /** @type {string[]} */
     const errors = [];
     const expected = [...map.keys()].filter((k) => k.startsWith('\u27E6'));
@@ -119,7 +145,7 @@ export function restoreInlineTokens(text, map) {
  * @returns {string}
  */
 export function restoreInlineTokensLoose(text, map) {
-    let out = String(text ?? '');
+    let out = normalizePlaceholderTypos(text, map);
     if (!map?.size) return out;
     const expected = [...map.keys()].filter((k) => k.startsWith('\u27E6'));
     for (const ph of expected) {

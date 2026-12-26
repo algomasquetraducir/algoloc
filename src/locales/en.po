@@ -118,8 +118,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v2.1.0"
-msgstr "v2.1.0"
+msgid "v2.2.0"
+msgstr "v2.2.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -5336,3 +5336,118 @@ msgstr "Delete all downloaded AI and voice models from this computer?"
 msgctxt "settings_storage_deleted_toast"
 msgid "Downloaded model data removed."
 msgstr "Downloaded model data removed."
+
+#. View menu toggle for the bottom live document preview panel.
+msgctxt "editor_view_preview"
+msgid "Preview"
+msgstr "Preview"
+
+#. Label on the collapsed bottom preview handle strip.
+msgctxt "preview_handle_label"
+msgid "Preview"
+msgstr "Preview"
+
+#. Tooltip for the collapsed bottom preview handle strip.
+msgctxt "preview_handle_tooltip"
+msgid "Show live document preview"
+msgstr "Show live document preview"
+
+#. Button label to collapse the bottom live preview drawer.
+msgctxt "preview_hide_btn"
+msgid "Hide preview"
+msgstr "Hide preview"
+
+#. Button label to open live preview in a separate browser window.
+msgctxt "preview_detach_btn"
+msgid "Open in a separate window"
+msgstr "Open in a separate window"
+
+#. Button label inside the separate preview window to return it to the editor drawer.
+msgctxt "preview_dock_btn"
+msgid "Dock in editor"
+msgstr "Dock in editor"
+
+#. Preview display mode button showing the translated target document.
+msgctxt "preview_mode_target"
+msgid "Target"
+msgstr "Target"
+
+#. Preview display mode button showing the original source document.
+msgctxt "preview_mode_source"
+msgid "Source"
+msgstr "Source"
+
+#. Preview display mode button showing source and target side by side.
+msgctxt "preview_mode_both"
+msgid "Both"
+msgstr "Both"
+
+#. Accessible label for the preview mode selector button group.
+msgctxt "preview_mode_aria"
+msgid "Preview display mode"
+msgstr "Preview display mode"
+
+#. Accessible label for the chapter, slide, or sheet picker inside preview.
+msgctxt "preview_section_aria"
+msgid "Document section"
+msgstr "Document section"
+
+#. Accessible label for the horizontal resizer above the preview drawer.
+msgctxt "preview_resizer_aria"
+msgid "Resize preview panel"
+msgstr "Resize preview panel"
+
+#. Status strip shown in the editor while live preview is open in a separate window.
+msgctxt "preview_detached_status"
+msgid "Preview is open in a separate window."
+msgstr "Preview is open in a separate window."
+
+#. Button to bring the detached preview browser window to the front.
+msgctxt "preview_focus_window_btn"
+msgid "Bring to front"
+msgstr "Bring to front"
+
+#. Notice shown when the browser blocks opening the separate preview window.
+msgctxt "preview_popup_blocked"
+msgid "Your browser blocked the preview window. Allow pop-ups for this page to open it in a separate window."
+msgstr "Your browser blocked the preview window. Allow pop-ups for this page to open it in a separate window."
+
+#. Title of the separate preview browser window; {file} is the current filename.
+msgctxt "preview_window_title"
+msgid "Preview · {file}"
+msgstr "Preview · {file}"
+
+#. Header label for the distraction-free reading pass preview on software and CAT formats.
+msgctxt "preview_reading_pass_label"
+msgid "Reading pass"
+msgstr "Reading pass"
+
+#. Slide label in presentation preview; {index} is the 1-based slide number.
+msgctxt "preview_slide_label"
+msgid "Slide {index}"
+msgstr "Slide {index}"
+
+#. Label above speaker notes beneath a presentation slide card.
+msgctxt "preview_notes_label"
+msgid "Speaker notes"
+msgstr "Speaker notes"
+
+#. Chapter label in EPUB preview; {index} is the 1-based chapter number.
+msgctxt "preview_chapter_label"
+msgid "Chapter {index}"
+msgstr "Chapter {index}"
+
+#. Sheet label in spreadsheet preview; {index} is the 1-based sheet number.
+msgctxt "preview_sheet_label"
+msgid "Sheet {index}"
+msgstr "Sheet {index}"
+
+#. Fallback text inside an offline placeholder frame when an image has no alt text.
+msgctxt "preview_missing_image"
+msgid "Image unavailable offline"
+msgstr "Image unavailable offline"
+
+#. Keyboard shortcut label for toggling the live preview drawer.
+msgctxt "shortcut_toggle_preview"
+msgid "Show or hide preview"
+msgstr "Show or hide preview"

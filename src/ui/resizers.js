@@ -1,5 +1,37 @@
 // src/ui/resizers.js
-// Vertical (pane-left / pane-right) and horizontal (TM / Glossary) split resizers.
+// Vertical (pane-left / pane-right) and horizontal (TM / Glossary, Preview) split resizers.
+
+const RIGHT_PANE_PCT_KEY = 'algoloc_right_pane_pct';
+const DEFAULT_RIGHT_PANE_PCT = 30;
+const MIN_RIGHT_PANE_PCT = 22;
+const MAX_RIGHT_PANE_PCT = 50;
+const MIN_RIGHT_PANE_PX = 260;
+const MIN_LEFT_PANE_PX = 420;
+
+const PREVIEW_HEIGHT_KEY = 'algoloc_preview_height';
+const DEFAULT_PREVIEW_HEIGHT_PCT = 42;
+const MIN_PREVIEW_HEIGHT_PCT = 24;
+const MAX_PREVIEW_HEIGHT_PCT = 62;
+
+/**
+ * Applies a percentage width to `#pane-right`, clamped cleanly to viewport minimums.
+ * @param {HTMLElement} paneRight
+ * @param {number} desiredPct
+ * @returns {number | null}
+ */
+function applyRightPanePct(paneRight, desiredPct) {
+    const workspace = paneRight.closest('.workspace');
+    const wsWidth = workspace?.getBoundingClientRect().width || window.innerWidth;
+    if (!wsWidth || window.innerWidth <= 780) return null;
+
+    const minPctFromPx = (MIN_RIGHT_PANE_PX / wsWidth) * 100;
+    const maxPctFromLeft = ((wsWidth - MIN_LEFT_PANE_PX) / wsWidth) * 100;
+    const low = Math.max(MIN_RIGHT_PANE_PCT, minPctFromPx);
+    const high = Math.max(low, Math.min(MAX_RIGHT_PANE_PCT, maxPctFromLeft));
+    const clamped = Math.max(low, Math.min(high, desiredPct));
+    paneRight.style.width = `${clamped}%`;
+    return clamped;
+}
 
 /**
  * Wires drag-to-resize handles for the Human-mode editor layout.
@@ -12,14 +44,28 @@ export function initEditorResizers() {
 
     if (!resizerV || !resizerH || !paneRight || !panelTM) return;
 
+    const savedRightPct = parseFloat(localStorage.getItem(RIGHT_PANE_PCT_KEY) || '');
+    if (Number.isFinite(savedRightPct)) {
+        applyRightPanePct(paneRight, savedRightPct);
+    }
+
     let isResizingV = false;
     let isResizingH = false;
     let splitMoved = false;
+    let lastRightPct = Number.isFinite(savedRightPct) ? savedRightPct : DEFAULT_RIGHT_PANE_PCT;
 
     resizerV.addEventListener('pointerdown', () => {
         isResizingV = true;
         resizerV.classList.add('resizing');
         document.body.classList.add('is-col-resizing');
+    });
+
+    resizerV.addEventListener('dblclick', () => {
+        const applied = applyRightPanePct(paneRight, DEFAULT_RIGHT_PANE_PCT);
+        if (applied != null) {
+            lastRightPct = applied;
+            localStorage.setItem(RIGHT_PANE_PCT_KEY, String(Math.round(applied * 10) / 10));
+        }
     });
 
     resizerH.addEventListener('pointerdown', () => {
@@ -31,9 +77,14 @@ export function initEditorResizers() {
 
     document.addEventListener('pointermove', (event) => {
         if (isResizingV) {
-            const newWidth = window.innerWidth - event.clientX;
-            if (newWidth >= 250 && newWidth <= 600) {
-                paneRight.style.width = `${newWidth}px`;
+            const workspace = paneRight.closest('.workspace');
+            const rect = workspace?.getBoundingClientRect();
+            const wsWidth = rect?.width || window.innerWidth;
+            const wsRight = rect?.right || window.innerWidth;
+            if (wsWidth > 0) {
+                const rawPct = ((wsRight - event.clientX) / wsWidth) * 100;
+                const applied = applyRightPanePct(paneRight, rawPct);
+                if (applied != null) lastRightPct = applied;
             }
         }
 
@@ -51,6 +102,10 @@ export function initEditorResizers() {
     const stopResizing = () => {
         if (!isResizingV && !isResizingH) return;
 
+        if (isResizingV) {
+            localStorage.setItem(RIGHT_PANE_PCT_KEY, String(Math.round(lastRightPct * 10) / 10));
+        }
+
         if (isResizingH && splitMoved) {
             document.getElementById('tm-glos-body')?.setAttribute('data-user-split', '1');
         }
@@ -65,6 +120,60 @@ export function initEditorResizers() {
 
     document.addEventListener('pointerup', stopResizing);
     document.addEventListener('pointercancel', stopResizing);
+
+    initPreviewResizer();
+}
+
+/**
+ * Wires vertical percentage drag-resizing and double-click reset for `#preview-drawer`.
+ */
+export function initPreviewResizer() {
+    const resizer = document.getElementById('resizer-preview-h');
+    const drawer = document.getElementById('preview-drawer');
+    const paneLeft = document.getElementById('pane-left');
+    if (!resizer || !drawer || !paneLeft) return;
+
+    let isResizing = false;
+    let lastPct = parseFloat(localStorage.getItem(PREVIEW_HEIGHT_KEY) || '');
+    if (!Number.isFinite(lastPct)) lastPct = DEFAULT_PREVIEW_HEIGHT_PCT;
+
+    const applyPct = (pct) => {
+        const clamped = Math.max(MIN_PREVIEW_HEIGHT_PCT, Math.min(MAX_PREVIEW_HEIGHT_PCT, pct));
+        drawer.style.height = `${clamped}%`;
+        lastPct = clamped;
+        return clamped;
+    };
+
+    resizer.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        isResizing = true;
+        resizer.classList.add('resizing');
+        document.body.classList.add('is-row-resizing');
+    });
+
+    resizer.addEventListener('dblclick', () => {
+        const clamped = applyPct(DEFAULT_PREVIEW_HEIGHT_PCT);
+        localStorage.setItem(PREVIEW_HEIGHT_KEY, String(Math.round(clamped * 10) / 10));
+    });
+
+    document.addEventListener('pointermove', (event) => {
+        if (!isResizing) return;
+        const rect = paneLeft.getBoundingClientRect();
+        if (rect.height <= 0) return;
+        const rawPct = ((rect.bottom - event.clientY) / rect.height) * 100;
+        applyPct(rawPct);
+    });
+
+    const stop = () => {
+        if (!isResizing) return;
+        isResizing = false;
+        resizer.classList.remove('resizing');
+        document.body.classList.remove('is-row-resizing');
+        localStorage.setItem(PREVIEW_HEIGHT_KEY, String(Math.round(lastPct * 10) / 10));
+    };
+
+    document.addEventListener('pointerup', stop);
+    document.addEventListener('pointercancel', stop);
 }
 
 /**

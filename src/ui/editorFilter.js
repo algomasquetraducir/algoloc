@@ -411,6 +411,7 @@ async function runReplaceInView() {
     updateStatsDisplay();
     applyEditorFilters();
     showAutosaveSaved();
+    import('./previewPanel.js').then((mod) => mod.refreshPreviewBulkTargets()).catch(() => {});
 
     const replaceHost = document.getElementById('sr-widget');
     if (replacedCount === 0) {

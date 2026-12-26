@@ -90,6 +90,8 @@ function dismissVoiceTip() {
 let prefsCache = {};
 /** @type {string|null} */
 let preservedProjectInstructions = null;
+/** @type {number|null} */
+let lastProjectId = null;
 
 /** @type {import('../core/ai/webgpuSupport.js').WebGpuCapability|null} */
 let cachedCapability = null;
@@ -116,13 +118,20 @@ export function refreshAiPanel() {
     const body = document.getElementById('ai-panel-body');
     if (!body) return;
 
-    const existingNotes = document.getElementById('ai-project-instructions');
-    if (existingNotes instanceof HTMLTextAreaElement) {
-        preservedProjectInstructions = existingNotes.value;
-        prefsCache = {
-            ...prefsCache,
-            projectInstructions: existingNotes.value
-        };
+    const currentProjectId = getState('currentProjectId') ?? null;
+    if (currentProjectId !== lastProjectId) {
+        preservedProjectInstructions = null;
+        prefsCache = {};
+        lastProjectId = currentProjectId;
+    } else {
+        const existingNotes = document.getElementById('ai-project-instructions');
+        if (existingNotes instanceof HTMLTextAreaElement) {
+            preservedProjectInstructions = existingNotes.value;
+            prefsCache = {
+                ...prefsCache,
+                projectInstructions: existingNotes.value
+            };
+        }
     }
 
     body.replaceChildren();
