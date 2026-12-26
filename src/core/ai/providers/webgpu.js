@@ -56,6 +56,15 @@ export const WEBGPU_MODELS = Object.freeze([
         url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-gpu.litertlm',
         sizeBytes: 3_357_796_980,
         ramGb: 4.2
+    }),
+    Object.freeze({
+        id: 'gemma-4-12b',
+        displayName: 'Gemma 4 12B',
+        tier: 'highest',
+        recommended: false,
+        url: 'https://huggingface.co/litert-community/gemma-4-12B-it-litert-lm/resolve/main/gemma-4-12B-it-gpu.litertlm',
+        sizeBytes: 6_410_108_448,
+        ramGb: 10.0
     })
 ]);
 

@@ -118,8 +118,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v2.0.0"
-msgstr "v2.0.0"
+msgid "v2.0.1"
+msgstr "v2.0.1"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -855,11 +855,6 @@ msgstr "Disconnect"
 msgctxt "ai_status_disconnect_hint"
 msgid "Clears this AI connection. You will need to set it up again to use AI."
 msgstr "Clears this AI connection. You will need to set it up again to use AI."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_disconnect_confirm_local_no_unload"
-msgid "Disconnect AI? You will need to set up the connection again. You can eject the model inside LM Studio to free memory."
-msgstr "Disconnect AI? You will need to set up the connection again. You can eject the model inside LM Studio to free memory."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_status_path_local"
@@ -4666,6 +4661,11 @@ msgctxt "ai_model_webgpu_e4b"
 msgid "Higher quality"
 msgstr "Higher quality"
 
+#. Built-in AI highest quality model label.
+msgctxt "ai_model_webgpu_12b"
+msgid "Highest quality"
+msgstr "Highest quality"
+
 #. Heading when switching between browser AI models or LM Studio.
 msgctxt "ai_switch_model_title"
 msgid "Switch AI model"
@@ -4691,6 +4691,11 @@ msgctxt "ai_webgpu_tier_quality"
 msgid "Higher quality"
 msgstr "Higher quality"
 
+#. Tier label for opt-in Gemma 4 12B model.
+msgctxt "ai_webgpu_tier_highest"
+msgid "Highest quality"
+msgstr "Highest quality"
+
 #. Small badge shown when a model is already downloaded.
 msgctxt "ai_webgpu_cached_badge"
 msgid "Downloaded"
@@ -4706,6 +4711,11 @@ msgctxt "ai_webgpu_meta_e4b"
 msgid "Recommended for 16 GB+ RAM · Better accuracy · 3.4 GB download"
 msgstr "Recommended for 16 GB+ RAM · Better accuracy · 3.4 GB download"
 
+#. Download size, accuracy, and memory note for the highest quality browser AI model.
+msgctxt "ai_webgpu_meta_12b"
+msgid "Recommended for 24 GB+ RAM · Best accuracy, slower · 6.4 GB download"
+msgstr "Recommended for 24 GB+ RAM · Best accuracy, slower · 6.4 GB download"
+
 #. Tooltip explaining the fast browser AI model (Google's Gemma 4 E2B model).
 msgctxt "ai_webgpu_info_e2b"
 msgid "Uses Google's Gemma 4 E2B model (uses around 3 GB of RAM while running). Best balance of speed and quality for everyday translation."
@@ -4715,6 +4725,11 @@ msgstr "Uses Google's Gemma 4 E2B model (uses around 3 GB of RAM while running).
 msgctxt "ai_webgpu_info_e4b"
 msgid "Uses Google's Gemma 4 E4B model (uses around 4.5 GB of RAM while running). Stronger phrasing, consistency, and voice editing, though slightly slower."
 msgstr "Uses Google's Gemma 4 E4B model (uses around 4.5 GB of RAM while running). Stronger phrasing, consistency, and voice editing, though slightly slower."
+
+#. Tooltip explaining the highest quality browser AI model (Google's Gemma 4 12B model).
+msgctxt "ai_webgpu_info_12b"
+msgid "Uses Google's Gemma 4 12B model (uses around 10 GB of RAM while running). Best translation quality and tag accuracy, though noticeably slower and takes longer to prepare on first use."
+msgstr "Uses Google's Gemma 4 12B model (uses around 10 GB of RAM while running). Best translation quality and tag accuracy, though noticeably slower and takes longer to prepare on first use."
 
 #. Primary button to download and activate the selected browser AI model.
 msgctxt "ai_webgpu_download_enable_cta"

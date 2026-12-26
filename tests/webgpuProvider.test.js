@@ -18,6 +18,7 @@ globalThis.sessionStorage = {
 const {
     WEBGPU_MODELS,
     WEBGPU_DEFAULT_MODEL,
+    getWebGpuModelSpec,
     createThrottledModelProgress,
     ensureWebGpuEngine,
     unloadWebGpuEngine,
@@ -52,6 +53,13 @@ function assert(condition, message) {
 console.log('\nwebgpuProvider — explicit -gpu.litertlm URLs');
 {
     assert(WEBGPU_DEFAULT_MODEL === 'gemma-4-e2b', 'default model is gemma-4-e2b');
+    assert(WEBGPU_MODELS.length === 3, 'defines E2B, E4B, and 12B tiers');
+    const g12b = WEBGPU_MODELS.find((m) => m.id === 'gemma-4-12b');
+    assert(
+        g12b && g12b.tier === 'highest' && g12b.recommended === false && g12b.sizeBytes === 6_410_108_448,
+        'gemma-4-12b is opt-in highest tier with exact byte size'
+    );
+    assert(getWebGpuModelSpec('gemma-4-12b').id === 'gemma-4-12b', 'getWebGpuModelSpec resolves gemma-4-12b');
     for (const model of WEBGPU_MODELS) {
         assert(model.url.startsWith('https://huggingface.co/'), `${model.id} uses explicit HF https URL`);
         assert(model.url.endsWith('-gpu.litertlm'), `${model.id} uses -gpu.litertlm (LQA-ready multimodal package)`);

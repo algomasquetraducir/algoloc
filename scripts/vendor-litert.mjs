@@ -27,6 +27,11 @@ const MODEL_REPOS = [
         id: 'gemma-4-e4b',
         repo: 'litert-community/gemma-4-E4B-it-litert-lm',
         file: 'gemma-4-E4B-it-gpu.litertlm'
+    },
+    {
+        id: 'gemma-4-12b',
+        repo: 'litert-community/gemma-4-12B-it-litert-lm',
+        file: 'gemma-4-12B-it-gpu.litertlm'
     }
 ];
 

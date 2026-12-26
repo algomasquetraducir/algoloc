@@ -9,7 +9,8 @@
 const CURATED = {
     webgpu: [
         { id: 'gemma-4-e2b', labelKey: 'ai_model_webgpu_e2b', recommended: true },
-        { id: 'gemma-4-e4b', labelKey: 'ai_model_webgpu_e4b' }
+        { id: 'gemma-4-e4b', labelKey: 'ai_model_webgpu_e4b' },
+        { id: 'gemma-4-12b', labelKey: 'ai_model_webgpu_12b' }
     ],
     lmstudio: []
 };
@@ -72,6 +73,7 @@ export function humanizeModelId(modelId) {
     if (!id) return '';
     if (id === 'gemma-4-e2b') return 'Gemma 4 E2B';
     if (id === 'gemma-4-e4b') return 'Gemma 4 E4B';
+    if (id === 'gemma-4-12b') return 'Gemma 4 12B';
     const tail = id.includes('/') ? id.slice(id.indexOf('/') + 1) : id;
     return tail
         .replace(/[-_]+/g, ' ')
@@ -128,6 +130,7 @@ export function getShortModelLabel(providerId, modelId, translate) {
     if (providerId === 'webgpu') {
         if (id === 'gemma-4-e2b') return 'Gemma 4 E2B';
         if (id === 'gemma-4-e4b') return 'Gemma 4 E4B';
+        if (id === 'gemma-4-12b') return 'Gemma 4 12B';
     }
     const full = getFriendlyModelLabel(providerId, id, translate);
     const beforeColon = full.split(':')[0].trim();
