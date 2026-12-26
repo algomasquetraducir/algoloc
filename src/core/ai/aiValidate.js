@@ -196,15 +196,28 @@ export function isRetryableAiValidationIssues(issues) {
  * Builds a concise trusted retry instruction after a failed validation attempt.
  * @param {Map<string, string>|null|undefined} placeholderMap
  * @param {AiValidateIssue[]|null|undefined} issues
+ * @param {{ sourceTokens?: string[], tagStyle?: 'plain'|'masked'|'literal' }} [options]
  * @returns {string}
  */
-export function buildValidationRetryHint(placeholderMap, issues) {
+export function buildValidationRetryHint(placeholderMap, issues, options = {}) {
     const errors = Array.isArray(issues) ? issues.filter((i) => i.severity === 'error') : [];
     if (!errors.length) return '';
     const hasEmptyTagPair = errors.some((i) => i.code === 'empty_tag_pair');
     const hasTagIssue = errors.some((i) =>
         ['placeholder', 'exact_tokens', 'tag_integrity'].includes(i.code)
     );
+    const sourceTokens = Array.isArray(options.sourceTokens) ? options.sourceTokens : [];
+    const uniqueTokens = [...new Set(sourceTokens.filter(Boolean))];
+
+    if (options.tagStyle === 'literal' && uniqueTokens.length) {
+        if (hasEmptyTagPair) {
+            return `Your previous draft left a paired tag empty. Wrap the translated words inside every paired tag and keep these exact tags verbatim: ${uniqueTokens.join(', ')}.`;
+        }
+        if (hasTagIssue) {
+            return `Your previous draft changed or dropped inline tags. Keep every tag verbatim (${uniqueTokens.join(', ')}), never convert them to Markdown (**...**), and keep every paired tag balanced and non-empty.`;
+        }
+    }
+
     const expected = placeholderMap
         ? [...placeholderMap.keys()].filter((k) => k.startsWith('\u27E6'))
         : [];

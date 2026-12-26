@@ -308,6 +308,7 @@ export async function runPropagationFromRow(sourceRow, {
     rememberChangedRows(undoPairs);
     updateStatsDisplay();
     applyEditorFilters();
+    import('./previewPanel.js').then((mod) => mod.refreshPreviewBulkTargets()).catch(() => {});
 }
 
 /**

@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "2.1.0",
+      "softwareVersion": "2.2.0",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
       "inLanguage": ["en", "es"],
@@ -51,6 +51,7 @@
         "28 translation and localization formats including DOCX, XLSX, PPTX, XLIFF, SDLXLIFF, PO, JSON, IDML, and EPUB",
         "Local-first privacy with IndexedDB storage and standalone offline HTML download",
         "Built-in translation memory (TMX), glossary (TBX/CSV), term extraction, and QA checks",
+        "100% local, offline Live Preview across all 28 formats with Target, Source, and side-by-side Both modes",
         "Constructive Review and Screenshot Review (LQA) with annotated HTML reports",
         "100% local in-browser AI (WebGPU) and optional LM Studio integration"
       ],
@@ -132,6 +133,7 @@
                             <a href="#" id="view-toggle-review" class="menu-check-item" role="menuitemcheckbox" aria-checked="false" tabindex="-1" data-i18n="editor_view_review">Review</a>
                             <a href="#" id="view-toggle-qa" class="menu-check-item is-checked" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-i18n="editor_view_qa">QA</a>
                             <a href="#" id="view-toggle-ai" class="menu-check-item is-checked" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-i18n="editor_view_ai">AI</a>
+                            <a href="#" id="view-toggle-preview" class="menu-check-item is-checked" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-i18n="editor_view_preview">Preview</a>
                             <div class="dropdown-divider" role="separator"></div>
                             <a href="#" id="editor-count-characters-btn" role="menuitem" tabindex="-1" data-i18n="count_characters_menu">Count characters…</a>
                         </div>
@@ -157,7 +159,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.1.0</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.2.0</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -357,6 +359,50 @@
                 </div>
 
                 <div class="editor-container is-hidden" id="editor-container"></div>
+
+                <div class="resizer-h resizer-preview-h is-hidden" id="resizer-preview-h" role="separator" aria-orientation="horizontal" data-i18n-aria-label="preview_resizer_aria" aria-label="Resize preview panel"></div>
+
+                <section class="preview-drawer is-hidden" id="preview-drawer" data-i18n-aria-label="editor_view_preview" aria-label="Preview">
+                    <div class="preview-bar" id="preview-bar">
+                        <div class="preview-bar-group">
+                            <div class="preview-mode-group" role="group" data-i18n-aria-label="preview_mode_aria" aria-label="Preview display mode">
+                                <button type="button" class="preview-mode-btn is-active" data-preview-mode="target" aria-pressed="true" data-i18n="preview_mode_target">Target</button>
+                                <button type="button" class="preview-mode-btn" data-preview-mode="source" aria-pressed="false" data-i18n="preview_mode_source">Source</button>
+                                <button type="button" class="preview-mode-btn" data-preview-mode="both" aria-pressed="false" data-i18n="preview_mode_both">Both</button>
+                            </div>
+                        </div>
+                        <div class="preview-bar-group is-hidden" id="preview-section-wrap">
+                            <select class="preview-section-select" id="preview-section-select" data-i18n-aria-label="preview_section_aria" aria-label="Document section"></select>
+                        </div>
+                        <div class="preview-bar-group preview-bar-actions">
+                            <button type="button" class="preview-action-btn" id="preview-detach-btn">
+                                <span data-i18n="preview_detach_btn">Open in a separate window</span>
+                                <span class="preview-btn-arrow" aria-hidden="true">↗</span>
+                            </button>
+                            <button type="button" class="preview-action-btn preview-hide-btn" id="preview-collapse-btn">
+                                <span class="preview-btn-arrow" aria-hidden="true">⌄</span>
+                                <span data-i18n="preview_hide_btn">Hide preview</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="preview-viewport" id="preview-viewport"></div>
+                </section>
+
+                <div class="preview-detached-bar is-hidden" id="preview-detached-bar" role="status" aria-live="polite">
+                    <span class="preview-detached-text" data-i18n="preview_detached_status">Preview is open in a separate window.</span>
+                    <div class="preview-detached-actions">
+                        <button type="button" class="preview-detached-link" id="preview-focus-window-btn" data-i18n="preview_focus_window_btn">Bring to front</button>
+                        <button type="button" class="preview-detached-link" id="preview-redock-bar-btn">
+                            <span aria-hidden="true">↙</span>
+                            <span data-i18n="preview_dock_btn">Dock in editor</span>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="button" class="preview-collapsed-handle is-hidden" id="preview-collapsed-handle" aria-expanded="false" aria-controls="preview-drawer" data-i18n-tooltip="preview_handle_tooltip">
+                    <span class="preview-handle-chevron" aria-hidden="true">⌃</span>
+                    <span data-i18n="preview_handle_label">Preview</span>
+                </button>
             </div>
 
             <div class="resizer-v is-hidden" id="resizer-v" role="separator" aria-orientation="vertical" data-i18n-aria-label="resizer_side_panel_aria" aria-label="Resize side panel"></div>

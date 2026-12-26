@@ -8,8 +8,12 @@ import {
 } from '../src/core/ai/aiValidate.js';
 import {
     buildTranslationPrompt,
-    buildBatchTranslationPrompt
+    buildBatchTranslationPrompt,
+    AI_TRANSLATION_PROTOCOL_LITERAL_TAGS,
+    shouldUseLiteralTagsByDefault
 } from '../src/core/ai/promptBuilder.js';
+import { exactInlineTokensMatch } from '../src/core/ai/exactInlineTokens.js';
+import { normalizePlaceholderTypos } from '../src/core/ai/placeholders.js';
 import { parseBatchTranslationResponse } from '../src/core/ai/segmentTranslate.js';
 import {
     HTML_TAG_PROFILE,
@@ -217,6 +221,143 @@ console.log('\naiTagsMatrix — retry hint & batch pre-translation');
     );
 
     assert(parseBatchTranslationResponse('not json at all', ['10', '11']) === null, 'malformed batch returns null');
+}
+
+console.log('\naiTagsMatrix — Office 6-tag segment & literal-tag mode');
+{
+    assert(getTagProfileForFormat('epub') === HTML_TAG_PROFILE, 'epub resolves HTML_TAG_PROFILE');
+    assert(getTagProfileForFormat('mqxlz') === XLIFF_TAG_PROFILE, 'mqxlz resolves XLIFF_TAG_PROFILE');
+
+    const docxSeg3 = 'Formatting carries meaning in Word files, so pay attention to <b>bold</b>, <i>italic</i>, and <u>underlined</u> words as you shape each sentence.';
+    assert(shouldUseLiteralTagsByDefault(OFFICE_TAG_PROFILE, ['<b>', '</b>']), 'office profile defaults to literal tags');
+    assert(!shouldUseLiteralTagsByDefault(HTML_TAG_PROFILE, ['<b>', '</b>']), 'html profile keeps masked default on attempt 1');
+    assert(!shouldUseLiteralTagsByDefault(PO_TAG_PROFILE, ['{name}']), 'po profile keeps masked default on attempt 1');
+    assert(!shouldUseLiteralTagsByDefault(XLIFF_TAG_PROFILE, ['<ph id="1"/>']), 'xliff profile keeps masked default on attempt 1');
+
+    const builtOffice = buildTranslationPrompt({
+        pack: { source: docxSeg3, neighbors: [], tmMatches: [], glossaryHits: [], projectInstructions: '', presetInstruction: '' },
+        sourceLang: 'en-US',
+        targetLang: 'es-ES',
+        profile: OFFICE_TAG_PROFILE
+    });
+    assert(builtOffice.tagStyle === 'literal', 'DOCX Segment 3 prompt uses literal tagStyle');
+    assert(builtOffice.messages[0].content === AI_TRANSLATION_PROTOCOL_LITERAL_TAGS, 'uses literal-tag system protocol');
+    assert(builtOffice.placeholderMap.size === 0, 'literal-tag prompt carries empty placeholderMap');
+    assert(builtOffice.messages[1].content.includes('<b>bold</b>, <i>italic</i>, and <u>underlined</u>'), 'literal tags appear directly in SOURCE');
+    assert(!builtOffice.messages[1].content.includes('\u27E6LVTAG'), 'no LVTAG placeholders in Office literal prompt');
+
+    const goodOrder = validateAiCandidate({
+        source: docxSeg3,
+        candidate: 'El formato aporta significado en Word, así que presta atención a las palabras en <b>negrita</b>, <i>cursiva</i> y <u>subrayadas</u> al redactar cada frase.',
+        placeholderMap: builtOffice.placeholderMap,
+        profile: OFFICE_TAG_PROFILE
+    });
+    assert(goodOrder.ok, 'DOCX 6-tag Spanish translation passes in original order');
+
+    const goodReordered = validateAiCandidate({
+        source: docxSeg3,
+        candidate: 'El formato aporta significado en Word, así que cuida las palabras <u>subrayadas</u>, en <b>negrita</b> y en <i>cursiva</i> al redactar cada frase.',
+        placeholderMap: builtOffice.placeholderMap,
+        profile: OFFICE_TAG_PROFILE
+    });
+    assert(goodReordered.ok, 'DOCX 6-tag Spanish translation passes with valid reordered pairs');
+
+    const mdConverted = validateAiCandidate({
+        source: docxSeg3,
+        candidate: 'El formato aporta significado, así que cuida **negrita**, *cursiva* y <u>subrayadas</u>.',
+        placeholderMap: builtOffice.placeholderMap,
+        profile: OFFICE_TAG_PROFILE
+    });
+    assert(!mdConverted.ok, 'Markdown ** conversion fails validation');
+
+    const missingUnderline = validateAiCandidate({
+        source: docxSeg3,
+        candidate: 'El formato aporta significado: <b>negrita</b>, <i>cursiva</i> y subrayadas.',
+        placeholderMap: builtOffice.placeholderMap,
+        profile: OFFICE_TAG_PROFILE
+    });
+    assert(!missingUnderline.ok, 'dropped <u> pair fails validation');
+
+    const emptyPair = validateAiCandidate({
+        source: docxSeg3,
+        candidate: 'El formato aporta significado: <b>negrita</b>, <i>cursiva</i> y <u></u> subrayadas.',
+        placeholderMap: builtOffice.placeholderMap,
+        profile: OFFICE_TAG_PROFILE
+    });
+    assert(!emptyPair.ok && emptyPair.issues.some((i) => i.code === 'empty_tag_pair'), 'empty <u></u> pair fails validation');
+
+    const crossedNesting = validateAiCandidate({
+        source: docxSeg3,
+        candidate: 'El formato aporta significado: <b><i>negrita</b></i> y <u>subrayadas</u>.',
+        placeholderMap: builtOffice.placeholderMap,
+        profile: OFFICE_TAG_PROFILE
+    });
+    assert(!crossedNesting.ok, 'crossed nesting <b><i>...</b></i> fails validation');
+
+    const strayToken = validateAiCandidate({
+        source: docxSeg3,
+        candidate: 'El formato: <b>negrita</b>, <i>cursiva</i> y <u>subrayadas</u> \u27E6LVTAG0\u27E7.',
+        placeholderMap: builtOffice.placeholderMap,
+        profile: OFFICE_TAG_PROFILE
+    });
+    assert(!strayToken.ok, 'stray LVTAG token in literal mode fails validation');
+}
+
+console.log('\naiTagsMatrix — placeholder typo normalization & cross-format reordering');
+{
+    const htmlSource = 'See <b>guide</b> and <i>tips</i>.';
+    const htmlMasked = maskInlineTokens(htmlSource, HTML_TAG_PROFILE);
+    const normalized = normalizePlaceholderTypos('Ver [[LVTAG0]]guía[LVTAG1] y \u27E6LVTAG 2\u27E7consejos\u27E6lvtag3\u27E7.', htmlMasked.map);
+    assert(
+        normalized === 'Ver \u27E6LVTAG0\u27E7guía\u27E6LVTAG1\u27E7 y \u27E6LVTAG2\u27E7consejos\u27E6LVTAG3\u27E7.',
+        'normalizes double/single bracket, spacing, and casing typos for valid indices'
+    );
+
+    const typoValidated = validateAiCandidate({
+        source: htmlSource,
+        candidate: 'Ver [[LVTAG0]]guía[LVTAG1] y \u27E6LVTAG 2\u27E7consejos\u27E6lvtag3\u27E7.',
+        placeholderMap: htmlMasked.map,
+        profile: HTML_TAG_PROFILE
+    });
+    assert(typoValidated.ok && typoValidated.text === 'Ver <b>guía</b> y <i>consejos</i>.', 'typo-normalized HTML draft validates and restores');
+
+    const unknownIdx = validateAiCandidate({
+        source: htmlSource,
+        candidate: 'Ver [[LVTAG0]]guía[[LVTAG1]] y [[LVTAG2]]consejos[[LVTAG9]].',
+        placeholderMap: htmlMasked.map,
+        profile: HTML_TAG_PROFILE
+    });
+    assert(!unknownIdx.ok, 'unknown placeholder index [[LVTAG9]] is still rejected');
+
+    const strayOnTagless = validateAiCandidate({
+        source: 'Plain text.',
+        candidate: 'Texto plano \u27E6LVTAG0\u27E7.',
+        profile: PO_TAG_PROFILE
+    });
+    assert(!strayOnTagless.ok, 'stray LVTAG on tagless segment is still rejected');
+
+    // Cross-format reordering with exact multiset matching
+    assert(exactInlineTokensMatch('You have {count} {item}', '{item}: {count}', PO_TAG_PROFILE), 'PO valid var reorder passes');
+    assert(!exactInlineTokensMatch('You have {count} {item}', '{item}: {counts}', PO_TAG_PROFILE), 'PO mutated var fails');
+    assert(exactInlineTokensMatch('Click <ph id="1"/> then <ph id="2"/>.', 'Primero <ph id="2"/> y luego <ph id="1"/>.', XLIFF_TAG_PROFILE), 'XLIFF valid ph reorder passes');
+    assert(!exactInlineTokensMatch('Click <ph id="1"/> then <ph id="2"/>.', 'Primero <ph id="3"/> y luego <ph id="1"/>.', XLIFF_TAG_PROFILE), 'XLIFF mutated id fails');
+    assert(exactInlineTokensMatch('See <b>guide</b> and <i>tips</i>.', 'Ver <i>consejos</i> y <b>guía</b>.', HTML_TAG_PROFILE), 'HTML valid pair reorder passes');
+
+    // Literal-tag retry fallback for HTML / XLIFF
+    const xliffSource = 'Open <g id="1">Settings</g> and press <ph id="2"/>.';
+    const retryLiteral = buildTranslationPrompt({
+        pack: { source: xliffSource, neighbors: [], tmMatches: [], glossaryHits: [], projectInstructions: '', presetInstruction: '' },
+        sourceLang: 'en-US',
+        targetLang: 'es-ES',
+        profile: XLIFF_TAG_PROFILE,
+        tagStyle: 'literal'
+    });
+    assert(retryLiteral.tagStyle === 'literal' && retryLiteral.messages[1].content.includes('<g id="1">Settings</g>'), 'retry fallback switches XLIFF to literal tags');
+    const literalHint = buildValidationRetryHint(null, [{ code: 'exact_tokens', severity: 'error' }], {
+        sourceTokens: retryLiteral.sourceTokens,
+        tagStyle: 'literal'
+    });
+    assert(literalHint.includes('<g id="1">') && literalHint.includes('<ph id="2"/>'), 'literal retry hint lists exact source tags verbatim');
 }
 
 console.log(`\n${passed}/${passed + failed} passed${failed ? `, ${failed} failed` : ''}\n`);

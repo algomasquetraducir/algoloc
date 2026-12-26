@@ -20,6 +20,7 @@ import { openShortcutsModal } from './shortcuts.js';
 import { initAiPanel } from './aiPanel.js';
 import { initAiSuggestionBox } from './aiSuggestionBox.js';
 import { initFeedbackPanel } from './feedbackPanel.js';
+import { initPreviewPanel } from './previewPanel.js';
 import { initAiJobLockUi } from './aiJobLockUi.js';
 import { initDropZoneCharacters } from './editorView.js';
 import { initFormatChips } from './formatChips.js';
@@ -342,6 +343,7 @@ export function initEditorShell() {
     initAiSuggestionBox();
     initAiJobLockUi();
     initFeedbackPanel();
+    initPreviewPanel();
     initDropZoneCharacters();
     initProjectLangPairUi();
     initProjectRecents();

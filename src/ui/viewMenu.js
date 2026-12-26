@@ -7,6 +7,7 @@ import { activateEditorTab } from './editorShell.js';
 const PANE_KEY = 'algoloc_view_pane';
 const AI_KEY = 'algoloc_view_ai';
 const QA_KEY = 'algoloc_view_qa';
+const PREVIEW_KEY = 'algoloc_view_preview';
 const REVIEW_KEY = 'algoloc_view_review_projects';
 
 function reviewMap() {
@@ -46,11 +47,13 @@ export function applyViewChrome() {
     // Default on (same as pane/QA). Only an explicit '0' hides AI.
     const aiOn = localStorage.getItem(AI_KEY) !== '0';
     const qaOn = localStorage.getItem(QA_KEY) !== '0';
+    const previewOn = localStorage.getItem(PREVIEW_KEY) !== '0';
     const reviewOn = reviewOnForCurrentProject();
 
     document.body.classList.toggle('view-pane-off', !paneOn);
     document.body.classList.toggle('view-ai-on', aiOn);
     document.body.classList.toggle('view-qa-on', qaOn);
+    document.body.classList.toggle('view-preview-off', !previewOn);
     if (reviewOn) document.body.dataset.review = 'on';
     else delete document.body.dataset.review;
 
@@ -73,6 +76,7 @@ export function applyViewChrome() {
     setCheck('view-toggle-pane', paneOn);
     setCheck('view-toggle-ai', aiOn);
     setCheck('view-toggle-qa', qaOn);
+    setCheck('view-toggle-preview', previewOn);
     setCheck('view-toggle-review', reviewOn);
 
     const active = document.querySelector('#editor-app [data-editor-tab].active');
@@ -84,6 +88,7 @@ export function applyViewChrome() {
     import('./editorFilter.js').then((mod) => mod.refreshViewFilterOptions()).catch(() => {});
     import('./feedbackPanel.js').then((mod) => mod.syncFeedbackRowIndicators()).catch(() => {});
     import('./aiSuggestionBox.js').then((mod) => mod.syncAiSuggestionTriggers()).catch(() => {});
+    import('./previewPanel.js').then((mod) => mod.syncPreviewChromeFromViewMenu()).catch(() => {});
 }
 
 function bindToggle(id, apply) {
@@ -107,6 +112,10 @@ export function initViewMenu() {
     bindToggle('view-toggle-qa', () => {
         const next = localStorage.getItem(QA_KEY) === '0' ? '1' : '0';
         localStorage.setItem(QA_KEY, next);
+    });
+    bindToggle('view-toggle-preview', () => {
+        const next = localStorage.getItem(PREVIEW_KEY) === '0' ? '1' : '0';
+        localStorage.setItem(PREVIEW_KEY, next);
     });
     bindToggle('view-toggle-review', () => {
         if (!getState('currentProjectId')) return;

@@ -32,6 +32,7 @@ export const defaultShortcutConfig = {
     toggleSegmentComment: { ctrlKey: true, altKey: false, shiftKey: true, key: 'N' },
     addFeedback: { ctrlKey: true, altKey: false, shiftKey: true, key: 'F' },
     focusEditorFilter: { eitherModifier: true, altKey: false, shiftKey: false, key: 'f' },
+    togglePreview: { ctrlKey: true, altKey: false, shiftKey: true, key: 'P' },
     aiTranslateSegment: { ctrlKey: true, altKey: false, shiftKey: true, key: 'A' },
     applyAiCandidate1: { ctrlKey: true, altKey: false, shiftKey: true, key: '1' },
     toggleVoiceInput: { ctrlKey: false, altKey: true, shiftKey: true, key: 'V' }
@@ -47,6 +48,7 @@ export const shortcutRegistry = {
     toggleSegmentComment: { category: 'segment', labelKey: 'shortcut_toggleSegmentComment', customizable: true },
     addFeedback: { category: 'segment', labelKey: 'shortcut_addFeedback', customizable: true },
     focusEditorFilter: { category: 'editor', labelKey: 'shortcut_focusEditorFilter', customizable: true },
+    togglePreview: { category: 'editor', labelKey: 'shortcut_toggle_preview', customizable: true },
     aiTranslateSegment: { category: 'segment', labelKey: 'shortcut_ai_translate', customizable: true },
     applyAiCandidate1: { category: 'segment', labelKey: 'shortcut_ai_apply_1', customizable: true },
     toggleVoiceInput: { category: 'segment', labelKey: 'shortcut_voice_toggle', customizable: true },

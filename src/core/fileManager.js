@@ -1012,6 +1012,23 @@ let _odpZip = null;
 /** @type {JSZip|null} */
 let _epubZip = null;
 
+/**
+ * Returns the active read-only JSZip handle for Live Preview rendering.
+ * Never mutates the archive used for export.
+ * @param {string | null | undefined} fileType
+ * @returns {JSZip | null}
+ */
+export function getBinaryZipForPreview(fileType) {
+    if (fileType === 'docx') return _docxZip;
+    if (fileType === 'pptx') return _pptxZip;
+    if (fileType === 'xlsx') return _xlsxZip;
+    if (fileType === 'odt') return _odtZip;
+    if (fileType === 'ods') return _odsZip;
+    if (fileType === 'odp') return _odpZip;
+    if (fileType === 'epub') return _epubZip;
+    return null;
+}
+
 export function resetBinaryFileState() {
     _docxZip = null;
     _pptxZip = null;

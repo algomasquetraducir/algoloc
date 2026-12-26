@@ -236,6 +236,8 @@ export async function runSegmentAi(options) {
     /** @type {AiCandidateCard[]} */
     let candidates = [];
     let lastRetryHint = '';
+    /** @type {'auto'|'literal'} */
+    let attemptTagStyle = 'auto';
 
     for (let attempt = 1; attempt <= MAX_TRANSLATE_ATTEMPTS; attempt++) {
         const promptForAttempt = buildTranslationPrompt({
@@ -245,7 +247,8 @@ export async function runSegmentAi(options) {
             profile: gathered.profile,
             variantOf: variantOf || undefined,
             avoidDrafts: Array.isArray(options.avoidDrafts) ? options.avoidDrafts : undefined,
-            retryHint: lastRetryHint
+            retryHint: lastRetryHint,
+            tagStyle: attemptTagStyle
         });
 
         let responseText = '';
@@ -309,7 +312,26 @@ export async function runSegmentAi(options) {
         if (!isRetryableAiValidationIssues(validated.issues)) break;
         if (attempt >= MAX_TRANSLATE_ATTEMPTS) break;
 
-        lastRetryHint = buildValidationRetryHint(promptForAttempt.placeholderMap, validated.issues);
+        const errorCodes = validated.issues.filter((i) => i.severity === 'error').map((i) => i.code);
+        console.debug('[AlgoLoc AI] draft rejected', {
+            attempt,
+            tagStyle: promptForAttempt.tagStyle,
+            codes: errorCodes
+        });
+        const hasTagFailure = errorCodes.some((c) =>
+            ['placeholder', 'exact_tokens', 'tag_integrity', 'empty_tag_pair'].includes(c)
+        );
+        if (hasTagFailure && promptForAttempt.sourceTokens.length > 0) {
+            attemptTagStyle = 'literal';
+        }
+        lastRetryHint = buildValidationRetryHint(
+            attemptTagStyle === 'literal' ? null : promptForAttempt.placeholderMap,
+            validated.issues,
+            {
+                sourceTokens: promptForAttempt.sourceTokens,
+                tagStyle: attemptTagStyle === 'literal' ? 'literal' : promptForAttempt.tagStyle
+            }
+        );
 
         try {
             options.onSoftRetry?.({ attempt, maxAttempts: MAX_TRANSLATE_ATTEMPTS });
@@ -376,15 +398,6 @@ export async function runSegmentRewrite(options) {
     });
 
     const currentTarget = String(options.currentTarget ?? '');
-    const built = buildRewritePrompt({
-        pack: gathered.pack,
-        sourceLang: gathered.sourceLang,
-        targetLang: gathered.targetLang,
-        currentTarget,
-        userMessage,
-        profile: gathered.profile
-    });
-
     const providerId = getAiProvider();
     const provider = getProvider(providerId);
     const creds = getAiCredentials(providerId);
@@ -400,49 +413,90 @@ export async function runSegmentRewrite(options) {
         instructionHash: hashForAiMeta(userMessage)
     };
 
-    let responseText = '';
-    try {
-        const response = await sendChat(providerId, creds, {
-            messages: built.messages,
-            model: creds.model,
-            temperature: 0.25,
-            signal: options.signal,
-            onChunk: typeof options.onStreamPreview === 'function'
-                ? (_delta, accumulated) => {
-                      options.onStreamPreview(
-                          formatStreamingPreview(accumulated, built.placeholderMap)
-                      );
-                  }
-                : undefined
+    /** @type {'auto'|'literal'} */
+    let rewriteTagStyle = 'auto';
+    let rewriteRetryHint = '';
+    let lastValidated = { ok: false, text: '', issues: [] };
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        const built = buildRewritePrompt({
+            pack: gathered.pack,
+            sourceLang: gathered.sourceLang,
+            targetLang: gathered.targetLang,
+            currentTarget,
+            userMessage,
+            profile: gathered.profile,
+            retryHint: rewriteRetryHint,
+            tagStyle: rewriteTagStyle
         });
-        responseText = String(response?.text ?? '').trim();
-    } catch (err) {
-        if (isAbortLike(err, options.signal)) {
-            return { ok: false, errorKey: 'ai_error_aborted', text: '', issues: [], aiMeta };
+
+        let responseText = '';
+        try {
+            const response = await sendChat(providerId, creds, {
+                messages: built.messages,
+                model: creds.model,
+                temperature: attempt === 1 ? 0.25 : 0.4,
+                signal: options.signal,
+                onChunk: typeof options.onStreamPreview === 'function'
+                    ? (_delta, accumulated) => {
+                          options.onStreamPreview(
+                              formatStreamingPreview(accumulated, built.placeholderMap)
+                          );
+                      }
+                    : undefined
+            });
+            responseText = String(response?.text ?? '').trim();
+        } catch (err) {
+            if (isAbortLike(err, options.signal)) {
+                return { ok: false, errorKey: 'ai_error_aborted', text: '', issues: [], aiMeta };
+            }
+            return { ok: false, errorKey: mapChatErrorKey(err), text: '', issues: [], aiMeta };
         }
-        return { ok: false, errorKey: mapChatErrorKey(err), text: '', issues: [], aiMeta };
-    }
 
-    if (!responseText) {
-        return { ok: false, errorKey: 'ai_assist_empty_reply', text: '', issues: [], aiMeta };
-    }
+        if (!responseText) {
+            return { ok: false, errorKey: 'ai_assist_empty_reply', text: '', issues: [], aiMeta };
+        }
 
-    const validated = validatePlainOrMasked(source, responseText, built.placeholderMap, gathered.profile);
-    if (!validated.ok) {
-        return {
-            ok: false,
-            errorKey: 'ai_error_validation_failed',
-            text: validated.text,
-            issues: validated.issues,
-            aiMeta
-        };
+        const validated = validatePlainOrMasked(source, responseText, built.placeholderMap, gathered.profile);
+        lastValidated = validated;
+        if (validated.ok) {
+            return {
+                ok: true,
+                text: validated.text,
+                issues: validated.issues,
+                summary: gathered.summary,
+                aiMeta
+            };
+        }
+
+        const errorCodes = validated.issues.filter((i) => i.severity === 'error').map((i) => i.code);
+        console.debug('[AlgoLoc AI] rewrite rejected', {
+            attempt,
+            tagStyle: built.tagStyle,
+            codes: errorCodes
+        });
+        if (attempt >= 2 || !isRetryableAiValidationIssues(validated.issues)) break;
+        const hasTagFailure = errorCodes.some((c) =>
+            ['placeholder', 'exact_tokens', 'tag_integrity', 'empty_tag_pair'].includes(c)
+        );
+        if (hasTagFailure && built.sourceTokens.length > 0) {
+            rewriteTagStyle = 'literal';
+        }
+        rewriteRetryHint = buildValidationRetryHint(
+            rewriteTagStyle === 'literal' ? null : built.placeholderMap,
+            validated.issues,
+            {
+                sourceTokens: built.sourceTokens,
+                tagStyle: rewriteTagStyle === 'literal' ? 'literal' : built.tagStyle
+            }
+        );
     }
 
     return {
-        ok: true,
-        text: validated.text,
-        issues: validated.issues,
-        summary: gathered.summary,
+        ok: false,
+        errorKey: 'ai_error_validation_failed',
+        text: lastValidated.text,
+        issues: lastValidated.issues,
         aiMeta
     };
 }
