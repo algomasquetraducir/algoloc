@@ -11,6 +11,9 @@ import {
 } from '../src/core/ai/providers/registry.js';
 import {
     LMSTUDIO_DEFAULT_BASE,
+    discoverLocalAiServers,
+    getLocalAiServerLabel,
+    isAllowedLocalAiBaseUrl,
     listLmStudioModels,
     sendLmStudioChat,
     probeLmStudio
@@ -175,6 +178,32 @@ console.log('\naiProviders — LM Studio list / non-stream / 400 fallback / SSE 
     };
     const probe = await probeLmStudio({ baseUrl: LMSTUDIO_DEFAULT_BASE, model: 'google/gemma-4-e4b' }, { fetchImpl: mockProbeFetch });
     assert(probe.ok === true && probe.models[0] === 'google/gemma-4-e4b', 'probe succeeds when model answers');
+
+    // Local server discovery & labeling (LM Studio, Jan, Ollama)
+    assert(getLocalAiServerLabel('http://127.0.0.1:1234') === 'LM Studio', 'labels port 1234 as LM Studio');
+    assert(getLocalAiServerLabel('http://127.0.0.1:1337') === 'Jan', 'labels port 1337 as Jan');
+    assert(getLocalAiServerLabel('http://127.0.0.1:11434') === 'Ollama', 'labels port 11434 as Ollama');
+    assert(isAllowedLocalAiBaseUrl('http://127.0.0.1:1337') === true, 'allows Jan loopback');
+    assert(isAllowedLocalAiBaseUrl('https://api.openai.com') === false, 'rejects non-loopback origin');
+
+    const discovered = await discoverLocalAiServers({
+        fetchImpl: async (url) => {
+            if (String(url).startsWith('http://127.0.0.1:1337/')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: new Headers(),
+                    text: async () => JSON.stringify({ data: [{ id: 'apertus-8b' }] })
+                };
+            }
+            throw new TypeError('Failed to fetch');
+        },
+        timeoutMs: 300
+    });
+    const jan = discovered.find((s) => s.id === 'jan');
+    const lm = discovered.find((s) => s.id === 'lmstudio');
+    assert(jan?.reachable === true && jan.models[0] === 'apertus-8b', 'discovers running Jan server');
+    assert(lm?.reachable === false && lm.models.length === 0, 'marks unreachable LM Studio offline');
 }
 
 console.log(`\naiProviders: ${passed} passed, ${failed} failed`);

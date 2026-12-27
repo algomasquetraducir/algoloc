@@ -310,6 +310,9 @@ async function persistTargetNow(row, { showBadge = false } = {}) {
  */
 async function buildAiDraftSaveOptions(row, plain) {
     if (row.dataset.aiDraft !== 'true') return {};
+    if (!String(plain ?? '').trim()) {
+        return { aiDraft: false, aiMeta: null };
+    }
 
     const segmentId = Number(row.dataset.segmentId);
     if (!segmentId) return {};
@@ -639,12 +642,16 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
             (seg.aiMeta?.generatedTarget !== undefined &&
                 targetPlain !== String(seg.aiMeta.generatedTarget)));
     // AI uses the Fuzzy-corner slot in the status column (not target meta).
+    const aiBadgeAria = validated
+        ? (aiEdited ? t('editor_ai_draft_badge_validated_edited_aria') : t('editor_ai_draft_badge_validated_aria'))
+        : (aiEdited ? t('editor_ai_draft_badge_edited_aria') : t('editor_ai_draft_badge_aria'));
+    const aiCornerClasses = [
+        'ai-draft-corner',
+        aiEdited ? 'is-edited' : '',
+        validated ? 'is-validated' : ''
+    ].filter(Boolean).join(' ');
     const aiCornerHtml = seg.aiDraft
-        ? `<div class="ai-draft-corner${aiEdited ? ' is-edited' : ''}" title="${escapeHtml(
-              aiEdited ? t('editor_ai_draft_badge_edited_aria') : t('editor_ai_draft_badge_aria')
-          )}" aria-label="${escapeHtml(
-              aiEdited ? t('editor_ai_draft_badge_edited_aria') : t('editor_ai_draft_badge_aria')
-          )}">${escapeHtml(t('editor_ai_draft_badge'))}</div>`
+        ? `<div class="${aiCornerClasses}" title="${escapeHtml(aiBadgeAria)}" aria-label="${escapeHtml(aiBadgeAria)}">${escapeHtml(t('editor_ai_draft_badge'))}</div>`
         : '';
     // Only AI in that corner when an AI draft is present (hide import Fuzzy).
     const fuzzyForStatus = seg.aiDraft ? '' : importFuzzyBadge;
@@ -1079,7 +1086,6 @@ async function toggleSegmentValidation(row) {
     checkIcon?.classList.add('validated');
     validateBtn?.setAttribute('aria-pressed', 'true');
     syncSegmentStatusA11y(row);
-    applyAiDraftDatasets(row, false, null);
     refreshAiDraftBadge(row);
 
     showAutosaveSaving();

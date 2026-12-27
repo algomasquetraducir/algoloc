@@ -32,6 +32,7 @@ const {
     getAiModel,
     setAiModel,
     getAiBaseUrl,
+    setAiLocalBaseUrl,
     getAiConnected,
     setAiConnected,
     getAiLocalModelUnloaded,
@@ -82,6 +83,13 @@ console.log('\naiSettings — local-only defaults');
 
     setAiBatchDeepReasoning(true);
     assert(getAiBatchDeepReasoning() === true, 'persists LM Studio deep reasoning flag');
+
+    setAiLocalBaseUrl('http://127.0.0.1:1337');
+    assert(getAiBaseUrl('lmstudio') === 'http://127.0.0.1:1337', 'accepts Jan loopback URL');
+    setAiLocalBaseUrl('http://127.0.0.1:11434');
+    assert(getAiBaseUrl('lmstudio') === 'http://127.0.0.1:11434', 'accepts Ollama loopback URL');
+    setAiLocalBaseUrl('https://evil.example.com');
+    assert(getAiBaseUrl('lmstudio') === 'http://127.0.0.1:1234', 'rejects non-loopback URL and falls back to LM Studio default');
 }
 
 console.log('\naiSettings — v1.2.0 migration wipes legacy cloud/Ollama keys');

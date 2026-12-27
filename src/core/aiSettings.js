@@ -3,9 +3,11 @@
 // No API keys or cloud credentials are stored anywhere.
 
 import { getProvider } from './ai/providers/registry.js';
+import { isAllowedLocalAiBaseUrl, LMSTUDIO_DEFAULT_BASE } from './ai/providers/lmstudio.js';
 
 export const AI_PROVIDER_STORAGE_KEY = 'algoloc_ai_provider';
 export const AI_MODEL_STORAGE_KEY = 'algoloc_ai_model';
+export const AI_LOCAL_BASE_URL_KEY = 'algoloc_ai_local_base_url';
 export const AI_CONNECTED_KEY = 'algoloc_ai_connected';
 /** Session flag: local model was unloaded from RAM (still connected / cached on disk). */
 export const AI_LOCAL_MODEL_UNLOADED_KEY = 'algoloc_ai_local_model_unloaded';
@@ -218,8 +220,25 @@ export function setAiModel(model, providerId = getAiProvider()) {
 }
 
 /**
+ * Persists the active loopback desktop server URL (LM Studio, Jan, or Ollama).
+ * Rejects non-loopback / non-allowlisted URLs and falls back to LM Studio default.
+ * @param {string} baseUrl
+ */
+export function setAiLocalBaseUrl(baseUrl) {
+    const local = localStore();
+    if (!local) return;
+    const trimmed = String(baseUrl || '').trim().replace(/\/+$/, '');
+    if (trimmed && isAllowedLocalAiBaseUrl(trimmed)) {
+        local.setItem(AI_LOCAL_BASE_URL_KEY, trimmed);
+    } else {
+        local.setItem(AI_LOCAL_BASE_URL_KEY, LMSTUDIO_DEFAULT_BASE);
+    }
+}
+
+/**
  * Base URL for the active provider.
- * LM Studio always uses loopback; built-in WebGPU has no HTTP endpoint.
+ * Local desktop apps (LM Studio, Jan, Ollama) always use allowlisted loopback origins;
+ * built-in WebGPU has no HTTP endpoint.
  * @param {string} [providerId]
  * @returns {string}
  */
@@ -227,7 +246,9 @@ export function getAiBaseUrl(providerId = getAiProvider()) {
     const provider = getProvider(providerId);
     if (!provider) return '';
     if (provider.id === 'lmstudio') {
-        return provider.defaultBaseUrl || 'http://127.0.0.1:1234';
+        const stored = String(localStore()?.getItem(AI_LOCAL_BASE_URL_KEY) || '').trim().replace(/\/+$/, '');
+        if (stored && isAllowedLocalAiBaseUrl(stored)) return stored;
+        return provider.defaultBaseUrl || LMSTUDIO_DEFAULT_BASE;
     }
     return '';
 }

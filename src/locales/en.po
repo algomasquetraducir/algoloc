@@ -78,13 +78,18 @@ msgstr "It is designed mainly so translation teachers and students can learn how
 
 #. About AlgoLoc dialog: label or message.
 msgctxt "workspace_about_ai"
-msgid "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Optional AI and voice models run 100% locally on your device, with no cloud AI, no accounts, and no API keys."
-msgstr "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Optional AI and voice models run 100% locally on your device, with no cloud AI, no accounts, and no API keys."
+msgid "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Local AI is optional, stays inactive until you enable it, and can be hidden anytime under View > Local AI. It runs 100% locally using compact models (built-in Gemma 4 or your own local models, such as Apertus or IBM Granite) as a drafting aid under your review, with no cloud AI, no accounts, and no API keys."
+msgstr "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Local AI is optional, stays inactive until you enable it, and can be hidden anytime under View > Local AI. It runs 100% locally using compact models (built-in Gemma 4 or your own local models, such as Apertus or IBM Granite) as a drafting aid under your review, with no cloud AI, no accounts, and no API keys."
 
 #. About AlgoLoc dialog: label or message.
 msgctxt "workspace_about_author"
 msgid "Developed by Pablo Muñoz Sánchez for"
 msgstr "Developed by Pablo Muñoz Sánchez for"
+
+#. About AlgoLoc dialog: license prefix before GPL-3.0 link.
+msgctxt "workspace_about_license"
+msgid "Released under"
+msgstr "Released under"
 
 #. About AlgoLoc dialog: label or message.
 msgctxt "workspace_about_body"
@@ -118,8 +123,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v2.2.0"
-msgstr "v2.2.0"
+msgid "v2.3.0"
+msgstr "v2.3.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -158,8 +163,8 @@ msgstr "Memory and glossary"
 
 #. Main translation editor and top bar: label or message.
 msgctxt "editor_view_ai"
-msgid "AI"
-msgstr "AI"
+msgid "Local AI"
+msgstr "Local AI"
 
 #. Main translation editor and top bar: label or message.
 msgctxt "editor_view_review"
@@ -788,8 +793,8 @@ msgstr "TM/Glossary"
 
 #. Main translation editor and top bar: label or message.
 msgctxt "editor_tab_ai"
-msgid "AI"
-msgstr "AI"
+msgid "Local AI"
+msgstr "Local AI"
 
 #. Main translation editor and top bar: label or message.
 msgctxt "editor_tab_feedback"
@@ -865,11 +870,6 @@ msgstr "Local"
 msgctxt "ai_status_provider_lmstudio"
 msgid "LM Studio"
 msgstr "LM Studio"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_working_coach_bubble"
-msgid "Drafts appear as suggestions; you review and confirm every segment."
-msgstr "Drafts appear as suggestions; you review and confirm every segment."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_pretranslate_cta"
@@ -1026,10 +1026,10 @@ msgctxt "ai_job_lock_banner_title"
 msgid "AI pre-translate · {status}"
 msgstr "AI pre-translate · {status}"
 
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: confirmation dialog message.
+#. Confirmation message before stopping an active batch pre-translation job.
 msgctxt "ai_job_stop_confirm"
-msgid "Stop the pre-translate? Segments already written stay. The rest are dropped."
-msgstr "Stop the pre-translate? Segments already written stay. The rest are dropped."
+msgid "Stop pre-translating? Segments already filled will stay, and the rest will remain empty."
+msgstr "Stop pre-translating? Segments already filled will stay, and the rest will remain empty."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_job_stop_keep_going"
@@ -1136,10 +1136,10 @@ msgctxt "ai_suggestion_timeout"
 msgid "The AI took too long. Try again."
 msgstr "The AI took too long. Try again."
 
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
+#. AI suggestion box status when a local generation takes longer than usual.
 msgctxt "ai_suggestion_still_thinking"
-msgid "Still thinking…"
-msgstr "Still thinking…"
+msgid "Still generating…"
+msgstr "Still generating…"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_suggestion_refine_prefix"
@@ -1246,10 +1246,10 @@ msgctxt "ai_assist_empty_request"
 msgid "Type how you want to refine the draft."
 msgstr "Type how you want to refine the draft."
 
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
+#. Error message when a local AI model returns an empty response.
 msgctxt "ai_assist_empty_reply"
-msgid "The assistant returned an empty reply. Try again."
-msgstr "The assistant returned an empty reply. Try again."
+msgid "The AI returned an empty reply. Try again."
+msgstr "The AI returned an empty reply. Try again."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message. Plural forms (n). Keep {count}.
 msgctxt "ai_assist_suggestion_chars"
@@ -2956,8 +2956,8 @@ msgstr "Be clear in the comment, and kind."
 
 #. Constructive Review feedback panel and HTML report: label or message.
 msgctxt "editor_feedback_idle_bubble_untranslated"
-msgid "No translations yet. You can still flag what's missing, or write the targets yourself."
-msgstr "No translations yet. You can still flag what's missing, or write the targets yourself."
+msgid "No translations yet. You can still leave feedback or translate segments yourself."
+msgstr "No translations yet. You can still leave feedback or translate segments yourself."
 
 #. Start screen recent projects list: label or message. Keep {name}, {when}.
 msgctxt "editor_recents_open_aria_dated"
@@ -3741,8 +3741,8 @@ msgstr "Download report"
 
 #. Screenshot Room visual LQA tool: helper text.
 msgctxt "shot_hint"
-msgid "Click the target to add a pin, or drag to mark an area. Scroll to zoom; hold Space and drag to pan."
-msgstr "Click the target to add a pin, or drag to mark an area. Scroll to zoom; hold Space and drag to pan."
+msgid "Click the target to add a marker, or drag to highlight an area. Scroll to zoom; hold Space and drag to pan."
+msgstr "Click the target to add a marker, or drag to highlight an area. Scroll to zoom; hold Space and drag to pan."
 
 #. Screenshot Room visual LQA tool: label or message.
 msgctxt "shot_prev"
@@ -3894,10 +3894,10 @@ msgctxt "shot_ai_checking_card"
 msgid "Checking..."
 msgstr "Checking..."
 
-#. Screenshot Room visual LQA tool: status label on an overview card where AI found no issues.
+#. Screenshot Room visual LQA tool: status label on an overview card where AI flagged no issues.
 msgctxt "shot_ai_none_short"
-msgid "AI: no issues"
-msgstr "AI: no issues"
+msgid "AI: Nothing flagged"
+msgstr "AI: Nothing flagged"
 
 #. Screenshot Room visual LQA tool: progress message while loading the cached WebGPU model.
 msgctxt "shot_ai_warming"
@@ -3944,10 +3944,10 @@ msgctxt "shot_ai_ready_desc"
 msgid "Checks all screenshot pairs privately on this computer."
 msgstr "Checks all screenshot pairs privately on this computer."
 
-#. Screenshot Room visual LQA tool: button to connect a local LM Studio server.
+#. Screenshot Room visual LQA tool: button to connect a local desktop AI server.
 msgctxt "shot_ai_connect_lmstudio"
-msgid "Connect LM Studio"
-msgstr "Connect LM Studio"
+msgid "Connect a local AI app"
+msgstr "Connect a local AI app"
 
 #. Screenshot Room visual LQA tool: non-blocking memory hint when running Gemma 4 12B on 16 GB RAM or less.
 msgctxt "shot_ai_memory_hint_12b"
@@ -3961,10 +3961,10 @@ msgid_plural "Checked {screens} screens and added {n} AI issues."
 msgstr[0] "Checked {screens} screens and added {n} AI issue."
 msgstr[1] "Checked {screens} screens and added {n} AI issues."
 
-#. Screenshot Room visual LQA tool: notice shown when a batch visual check finds no issues.
+#. Screenshot Room visual LQA tool: notice shown when a batch visual check flags no issues.
 msgctxt "shot_ai_batch_done_none"
-msgid "Checked {screens} screens. AI found no issues."
-msgstr "Checked {screens} screens. AI found no issues."
+msgid "Checked {screens} screens. AI flagged no issues. Review manually to be sure."
+msgstr "Checked {screens} screens. AI flagged no issues. Review manually to be sure."
 
 #. Screenshot Room visual LQA tool: notice shown when a single-screen visual check finds issues.
 msgctxt "shot_ai_single_done_issues"
@@ -3973,10 +3973,10 @@ msgid_plural "AI found {n} issues on this screen."
 msgstr[0] "AI found {n} issue on this screen."
 msgstr[1] "AI found {n} issues on this screen."
 
-#. Screenshot Room visual LQA tool: notice shown when a single-screen visual check finds no issues.
+#. Screenshot Room visual LQA tool: notice shown when a single-screen visual check flags no issues.
 msgctxt "shot_ai_single_done_none"
-msgid "AI found no issues on this screen."
-msgstr "AI found no issues on this screen."
+msgid "AI flagged no issues on this screen. Review manually to be sure."
+msgstr "AI flagged no issues on this screen. Review manually to be sure."
 
 #. Screenshot Room visual LQA tool: appended note when WebGPU retried at lower image resolution.
 msgctxt "shot_ai_retry_note"
@@ -4008,10 +4008,10 @@ msgctxt "shot_ai_clear_issues"
 msgid "Clear AI issues"
 msgstr "Clear AI issues"
 
-#. Screenshot Room visual LQA tool: accessible label for placing a pin on a screen-level issue.
+#. Screenshot Room visual LQA tool: accessible label for placing a marker on a screen-level issue.
 msgctxt "shot_place_pin"
-msgid "Place pin"
-msgstr "Place pin"
+msgid "Place marker"
+msgstr "Place marker"
 
 #. Screenshot Room visual LQA tool: tooltip for placing a pin on a screen-level issue.
 msgctxt "shot_place_pin_tip"
@@ -4328,18 +4328,18 @@ msgstr "Back to file translation"
 
 #. Screenshot Room visual LQA tool: toolbar button.
 msgctxt "shot_hide_marks"
-msgid "Hide marks"
-msgstr "Hide marks"
+msgid "Hide markers"
+msgstr "Hide markers"
 
 #. Screenshot Room visual LQA tool: hover tooltip.
 msgctxt "shot_tip_hide_marks"
-msgid "Temporarily hide pins and boxes on the target screenshot (H)"
-msgstr "Temporarily hide pins and boxes on the target screenshot (H)"
+msgid "Temporarily hide markers and boxes on the target screenshot (H)"
+msgstr "Temporarily hide markers and boxes on the target screenshot (H)"
 
-#. Screenshot Room visual LQA tool: hover tooltip when marks are hidden.
+#. Screenshot Room visual LQA tool: hover tooltip when markers are hidden.
 msgctxt "shot_tip_show_marks"
-msgid "Show pins and boxes on the target screenshot again (H)"
-msgstr "Show pins and boxes on the target screenshot again (H)"
+msgid "Show markers and boxes on the target screenshot again (H)"
+msgstr "Show markers and boxes on the target screenshot again (H)"
 
 #. Screenshot Room visual LQA tool: compose form heading for a newly placed pin or area. Keep {n}.
 msgctxt "shot_form_new_title"
@@ -4454,10 +4454,10 @@ msgctxt "shot_report_issues"
 msgid "Issues"
 msgstr "Issues"
 
-#. Screenshot Room visual LQA tool: toolbar button when marks are hidden.
+#. Screenshot Room visual LQA tool: toolbar button when markers are hidden.
 msgctxt "shot_show_marks"
-msgid "Show marks"
-msgstr "Show marks"
+msgid "Show markers"
+msgstr "Show markers"
 
 #. Screenshot Room visual LQA tool: setup status when pairs are balanced and ready. Plural forms (n). Keep {n}.
 msgctxt "shot_setup_ready"
@@ -4690,10 +4690,10 @@ msgctxt "voice_tooltip_shortcut"
 msgid "Press Shift twice"
 msgstr "Press Shift twice"
 
-#. AI panel: checkbox label to allow slower deeper reasoning during batch pre-translation jobs only.
+#. AI panel: checkbox label to allow slower extended processing during batch pre-translation jobs only.
 msgctxt "ai_pretranslate_deep_reasoning_label"
-msgid "Deeper reasoning (slower)"
-msgstr "Deeper reasoning (slower)"
+msgid "Extended processing (slower)"
+msgstr "Extended processing (slower)"
 
 #. AI panel: helper text clarifying deeper reasoning applies only to batch pre-translation.
 msgctxt "ai_pretranslate_deep_reasoning_help"
@@ -4880,25 +4880,25 @@ msgctxt "ai_model_webgpu_e2b"
 msgid "Fast"
 msgstr "Fast"
 
-#. Built-in AI higher quality model label.
+#. Built-in AI balanced model label.
 msgctxt "ai_model_webgpu_e4b"
-msgid "Higher quality"
-msgstr "Higher quality"
+msgid "Balanced"
+msgstr "Balanced"
 
-#. Built-in AI highest quality model label.
+#. Built-in AI most capable model label.
 msgctxt "ai_model_webgpu_12b"
-msgid "Highest quality"
-msgstr "Highest quality"
+msgid "Most capable"
+msgstr "Most capable"
 
 #. Heading when switching between browser AI models or LM Studio.
 msgctxt "ai_switch_model_title"
-msgid "Switch AI model"
-msgstr "Switch AI model"
+msgid "Switch local AI model"
+msgstr "Switch local AI model"
 
 #. Short intro for on-device local AI aimed at translators.
 msgctxt "ai_setup_lead"
-msgid "Translate 100% privately with local AI."
-msgstr "Translate 100% privately with local AI."
+msgid "100% private, local AI assistance on your computer."
+msgstr "100% private, local AI assistance on your computer."
 
 #. Screen-reader legend for the browser AI model radio group.
 msgctxt "ai_model_picker_legend"
@@ -4912,13 +4912,13 @@ msgstr "Fast"
 
 #. Tier label for opt-in Gemma 4 E4B model.
 msgctxt "ai_webgpu_tier_quality"
-msgid "Higher quality"
-msgstr "Higher quality"
+msgid "Balanced"
+msgstr "Balanced"
 
 #. Tier label for opt-in Gemma 4 12B model.
 msgctxt "ai_webgpu_tier_highest"
-msgid "Highest quality"
-msgstr "Highest quality"
+msgid "Most capable"
+msgstr "Most capable"
 
 #. Small badge shown when a model is already downloaded.
 msgctxt "ai_webgpu_cached_badge"
@@ -4927,18 +4927,18 @@ msgstr "Downloaded"
 
 #. Download size and compatibility note for the fast browser AI model.
 msgctxt "ai_webgpu_meta_e2b"
-msgid "Works on most computers · 2.4 GB download"
-msgstr "Works on most computers · 2.4 GB download"
+msgid "Gemma 4 E2B · Works on most computers · 2.4 GB download"
+msgstr "Gemma 4 E2B · Works on most computers · 2.4 GB download"
 
-#. Download size, accuracy, and memory note for the higher quality browser AI model.
+#. Download size and memory note for the balanced browser AI model.
 msgctxt "ai_webgpu_meta_e4b"
-msgid "Recommended for 16 GB+ RAM · Better accuracy · 3.4 GB download"
-msgstr "Recommended for 16 GB+ RAM · Better accuracy · 3.4 GB download"
+msgid "Gemma 4 E4B · 16 GB+ RAM · 3.4 GB download"
+msgstr "Gemma 4 E4B · 16 GB+ RAM · 3.4 GB download"
 
-#. Download size, accuracy, and memory note for the highest quality browser AI model.
+#. Download size and memory note for the most capable browser AI model.
 msgctxt "ai_webgpu_meta_12b"
-msgid "Recommended for 24 GB+ RAM · Best accuracy, slower · 6.4 GB download"
-msgstr "Recommended for 24 GB+ RAM · Best accuracy, slower · 6.4 GB download"
+msgid "Gemma 4 12B · 24 GB+ RAM · Slower · 6.4 GB download"
+msgstr "Gemma 4 12B · 24 GB+ RAM · Slower · 6.4 GB download"
 
 #. Tooltip explaining the fast browser AI model (Google's Gemma 4 E2B model).
 msgctxt "ai_webgpu_info_e2b"
@@ -4950,10 +4950,10 @@ msgctxt "ai_webgpu_info_e4b"
 msgid "Uses Google's Gemma 4 E4B model (uses around 4.5 GB of RAM while running). Stronger phrasing, consistency, and voice editing, though slightly slower."
 msgstr "Uses Google's Gemma 4 E4B model (uses around 4.5 GB of RAM while running). Stronger phrasing, consistency, and voice editing, though slightly slower."
 
-#. Tooltip explaining the highest quality browser AI model (Google's Gemma 4 12B model).
+#. Tooltip explaining the most capable browser AI model (Google Gemma 4 12B).
 msgctxt "ai_webgpu_info_12b"
-msgid "Uses Google's Gemma 4 12B model (uses around 10 GB of RAM while running). Best translation quality and tag accuracy, though noticeably slower and takes longer to prepare on first use."
-msgstr "Uses Google's Gemma 4 12B model (uses around 10 GB of RAM while running). Best translation quality and tag accuracy, though noticeably slower and takes longer to prepare on first use."
+msgid "Uses Google's Gemma 4 12B model (around 10 GB of RAM while running). Strongest local phrasing and tag handling, though noticeably slower and takes longer to prepare on first use."
+msgstr "Uses Google's Gemma 4 12B model (around 10 GB of RAM while running). Strongest local phrasing and tag handling, though noticeably slower and takes longer to prepare on first use."
 
 #. Primary button to download and activate the selected browser AI model.
 msgctxt "ai_webgpu_download_enable_cta"
@@ -4964,11 +4964,6 @@ msgstr "Download and enable"
 msgctxt "ai_webgpu_enable_cached_cta"
 msgid "Enable"
 msgstr "Enable"
-
-#. Short note explaining that the model download is one-time.
-msgctxt "ai_webgpu_hardware_note"
-msgid "Downloaded once and saved in this browser."
-msgstr "Downloaded once and saved in this browser."
 
 #. Warning shown when only software graphics compatibility mode is available.
 msgctxt "ai_webgpu_fallback_adapter_warn"
@@ -5045,15 +5040,15 @@ msgctxt "ai_other_options_heading"
 msgid "Advanced"
 msgstr "Advanced"
 
-#. Quiet secondary link to open the LM Studio modal.
+#. Quiet secondary link to open the local desktop AI app modal.
 msgctxt "ai_use_lmstudio_link"
-msgid "Connect LM Studio"
-msgstr "Connect LM Studio"
+msgid "Connect LM Studio, Jan, or Ollama"
+msgstr "Connect LM Studio, Jan, or Ollama"
 
-#. Primary button in unsupported notice to open LM Studio modal.
+#. Primary button in unsupported notice to open the local AI app modal.
 msgctxt "ai_lmstudio_connect_cta"
-msgid "Connect LM Studio"
-msgstr "Connect LM Studio"
+msgid "Connect a local AI app"
+msgstr "Connect a local AI app"
 
 #. Badge when browser AI model is loaded and active in memory.
 msgctxt "ai_ram_state_loaded"
@@ -5085,47 +5080,47 @@ msgctxt "ai_empty_file_lead"
 msgid "Open a file to generate segment drafts or pre-translate."
 msgstr "Open a file to generate segment drafts or pre-translate."
 
-#. Heading for the 1-screen LM Studio connection modal.
+#. Heading for the local AI app connection modal.
 msgctxt "ai_lmstudio_modal_title"
-msgid "Connect LM Studio"
-msgstr "Connect LM Studio"
+msgid "Connect a local AI app"
+msgstr "Connect a local AI app"
 
-#. Friendly lead copy inside the LM Studio modal.
+#. Friendly lead copy inside the local AI app modal.
 msgctxt "ai_lmstudio_modal_lead"
-msgid "LM Studio is a free desktop app for running larger or custom AI models privately on your computer. Follow the steps below to connect it to AlgoLoc."
-msgstr "LM Studio is a free desktop app for running larger or custom AI models privately on your computer. Follow the steps below to connect it to AlgoLoc."
+msgid "Run larger models, or models trained on public or licensed data (such as Apertus or IBM Granite), privately on your computer with LM Studio or open-source apps like Jan and Ollama."
+msgstr "Run larger models, or models trained on public or licensed data (such as Apertus or IBM Granite), privately on your computer with LM Studio or open-source apps like Jan and Ollama."
 
-#. Friendly lead copy inside the LM Studio modal when a loaded model is already detected.
+#. Friendly lead copy inside the local AI app modal when a loaded model is already detected.
 msgctxt "ai_lmstudio_modal_lead_ready"
-msgid "LM Studio is a free desktop app for running larger or custom AI models privately on your computer."
-msgstr "LM Studio is a free desktop app for running larger or custom AI models privately on your computer."
+msgid "Run larger models, or models trained on public or licensed data (such as Apertus or IBM Granite), privately on your computer with LM Studio or open-source apps like Jan and Ollama."
+msgstr "Run larger models, or models trained on public or licensed data (such as Apertus or IBM Granite), privately on your computer with LM Studio or open-source apps like Jan and Ollama."
 
 #. Warning shown in LM Studio modal on Safari over HTTPS.
 msgctxt "ai_lmstudio_safari_warn"
 msgid "Safari on secure websites sometimes blocks connections to apps on your computer. If AlgoLoc cannot detect LM Studio, try Chrome, Edge, or Firefox."
 msgstr "Safari on secure websites sometimes blocks connections to apps on your computer. If AlgoLoc cannot detect LM Studio, try Chrome, Edge, or Firefox."
 
-#. Status text while searching for LM Studio.
+#. Status text while searching for local AI desktop servers.
 msgctxt "ai_lmstudio_status_checking"
-msgid "Looking for LM Studio on this computer…"
-msgstr "Looking for LM Studio on this computer…"
+msgid "Looking for a local AI app on this computer…"
+msgstr "Looking for a local AI app on this computer…"
 
-#. Status text when LM Studio responds with loaded models.
+#. Status text when a local AI desktop server responds with loaded models.
 msgctxt "ai_lmstudio_status_ready"
-msgid "{count} model ready to connect"
-msgid_plural "{count} models ready to connect"
-msgstr[0] "{count} model ready to connect"
-msgstr[1] "{count} models ready to connect"
+msgid "{app} ready · {count} model loaded"
+msgid_plural "{app} ready · {count} models loaded"
+msgstr[0] "{app} ready · {count} model loaded"
+msgstr[1] "{app} ready · {count} models loaded"
 
-#. Status text when LM Studio is open but no model is loaded yet.
+#. Status text when a local AI desktop server is open but no model is loaded yet.
 msgctxt "ai_lmstudio_status_empty"
-msgid "LM Studio is open, but no model is loaded yet."
-msgstr "LM Studio is open, but no model is loaded yet."
+msgid "{app} is open, but no model is loaded yet."
+msgstr "{app} is open, but no model is loaded yet."
 
-#. Status text when LM Studio is not detected yet.
+#. Status text when no local AI desktop server is detected yet.
 msgctxt "ai_lmstudio_status_offline"
-msgid "AlgoLoc cannot find LM Studio running yet."
-msgstr "AlgoLoc cannot find LM Studio running yet."
+msgid "No local AI app found running yet."
+msgstr "No local AI app found running yet."
 
 #. Button to re-run LM Studio auto-detection.
 msgctxt "ai_lmstudio_check_again"
@@ -5159,8 +5154,8 @@ msgstr "Download and load a model:"
 
 #. Explanation for downloading a model in LM Studio.
 msgctxt "ai_lmstudio_step_model_body"
-msgid "Accept the model LM Studio suggests, or pick one under \"Model Search\" (for example, \"Gemma 4 E2B\" for faster replies or \"Gemma 4 E4B\" for higher quality). The first download is several GB and takes a few minutes."
-msgstr "Accept the model LM Studio suggests, or pick one under \"Model Search\" (for example, \"Gemma 4 E2B\" for faster replies or \"Gemma 4 E4B\" for higher quality). The first download is several GB and takes a few minutes."
+msgid "Accept the model LM Studio suggests, or pick one under \"Model Search\" (for example, \"Gemma 4\", \"Apertus\", or \"IBM Granite\"). The first download is several GB and takes a few minutes."
+msgstr "Accept the model LM Studio suggests, or pick one under \"Model Search\" (for example, \"Gemma 4\", \"Apertus\", or \"IBM Granite\"). The first download is several GB and takes a few minutes."
 
 #. Bold label for step 3 of LM Studio setup.
 msgctxt "ai_lmstudio_step_server_label"
@@ -5182,15 +5177,15 @@ msgctxt "ai_lmstudio_step_check_body"
 msgid "Come back here and click \"Check again\"."
 msgstr "Come back here and click \"Check again\"."
 
-#. Step 1 shown when LM Studio is open without a loaded model.
+#. Step 1 shown when a local AI app is open without a loaded model.
 msgctxt "ai_lmstudio_empty_step_1"
-msgid "Accept the model LM Studio suggests, or open \"Model Search\" on the left and download \"Gemma 4 E2B\" (faster) or \"Gemma 4 E4B\" (higher quality)."
-msgstr "Accept the model LM Studio suggests, or open \"Model Search\" on the left and download \"Gemma 4 E2B\" (faster) or \"Gemma 4 E4B\" (higher quality)."
+msgid "Download a model in {app} (for example, \"Gemma 4\", \"Apertus\", or \"IBM Granite\")."
+msgstr "Download a model in {app} (for example, \"Gemma 4\", \"Apertus\", or \"IBM Granite\")."
 
-#. Step 2 shown when LM Studio is open without a loaded model.
+#. Step 2 shown when a local AI app is open without a loaded model.
 msgctxt "ai_lmstudio_empty_step_2"
-msgid "Open \"Model Server\" on the left and load the model."
-msgstr "Open \"Model Server\" on the left and load the model."
+msgid "Load the model and keep the local server running in {app}."
+msgstr "Load the model and keep the local server running in {app}."
 
 #. Step 3 shown when LM Studio is open without a loaded model.
 msgctxt "ai_lmstudio_empty_step_3"
@@ -5249,8 +5244,8 @@ msgstr "Another version"
 
 #. Status text while generating another phrasing.
 msgctxt "ai_segment_busy_another_version"
-msgid "Writing another version…"
-msgstr "Writing another version…"
+msgid "Drafting another version…"
+msgstr "Drafting another version…"
 
 #. Button to step back to the previous suggestion draft.
 msgctxt "ai_suggestion_prev"
@@ -5451,3 +5446,66 @@ msgstr "Image unavailable offline"
 msgctxt "shortcut_toggle_preview"
 msgid "Show or hide preview"
 msgstr "Show or hide preview"
+
+#. Subheading above the guided LM Studio steps in the local AI app modal.
+msgctxt "ai_lmstudio_quick_heading"
+msgid "Quick setup with LM Studio:"
+msgstr "Quick setup with LM Studio:"
+
+#. Collapsible summary for connecting Jan, Ollama, or another local OpenAI-compatible server.
+msgctxt "ai_local_other_summary"
+msgid "Using Jan, Ollama, or another local app?"
+msgstr "Using Jan, Ollama, or another local app?"
+
+#. Step 1 text before the Jan link inside the collapsible other-local-apps guide.
+msgctxt "ai_local_other_step_1_before"
+msgid "Open your app and load a model. In "
+msgstr "Open your app and load a model. In "
+
+#. Step 1 text after the Jan link inside the collapsible other-local-apps guide.
+msgctxt "ai_local_other_step_1_after"
+msgid ", if a model does not appear in Hub, paste its Hugging Face link into the search bar."
+msgstr ", if a model does not appear in Hub, paste its Hugging Face link into the search bar."
+
+#. Step 2 inside the collapsible other-local-apps guide.
+msgctxt "ai_local_other_step_2"
+msgid "Turn on its local server with browser access (CORS) allowed. AlgoLoc detects LM Studio, Jan, and Ollama automatically."
+msgstr "Turn on its local server with browser access (CORS) allowed. AlgoLoc detects LM Studio, Jan, and Ollama automatically."
+
+#. Step 3 inside the collapsible other-local-apps guide.
+msgctxt "ai_local_other_step_3"
+msgid "Return here and click \"Check again\"."
+msgstr "Return here and click \"Check again\"."
+
+#. Quiet one-line note beneath the pre-translate button in the AI panel.
+msgctxt "ai_pretranslate_unvalidated_note"
+msgid "Fills empty segments as unvalidated AI suggestions."
+msgstr "Fills empty segments as unvalidated AI suggestions."
+
+#. Accessible tooltip for the AI provenance badge on a validated segment that originated from AI.
+msgctxt "editor_ai_draft_badge_validated_aria"
+msgid "Validated. Originated from an AI suggestion"
+msgstr "Validated. Originated from an AI suggestion"
+
+#. Accessible tooltip for the AI provenance badge on a validated segment edited by the translator.
+msgctxt "editor_ai_draft_badge_validated_edited_aria"
+msgid "Validated. Originated from an AI suggestion (edited by you)"
+msgstr "Validated. Originated from an AI suggestion (edited by you)"
+
+#. Confirmation message before exporting a final file when unvalidated AI suggestions remain.
+msgctxt "export_unvalidated_ai_confirm"
+msgid "{count} segment is still an unvalidated AI suggestion. Export anyway?"
+msgid_plural "{count} segments are still unvalidated AI suggestions. Export anyway?"
+msgstr[0] "{count} segment is still an unvalidated AI suggestion. Export anyway?"
+msgstr[1] "{count} segments are still unvalidated AI suggestions. Export anyway?"
+
+#. Primary button label to proceed with exporting despite unvalidated AI suggestions.
+msgctxt "export_unvalidated_ai_proceed"
+msgid "Export anyway"
+msgstr "Export anyway"
+
+
+#. Screenshot Room header button tooltip for toggling local AI visual checks.
+msgctxt "shot_ai_toggle_tooltip"
+msgid "Show or hide local AI checks"
+msgstr "Show or hide local AI checks"

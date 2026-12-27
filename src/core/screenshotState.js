@@ -95,3 +95,80 @@ export function formatZoomLabel(scale, t) {
     const pct = Math.round(scale * 100);
     return t('shot_zoom_pct', { pct });
 }
+
+export const MIN_MARK_AREA_SIZE = 0.015;
+
+function clamp01(value) {
+    return Math.min(1, Math.max(0, Number(value) || 0));
+}
+
+/**
+ * Repositions a pin or area box in normalized [0..1] image coordinates while keeping
+ * area boxes completely inside the screenshot bounds.
+ *
+ * @param {{ kind?: string, x: number, y: number, w?: number, h?: number }} rect
+ * @param {number} dx
+ * @param {number} dy
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+export function moveMarkRect(rect, dx, dy) {
+    const startX = clamp01(rect?.x);
+    const startY = clamp01(rect?.y);
+    if (rect?.kind === 'area') {
+        const w = Math.min(1, Math.max(MIN_MARK_AREA_SIZE, Number(rect.w) || 0));
+        const h = Math.min(1, Math.max(MIN_MARK_AREA_SIZE, Number(rect.h) || 0));
+        return {
+            x: Math.min(Math.max(0, 1 - w), Math.max(0, startX + (Number(dx) || 0))),
+            y: Math.min(Math.max(0, 1 - h), Math.max(0, startY + (Number(dy) || 0))),
+            w,
+            h
+        };
+    }
+    return {
+        x: clamp01(startX + (Number(dx) || 0)),
+        y: clamp01(startY + (Number(dy) || 0)),
+        w: 0,
+        h: 0
+    };
+}
+
+/**
+ * Resizes an area box from a corner handle (`ne`, `sw`, `se`, or `nw`) in normalized
+ * [0..1] image coordinates, respecting `minSize` and screenshot bounds.
+ *
+ * @param {{ x: number, y: number, w: number, h: number }} rect
+ * @param {'ne'|'sw'|'se'|'nw'} handle
+ * @param {{ x: number, y: number }} point
+ * @param {number} [minSize]
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+export function resizeMarkRect(rect, handle, point, minSize = MIN_MARK_AREA_SIZE) {
+    const min = Math.max(0.001, Math.min(1, Number(minSize) || MIN_MARK_AREA_SIZE));
+    const px = clamp01(point?.x);
+    const py = clamp01(point?.y);
+    let left = clamp01(rect?.x);
+    let top = clamp01(rect?.y);
+    let right = clamp01(left + Math.max(min, Number(rect?.w) || 0));
+    let bottom = clamp01(top + Math.max(min, Number(rect?.h) || 0));
+
+    if (handle === 'se') {
+        right = Math.min(1, Math.max(left + min, px));
+        bottom = Math.min(1, Math.max(top + min, py));
+    } else if (handle === 'ne') {
+        right = Math.min(1, Math.max(left + min, px));
+        top = Math.max(0, Math.min(bottom - min, py));
+    } else if (handle === 'sw') {
+        left = Math.max(0, Math.min(right - min, px));
+        bottom = Math.min(1, Math.max(top + min, py));
+    } else if (handle === 'nw') {
+        left = Math.max(0, Math.min(right - min, px));
+        top = Math.max(0, Math.min(bottom - min, py));
+    }
+
+    return {
+        x: left,
+        y: top,
+        w: Math.max(min, right - left),
+        h: Math.max(min, bottom - top)
+    };
+}

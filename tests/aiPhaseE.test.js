@@ -70,6 +70,15 @@ console.log('\naiPhaseE — conditional revert (equality only)');
 
     const noMeta = { target: 'Hola', aiDraft: true, aiMeta: { runId: 'r1' } };
     assert(canRevertAiDraft(noMeta) === false, 'missing generatedTarget cannot revert');
+
+    const validatedAi = {
+        target: 'Hola',
+        validated: true,
+        aiDraft: true,
+        aiMeta: { runId: 'r1', generatedTarget: 'Hola', priorTarget: '' }
+    };
+    assert(canRevertAiDraft(validatedAi) === false, 'validated AI segment cannot revert');
+    assert(buildConditionalRevertUpdates(validatedAi) === null, 'no overwrite of validated segment');
 }
 
 console.log('\naiPhaseE — syncAiMetaUserEdited');

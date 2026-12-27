@@ -2,12 +2,13 @@
 // Phase 7: Blob export system — final file, TMX, TBX, .algoloc bundle.
 
 import { getState, setState, resetProjectState } from '../core/state.js';
-import { t } from '../core/i18n.js';
+import { t, tp } from '../core/i18n.js';
 import { getDb } from '../core/db.js';
 import JSZip from 'jszip';
 import {
     showMessage,
     showPrompt,
+    confirmAsync,
     showLoadingOverlay,
     hideLoadingOverlay,
     buildExportBlob,
@@ -63,6 +64,23 @@ export async function prepareExportState() {
 /** Exports the reconstructed source file in its original format. */
 export async function exportFinalFile() {
     await runSafe(async () => {
+        const projectId = getState('currentProjectId');
+        if (projectId) {
+            const segments = await fetchProjectSegments(projectId);
+            const unvalidatedAiCount = segments.filter(
+                (seg) => Boolean(seg?.aiDraft) && !Boolean(seg?.validated)
+            ).length;
+            if (unvalidatedAiCount > 0) {
+                const ok = await confirmAsync(
+                    tp('export_unvalidated_ai_confirm', unvalidatedAiCount, { count: unvalidatedAiCount }),
+                    {
+                        primaryLabel: t('export_unvalidated_ai_proceed'),
+                        secondaryLabel: t('cancel_button')
+                    }
+                );
+                if (!ok) return;
+            }
+        }
         await prepareExportState();
         const result = await buildExportBlob();
         if (!result) return;

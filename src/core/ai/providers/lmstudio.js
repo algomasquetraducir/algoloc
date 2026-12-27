@@ -5,11 +5,96 @@
 
 import { fetchJson, fetchRaw } from './http.js';
 import { createAiError, extractErrorBodyHint, normalizeHttpError } from './errors.js';
+import { AI_LOCAL_CONNECT_ORIGINS } from '../cspPolicy.js';
 import { joinUrl } from './types.js';
 
 export const LMSTUDIO_DEFAULT_BASE = 'http://127.0.0.1:1234';
 export const LMSTUDIO_DEFAULT_MODEL = '';
 export const LMSTUDIO_DOCS_URL = 'https://lmstudio.ai/download';
+export const JAN_DOCS_URL = 'https://jan.ai';
+
+export const LOCAL_AI_SERVERS = Object.freeze([
+    Object.freeze({ id: 'lmstudio', label: 'LM Studio', baseUrl: 'http://127.0.0.1:1234' }),
+    Object.freeze({ id: 'jan', label: 'Jan', baseUrl: 'http://127.0.0.1:1337' }),
+    Object.freeze({ id: 'ollama', label: 'Ollama', baseUrl: 'http://127.0.0.1:11434' })
+]);
+
+const ALLOWED_LOCAL_ORIGINS = new Set(AI_LOCAL_CONNECT_ORIGINS);
+
+/**
+ * True only when the URL matches one of AlgoLoc's allowlisted loopback origins.
+ * @param {string} rawUrl
+ * @returns {boolean}
+ */
+export function isAllowedLocalAiBaseUrl(rawUrl) {
+    try {
+        const parsed = new URL(String(rawUrl || '').trim());
+        return ALLOWED_LOCAL_ORIGINS.has(parsed.origin);
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Returns the friendly desktop app name for a loopback OpenAI-compatible server URL.
+ * @param {string} baseUrl
+ * @returns {'LM Studio'|'Jan'|'Ollama'}
+ */
+export function getLocalAiServerLabel(baseUrl) {
+    try {
+        const port = new URL(String(baseUrl || '').trim()).port;
+        if (port === '1337') return 'Jan';
+        if (port === '11434') return 'Ollama';
+    } catch {
+        /* fallback to default */
+    }
+    return 'LM Studio';
+}
+
+/**
+ * Probes LM Studio (:1234), Jan (:1337), and Ollama (:11434) in parallel.
+ * Each probe fails closed after `timeoutMs` so offline ports return quickly.
+ * @param {{ fetchImpl?: typeof fetch, signal?: AbortSignal, timeoutMs?: number }} [opts]
+ * @returns {Promise<Array<{ id: string, label: string, baseUrl: string, reachable: boolean, models: string[] }>>}
+ */
+export async function discoverLocalAiServers(opts = {}) {
+    const timeoutMs = Math.max(200, Number(opts.timeoutMs) || 2500);
+    return Promise.all(
+        LOCAL_AI_SERVERS.map(async (server) => {
+            const controller = new AbortController();
+            const onOuterAbort = () => controller.abort();
+            if (opts.signal) {
+                if (opts.signal.aborted) controller.abort();
+                else opts.signal.addEventListener('abort', onOuterAbort, { once: true });
+            }
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const models = await listLmStudioModels(
+                    { baseUrl: server.baseUrl },
+                    { fetchImpl: opts.fetchImpl, signal: controller.signal }
+                );
+                return {
+                    id: server.id,
+                    label: server.label,
+                    baseUrl: server.baseUrl,
+                    reachable: true,
+                    models
+                };
+            } catch {
+                return {
+                    id: server.id,
+                    label: server.label,
+                    baseUrl: server.baseUrl,
+                    reachable: false,
+                    models: []
+                };
+            } finally {
+                clearTimeout(timer);
+                if (opts.signal) opts.signal.removeEventListener('abort', onOuterAbort);
+            }
+        })
+    );
+}
 
 const LMSTUDIO_PROBE_CHAT_TIMEOUT_MS = 120000;
 const LMSTUDIO_TAGS_RETRY_MS = 400;

@@ -58,6 +58,11 @@ const MODAL_BLOCKERS = [
     'lmStudioModal'
 ];
 
+/** True when AI voice post-editing is both connected and visible via View > AI. */
+function isAiVoiceEditAvailable() {
+    return isAiReady() && document.body.classList.contains('view-ai-on');
+}
+
 /** @type {VoiceState} */
 let voiceState = 'idle';
 /** @type {'ai_edit' | 'dictate'} */
@@ -358,7 +363,7 @@ function renderPill() {
         );
     } else if (voiceState === 'listening') {
         const hasSource = Boolean(String(activeRow.dataset.sourcePlain || '').trim());
-        if (isAiReady() && hasSource) {
+        if (isAiVoiceEditAvailable() && hasSource) {
             const mode = sessionVoiceMode;
             const modeGroup = document.createElement('div');
             modeGroup.className = 'voice-pill-modes';
@@ -619,7 +624,9 @@ export async function startVoiceInputForRow(row) {
 
     const profile = getEditorTagProfile();
     const initialPlain = extractPlainTextFromElement(targetBox, profile);
-    sessionVoiceMode = resolveDefaultVoiceModeForTarget(initialPlain);
+    sessionVoiceMode = isAiVoiceEditAvailable()
+        ? resolveDefaultVoiceModeForTarget(initialPlain)
+        : 'dictate';
     const sel = typeof window.getSelection === 'function' ? window.getSelection() : null;
     const anchor = sel && sel.rangeCount > 0
         ? (sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement)
@@ -730,7 +737,7 @@ export async function stopAndApplyVoiceInput() {
 
     const source = String(row.dataset.sourcePlain || '');
     const hasSource = Boolean(source.trim());
-    const useAiEdit = isAiReady() && hasSource && sessionVoiceMode === 'ai_edit';
+    const useAiEdit = isAiVoiceEditAvailable() && hasSource && sessionVoiceMode === 'ai_edit';
 
     if (!useAiEdit) {
         const start = caretSnapshot ? Math.min(caretSnapshot.start, priorPlain.length) : priorPlain.length;

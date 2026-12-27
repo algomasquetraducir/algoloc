@@ -372,8 +372,14 @@ export async function insertIntoActiveSegment(text, { mode = 'replace', aiDraft 
     const sentenceIndex = Number(row.dataset.sentenceIndex);
 
     const priorFallback = row.dataset.lastPersistedPlain ?? '';
-    const metaForStore = aiDraft
-        ? normalizeAiMeta({
+    const existingAiDraft = row.dataset.aiDraft === 'true';
+    const isReplaceNonAi = mode === 'replace' && !aiDraft;
+    const isInsertIntoAi = mode === 'insert' && !aiDraft && existingAiDraft;
+    const effectiveAiDraft = aiDraft ? true : isInsertIntoAi;
+
+    let metaForStore;
+    if (aiDraft) {
+        metaForStore = normalizeAiMeta({
             ...(aiMeta || {}),
             generatedTarget: newText,
             priorTarget:
@@ -381,19 +387,40 @@ export async function insertIntoActiveSegment(text, { mode = 'replace', aiDraft 
                     ? aiMeta.priorTarget
                     : priorFallback,
             userEdited: false
-        })
-        : undefined;
+        });
+    } else if (isReplaceNonAi) {
+        metaForStore = null;
+    } else if (isInsertIntoAi) {
+        const generated = row.dataset.aiGeneratedTarget;
+        metaForStore = generated !== undefined
+            ? normalizeAiMeta({
+                runId: row.dataset.aiRunId,
+                generatedTarget: generated,
+                priorTarget: row.dataset.aiPriorTarget ?? '',
+                userEdited: newText !== generated
+            })
+            : undefined;
+    }
 
     if (aiDraft && metaForStore) {
+        applyAiDraftDatasets(row, true, metaForStore);
+    } else if (isReplaceNonAi) {
+        applyAiDraftDatasets(row, false, null);
+    } else if (isInsertIntoAi && metaForStore) {
         applyAiDraftDatasets(row, true, metaForStore);
     }
     refreshSegmentStatusCorner(row);
     refreshAiDraftBadge(row);
 
+    const storeAiOptions = isReplaceNonAi
+        ? { aiDraft: false, aiMeta: null }
+        : effectiveAiDraft
+            ? { aiDraft: true, ...(metaForStore !== undefined ? { aiMeta: metaForStore } : {}) }
+            : {};
+
     await updateSegmentTarget(segmentId, newText, {
         validated,
-        aiDraft: Boolean(aiDraft),
-        aiMeta: metaForStore,
+        ...storeAiOptions,
         silent: false
     });
     writeTargetToDocumentBlocks(getState('documentBlocks'), blockId, sentenceIndex, newText, { validated });
@@ -466,6 +493,7 @@ export function refreshAiDraftBadge(row) {
         return;
     }
 
+    const validated = row.dataset.validated === 'true';
     const edited =
         row.dataset.aiUserEdited === 'true' ||
         (row.dataset.aiGeneratedTarget !== undefined &&
@@ -482,9 +510,16 @@ export function refreshAiDraftBadge(row) {
     });
 
     const corner = document.createElement('div');
-    corner.className = `ai-draft-corner${edited ? ' is-edited' : ''}`;
+    const cornerClasses = [
+        'ai-draft-corner',
+        edited ? 'is-edited' : '',
+        validated ? 'is-validated' : ''
+    ].filter(Boolean).join(' ');
+    corner.className = cornerClasses;
     corner.textContent = t('editor_ai_draft_badge');
-    const tip = edited ? t('editor_ai_draft_badge_edited_aria') : t('editor_ai_draft_badge_aria');
+    const tip = validated
+        ? (edited ? t('editor_ai_draft_badge_validated_edited_aria') : t('editor_ai_draft_badge_validated_aria'))
+        : (edited ? t('editor_ai_draft_badge_edited_aria') : t('editor_ai_draft_badge_aria'));
     corner.title = tip;
     corner.setAttribute('aria-label', tip);
 

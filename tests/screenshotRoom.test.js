@@ -57,7 +57,9 @@ const {
     resolveEscapeAction,
     shouldInterceptWheel,
     clampPan,
-    formatZoomLabel
+    formatZoomLabel,
+    moveMarkRect,
+    resizeMarkRect
 } = await import('../src/core/screenshotState.js');
 const { buildScreenshotReportHtml } = await import('../src/core/screenshotReport.js');
 const { t } = await import('../src/core/i18n.js');
@@ -162,6 +164,24 @@ console.log('\n── screenshotRoom.test.js ──\n');
     setState({ currentLanguage: 'es' });
     assertEqual(formatZoomLabel(2, t), 'Ampliar (200 %)', 'formatZoomLabel at 2x in ES keeps space before %');
     setState({ currentLanguage: 'en' });
+
+    // moveMarkRect clamps pins and keeps area boxes fully inside [0..1]
+    const movedPin = moveMarkRect({ kind: 'pin', x: 0.9, y: 0.1 }, 0.3, -0.4);
+    assertEqual(movedPin.x, 1, 'moveMarkRect clamps pin x to 1');
+    assertEqual(movedPin.y, 0, 'moveMarkRect clamps pin y to 0');
+    const movedArea = moveMarkRect({ kind: 'area', x: 0.7, y: 0.6, w: 0.25, h: 0.3 }, 0.2, 0.3);
+    assert(Math.abs(movedArea.x - 0.75) < 1e-6 && movedArea.w === 0.25, 'moveMarkRect clamps area x preserving width');
+    assert(Math.abs(movedArea.y - 0.7) < 1e-6 && movedArea.h === 0.3, 'moveMarkRect clamps area y preserving height');
+
+    // resizeMarkRect supports se, ne, sw handles with minSize and [0..1] bounds
+    const se = resizeMarkRect({ x: 0.2, y: 0.2, w: 0.2, h: 0.2 }, 'se', { x: 0.6, y: 0.7 });
+    assert(Math.abs(se.w - 0.4) < 1e-6 && Math.abs(se.h - 0.5) < 1e-6, 'resizeMarkRect se expands box');
+    const seMin = resizeMarkRect({ x: 0.2, y: 0.2, w: 0.2, h: 0.2 }, 'se', { x: 0.05, y: 0.05 });
+    assert(seMin.w >= 0.015 && seMin.h >= 0.015, 'resizeMarkRect enforces minimum box size');
+    const ne = resizeMarkRect({ x: 0.2, y: 0.3, w: 0.2, h: 0.2 }, 'ne', { x: 0.5, y: 0.1 });
+    assert(Math.abs(ne.y - 0.1) < 1e-6 && Math.abs(ne.h - 0.4) < 1e-6 && Math.abs(ne.w - 0.3) < 1e-6, 'resizeMarkRect ne moves top and right');
+    const sw = resizeMarkRect({ x: 0.3, y: 0.2, w: 0.2, h: 0.2 }, 'sw', { x: 0.1, y: 0.6 });
+    assert(Math.abs(sw.x - 0.1) < 1e-6 && Math.abs(sw.w - 0.4) < 1e-6 && Math.abs(sw.h - 0.4) < 1e-6, 'resizeMarkRect sw moves left and bottom');
 }
 
 // 2. DOM integration tests
@@ -270,9 +290,9 @@ initScreenshotRoom();
     const hideBtn = stage.querySelector('[data-shot="hide-marks"]');
     hideBtn.click();
     assert(stage.classList.contains('is-marks-hidden'), 'Hide marks adds is-marks-hidden');
-    assertEqual(hideBtn.textContent, 'Show marks', 'button text switches to Show marks');
+    assertEqual(hideBtn.textContent, 'Show markers', 'button text switches to Show markers');
     assertEqual(hideBtn.getAttribute('aria-pressed'), 'true', 'aria-pressed switches to true');
-    assertEqual(hideBtn.getAttribute('data-tooltip'), 'Show pins and boxes on the target screenshot again (H)', 'data-tooltip syncs to Show marks tooltip');
+    assertEqual(hideBtn.getAttribute('data-tooltip'), 'Show markers and boxes on the target screenshot again (H)', 'data-tooltip syncs to Show markers tooltip');
 
     // Clicking a saved card while marks are hidden auto-reveals marks and highlights the card
     form.querySelector('.shot-issue-card').click();
@@ -375,6 +395,85 @@ initScreenshotRoom();
     stage.querySelector('[data-shot="setup-swap"]').click();
     const afterFirstSrc = stage.querySelector('.shot-setup-pair-row .shot-setup-card figcaption')?.textContent;
     assert(beforeFirstSrc !== afterFirstSrc && afterFirstSrc === 'Target_01.svg', 'Swap sides exchanges Source and Target columns');
+
+    closeScreenshotRoom({ fromHistory: true });
+}
+
+// 2e. Dragging pins, resizing area handles, click-outside deselect, and mid-drag Escape cancel
+{
+    await openScreenshotFiles([
+        { source: makeImgFile('Source_01.svg'), target: makeImgFile('Target_01.svg') }
+    ], { persist: false });
+
+    const stage = document.getElementById('screenshot-stage');
+    stubTargetFrameRects();
+    let targetZoom = stage.querySelector('.shot-frame[data-side="target"] .shot-zoom');
+
+    // Create a pin at (80, 60) -> (0.2, 0.2)
+    dispatchPointer(targetZoom, 'pointerdown', { clientX: 80, clientY: 60 });
+    dispatchPointer(targetZoom, 'pointerup', { clientX: 80, clientY: 60 });
+    stubTargetFrameRects();
+    let pinEl = stage.querySelector('.shot-pin');
+    assertEqual(parseFloat(pinEl?.style.left), 20, 'initial pin left is 20%');
+    assertEqual(parseFloat(pinEl?.style.top), 20, 'initial pin top is 20%');
+
+    // Drag pin from (80, 60) to (200, 150) -> (0.5, 0.5)
+    dispatchPointer(pinEl, 'pointerdown', { clientX: 80, clientY: 60 });
+    dispatchPointer(pinEl, 'pointermove', { clientX: 200, clientY: 150 });
+    dispatchPointer(pinEl, 'pointerup', { clientX: 200, clientY: 150 });
+    pinEl = stage.querySelector('.shot-pin');
+    assertEqual(parseFloat(pinEl?.style.left), 50, 'dragged pin moved left to 50%');
+    assertEqual(parseFloat(pinEl?.style.top), 50, 'dragged pin moved top to 50%');
+
+    // Save pin comment so we can draw an area box
+    const comment = document.getElementById('shot-comment');
+    comment.value = 'First pin';
+    document.getElementById('shot-save-btn').click();
+
+    // Draw area box from (40, 30) to (120, 90) -> (0.1, 0.1, w: 0.2, h: 0.2)
+    stubTargetFrameRects();
+    targetZoom = stage.querySelector('.shot-frame[data-side="target"] .shot-zoom');
+    dispatchPointer(targetZoom, 'pointerdown', { clientX: 40, clientY: 30 });
+    dispatchPointer(targetZoom, 'pointermove', { clientX: 120, clientY: 90 });
+    dispatchPointer(targetZoom, 'pointerup', { clientX: 120, clientY: 90 });
+    stubTargetFrameRects();
+    let areaEl = stage.querySelector('.shot-area');
+    assertEqual(parseFloat(areaEl?.style.width), 20, 'initial area width is 20%');
+    assertEqual(parseFloat(areaEl?.style.height), 20, 'initial area height is 20%');
+
+    // Drag SE resize handle from (120, 90) to (240, 180) -> (w: 0.5, h: 0.5)
+    const seHandle = areaEl.querySelector('[data-resize-handle="se"]');
+    assert(Boolean(seHandle), 'area box renders SE resize handle');
+    dispatchPointer(seHandle, 'pointerdown', { clientX: 120, clientY: 90 });
+    dispatchPointer(seHandle, 'pointermove', { clientX: 240, clientY: 180 });
+    dispatchPointer(seHandle, 'pointerup', { clientX: 240, clientY: 180 });
+    areaEl = stage.querySelector('.shot-area');
+    assertEqual(parseFloat(areaEl?.style.width), 50, 'resized area width updated to 50%');
+    assertEqual(parseFloat(areaEl?.style.height), 50, 'resized area height updated to 50%');
+
+    // Save area box so activeId is highlighted without an open edit form
+    const areaComment = document.getElementById('shot-comment');
+    areaComment.value = 'Area note';
+    document.getElementById('shot-save-btn').click();
+    stubTargetFrameRects();
+    targetZoom = stage.querySelector('.shot-frame[data-side="target"] .shot-zoom');
+
+    // Clicking empty space while a saved mark is selected deselects it instead of adding a new pin
+    assert(Boolean(stage.querySelector('.shot-area.is-active')), 'area box starts highlighted after save');
+    dispatchPointer(targetZoom, 'pointerdown', { clientX: 350, clientY: 250 });
+    dispatchPointer(targetZoom, 'pointerup', { clientX: 350, clientY: 250 });
+    assert(!stage.querySelector('.shot-area.is-active'), 'clicking empty space deselects active mark');
+    assertEqual(stage.querySelectorAll('.shot-pin').length, 1, 'clicking empty space to deselect does not add a new pin');
+
+    // Pressing Escape mid-drag cancels moving a pin and snaps it back
+    stubTargetFrameRects();
+    pinEl = stage.querySelector('.shot-pin');
+    dispatchPointer(pinEl, 'pointerdown', { clientX: 200, clientY: 150 });
+    dispatchPointer(pinEl, 'pointermove', { clientX: 320, clientY: 240 });
+    assertEqual(parseFloat(pinEl.style.left), 80, 'pin visually moves during drag');
+    document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assertEqual(parseFloat(pinEl.style.left), 50, 'Escape mid-drag snaps pin back to starting left');
+    assertEqual(parseFloat(pinEl.style.top), 50, 'Escape mid-drag snaps pin back to starting top');
 
     closeScreenshotRoom({ fromHistory: true });
 }

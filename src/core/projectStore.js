@@ -676,11 +676,6 @@ export async function listRecentProjects(max = MAX_RECENT_PROJECTS) {
 export async function updateSegmentValidated(segmentId, validated) {
     /** @type {Record<string, unknown>} */
     const updates = { validated };
-    if (validated) {
-        // Human validation is authoritative — clear AI draft provenance.
-        updates.aiDraft = false;
-        updates.aiMeta = null;
-    }
     await getDb().segments.update(segmentId, updates);
     const segment = await getDb().segments.get(segmentId);
     if (segment?.projectId) {

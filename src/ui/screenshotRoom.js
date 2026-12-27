@@ -8,7 +8,9 @@ import {
     resolveEscapeAction,
     shouldInterceptWheel,
     clampPan,
-    formatZoomLabel
+    formatZoomLabel,
+    moveMarkRect,
+    resizeMarkRect
 } from '../core/screenshotState.js';
 import { createListPicker } from './listPicker.js';
 import {
@@ -99,6 +101,7 @@ let setupSeq = 1;
 
 /** @type {object|null} */
 let drag = null;
+let suppressNextPinClick = false;
 
 /** @type {null|((params: object) => Promise<{ issues: Array<object>, model?: string, providerId?: string, downgradedRetry?: boolean }>)} */
 let visualLqaRunnerOverride = null;
@@ -431,6 +434,11 @@ function buildLocalAiCard(context) {
     card.className = `shot-ai-card is-${context}`;
     card.setAttribute('aria-label', t('shot_ai_card_title'));
 
+    if (!document.body.classList.contains('view-ai-on') && !visualLqaRunnerOverride) {
+        card.hidden = true;
+        return card;
+    }
+
     // 1. Active run (batch or single check, or model download/warming)
     if (aiRun.active) {
         card.classList.add('is-progress');
@@ -640,11 +648,6 @@ function buildLocalAiCard(context) {
         setupActions.append(cta, cancelBtn);
         card.appendChild(setupActions);
 
-        const note = document.createElement('p');
-        note.className = 'ai-setup-note';
-        note.textContent = t('ai_webgpu_hardware_note');
-        card.appendChild(note);
-
         const other = document.createElement('div');
         other.className = 'ai-secondary-links';
         const otherHead = document.createElement('p');
@@ -772,6 +775,13 @@ function paintChrome() {
     if (side) side.hidden = isSetup;
     const resizer = document.getElementById('screenshot-resizer-v');
     if (resizer) resizer.hidden = isSetup;
+    const aiToggle = document.getElementById('screenshot-room-ai-toggle');
+    if (aiToggle) {
+        aiToggle.hidden = isSetup;
+        const aiOn = document.body.classList.contains('view-ai-on');
+        aiToggle.setAttribute('aria-pressed', aiOn ? 'true' : 'false');
+        aiToggle.classList.toggle('is-active', aiOn);
+    }
     const report = document.getElementById('screenshot-room-report');
     if (report) {
         report.hidden = isSetup;
@@ -914,7 +924,7 @@ function markShapes(side) {
         const active = mark.id === activeId ? ' is-active' : '';
         const label = escapeHtml(t('shot_mark', { n: index + 1 }));
         if (mark.kind === 'area') {
-            return `<button type="button" class="shot-area${active}" data-pin="${mark.id}" style="left:${(mark.x * 100).toFixed(2)}%;top:${(mark.y * 100).toFixed(2)}%;width:${(mark.w * 100).toFixed(2)}%;height:${(mark.h * 100).toFixed(2)}%" aria-label="${label}"><span class="shot-area-num">${index + 1}</span></button>`;
+            return `<button type="button" class="shot-area${active}" data-pin="${mark.id}" style="left:${(mark.x * 100).toFixed(2)}%;top:${(mark.y * 100).toFixed(2)}%;width:${(mark.w * 100).toFixed(2)}%;height:${(mark.h * 100).toFixed(2)}%" aria-label="${label}"><span class="shot-area-num">${index + 1}</span><span class="shot-area-handle shot-area-handle--ne" data-resize-handle="ne" aria-hidden="true"></span><span class="shot-area-handle shot-area-handle--sw" data-resize-handle="sw" aria-hidden="true"></span><span class="shot-area-handle shot-area-handle--se" data-resize-handle="se" aria-hidden="true"></span></button>`;
         }
         return `<button type="button" class="shot-pin${active}" data-pin="${mark.id}" style="left:${(mark.x * 100).toFixed(2)}%;top:${(mark.y * 100).toFixed(2)}%" aria-label="${label}">${index + 1}</button>`;
     }).join('');
@@ -1548,13 +1558,59 @@ function pointInZoom(event, zoom) {
     };
 }
 
+function applyMarkElementRect(el, kind, rect) {
+    if (!el || !rect) return;
+    el.style.left = `${(rect.x * 100).toFixed(2)}%`;
+    el.style.top = `${(rect.y * 100).toFixed(2)}%`;
+    if (kind === 'area') {
+        el.style.width = `${(rect.w * 100).toFixed(2)}%`;
+        el.style.height = `${(rect.h * 100).toFixed(2)}%`;
+    }
+}
+
 function onPointerDown(event) {
     if (view !== 'review') return;
     if (event.button !== 0 && event.button !== 1) return;
-    if (event.target.closest('button, a, input, textarea, select, .list-picker')) return;
     const zoom = event.target.closest('.shot-frame .shot-zoom');
     if (!zoom) return;
     const side = zoom.closest('.shot-frame')?.dataset.side || '';
+
+    // Allow dragging existing pins/area boxes and resizing area corner handles on the target side.
+    if (event.button === 0 && side === 'target' && !spaceDown && pinningMarkId == null) {
+        const handleEl = event.target.closest('[data-resize-handle]');
+        const pinEl = event.target.closest('[data-pin]');
+        if (pinEl) {
+            const markId = Number(pinEl.dataset.pin);
+            const mark = marks.find((item) => item.id === markId && item.pair === pairIndex);
+            const point = pointInZoom(event, zoom);
+            if (mark && point) {
+                event.preventDefault();
+                drag = {
+                    mode: handleEl && mark.kind === 'area' ? 'resize' : 'move',
+                    handle: handleEl?.dataset.resizeHandle || '',
+                    markId: mark.id,
+                    markKind: mark.kind,
+                    startRect: { x: mark.x, y: mark.y, w: mark.w || 0, h: mark.h || 0 },
+                    nextRect: null,
+                    pointerId: event.pointerId,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    origin: point,
+                    moved: false,
+                    zoom,
+                    el: pinEl
+                };
+                try {
+                    zoom.setPointerCapture?.(event.pointerId);
+                } catch {
+                    /* A pointer that is already gone should not cancel the interaction. */
+                }
+                return;
+            }
+        }
+    }
+
+    if (event.target.closest('button, a, input, textarea, select, .list-picker')) return;
     const panning = side === 'source'
         ? scale > 1
         : scale > 1 && (spaceDown || event.button === 1);
@@ -1563,6 +1619,7 @@ function onPointerDown(event) {
     const point = pointInZoom(event, zoom);
     if (!point) return;
     drag = {
+        mode: panning ? 'pan' : 'draw',
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
@@ -1584,6 +1641,23 @@ function onPointerMove(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
+    if (drag.mode === 'move' || drag.mode === 'resize') {
+        if (Math.hypot(dx, dy) > 4) drag.moved = true;
+        if (!drag.moved) return;
+        const point = pointInZoom(event, drag.zoom);
+        if (!point) return;
+        drag.el?.classList.add('is-dragging');
+        const nextRect = drag.mode === 'resize'
+            ? resizeMarkRect(drag.startRect, drag.handle, point)
+            : moveMarkRect(
+                { kind: drag.markKind, ...drag.startRect },
+                point.x - drag.origin.x,
+                point.y - drag.origin.y
+            );
+        drag.nextRect = nextRect;
+        applyMarkElementRect(drag.el, drag.markKind, nextRect);
+        return;
+    }
     if (Math.hypot(dx, dy) > 6) drag.moved = true;
     if (drag.panning) {
         if (!drag.moved) return;
@@ -1626,6 +1700,27 @@ function onPointerUp(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
     const done = drag;
     drag = null;
+    if (done.mode === 'move' || done.mode === 'resize') {
+        done.el?.classList.remove('is-dragging');
+        if (!done.moved || !done.nextRect) return;
+        const mark = marks.find((item) => item.id === done.markId && item.pair === pairIndex);
+        if (!mark) return;
+        mark.x = done.nextRect.x;
+        mark.y = done.nextRect.y;
+        if (mark.kind === 'area') {
+            mark.w = done.nextRect.w;
+            mark.h = done.nextRect.h;
+        }
+        mark.updatedAt = Date.now();
+        activeId = mark.id;
+        suppressNextPinClick = true;
+        setTimeout(() => {
+            suppressNextPinClick = false;
+        }, 0);
+        void persistNow();
+        paint({ preserveFocus: false });
+        return;
+    }
     done.zoom.querySelector('.shot-draft')?.remove();
     if (done.panning) return;
     if (pinningMarkId != null) {
@@ -1657,6 +1752,11 @@ function onPointerUp(event) {
         pinningMarkId = null;
     }
     if (!done.moved) {
+        if (activeId != null && !editingMark()) {
+            activeId = null;
+            paint({ preserveFocus: false });
+            return;
+        }
         addMark({ kind: 'pin', x: done.origin.x, y: done.origin.y });
         return;
     }
@@ -1666,6 +1766,12 @@ function onPointerUp(event) {
 
 function onPointerCancel(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
+    if (drag.mode === 'move' || drag.mode === 'resize') {
+        drag.el?.classList.remove('is-dragging');
+        applyMarkElementRect(drag.el, drag.markKind, drag.startRect);
+        drag = null;
+        return;
+    }
     drag.zoom.querySelector('.shot-draft')?.remove();
     drag = null;
 }
@@ -2602,6 +2708,9 @@ export function initScreenshotRoom() {
         }
         closeScreenshotRoom();
     });
+    document.getElementById('screenshot-room-ai-toggle')?.addEventListener('click', () => {
+        document.dispatchEvent(new CustomEvent('algoloc:toggle-view-ai'));
+    });
     document.getElementById('screenshot-room-report')?.addEventListener('click', () => {
         if (reviewedCount() === 0) return;
         void downloadReport();
@@ -2617,8 +2726,16 @@ export function initScreenshotRoom() {
         else if (state === 'ready' && aiRun.phase !== 'downloading') aiRun.phase = '';
         paintAiCard();
     });
+    document.addEventListener('algoloc:view-ai-change', () => {
+        paintChrome();
+        paintAiCard();
+    });
     const stage = document.getElementById('screenshot-stage');
     stage?.addEventListener('click', (event) => {
+        if (suppressNextPinClick) {
+            suppressNextPinClick = false;
+            return;
+        }
         const pin = event.target.closest('[data-pin]');
         if (pin) {
             startEditMark(Number(pin.dataset.pin), { isNew: false });
@@ -2716,6 +2833,13 @@ export function initScreenshotRoom() {
         if (!root || root.hidden) return;
         const typing = inField(event.target);
         if (event.key === 'Escape') {
+            if (drag && (drag.mode === 'move' || drag.mode === 'resize')) {
+                event.preventDefault();
+                drag.el?.classList.remove('is-dragging');
+                applyMarkElementRect(drag.el, drag.markKind, drag.startRect);
+                drag = null;
+                return;
+            }
             if (event.target instanceof Element && event.target.closest('.list-picker')) return;
             const escapeAction = resolveEscapeAction({
                 view,
