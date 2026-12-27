@@ -78,8 +78,8 @@ msgstr "Está pensada principalmente para que docentes y estudiantes de Traducci
 
 #. About AlgoLoc dialog: label or message.
 msgctxt "workspace_about_ai"
-msgid "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Local AI is optional, stays inactive until you enable it, and can be hidden anytime under View > Local AI. It runs 100% locally using compact models (built-in Gemma 4 or your own local models, such as Apertus or IBM Granite) as a drafting aid under your review, with no cloud AI, no accounts, and no API keys."
-msgstr "Todo se ejecuta localmente en tu ordenador: tus archivos, memorias de traducción y glosarios nunca se suben a un servidor, y AlgoLoc no usa cookies, analítica ni rastreo. La IA local es opcional, permanece inactiva hasta que la activas y se puede ocultar en cualquier momento desde Ver > IA local. Se ejecuta 100 % en local con modelos compactos (Gemma 4 integrado o tus propios modelos locales, como Apertus o IBM Granite) como apoyo bajo tu revisión, sin IA en la nube, sin cuentas y sin claves API."
+msgid "Everything runs locally on your computer: your files, translation memories, and glossaries are never uploaded to a server, and AlgoLoc uses no cookies, analytics, or tracking. Local AI is optional, stays inactive until you enable it, and can be hidden anytime under View > Local AI. It runs 100% locally using compact models (built-in Gemma 4 or any local model you choose in LM Studio, Jan, or Ollama) as a drafting aid under your review, with no cloud AI, no accounts, and no API keys."
+msgstr "Todo se ejecuta localmente en tu ordenador: tus archivos, memorias de traducción y glosarios nunca se suben a un servidor, y AlgoLoc no usa cookies, analítica ni rastreo. La IA local es opcional, permanece inactiva hasta que la activas y se puede ocultar en cualquier momento desde Ver > IA local. Se ejecuta 100 % en local con modelos compactos (Gemma 4 integrado o cualquier modelo local que elijas en LM Studio, Jan u Ollama) como apoyo bajo tu revisión, sin IA en la nube, sin cuentas y sin claves API."
 
 #. About AlgoLoc dialog: label or message.
 msgctxt "workspace_about_author"
@@ -123,8 +123,8 @@ msgstr "Figtree y Fraunces (SIL Open Font License 1.1): tipografía."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v2.3.0"
-msgstr "v2.3.0"
+msgid "v2.3.1"
+msgstr "v2.3.1"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -4952,8 +4952,8 @@ msgstr "Usa el modelo Gemma 4 E4B de Google (ocupa unos 4,5 GB de RAM mientras e
 
 #. Tooltip explaining the most capable browser AI model (Google Gemma 4 12B).
 msgctxt "ai_webgpu_info_12b"
-msgid "Uses Google's Gemma 4 12B model (around 10 GB of RAM while running). Strongest local phrasing and tag handling, though noticeably slower and takes longer to prepare on first use."
-msgstr "Usa el modelo Gemma 4 12B de Google (ocupa unos 10 GB de RAM mientras está activo). La mayor precisión local en redacción y etiquetas, aunque es bastante más lento y tarda más en prepararse la primera vez."
+msgid "Uses Google's Gemma 4 12B model (around 10 GB of RAM while running). Strongest local phrasing and tag handling, though noticeably slower and takes longer to prepare on first use. Also runs on 16 GB Apple Silicon Macs for text translation."
+msgstr "Usa el modelo Gemma 4 12B de Google (ocupa unos 10 GB de RAM mientras está activo). La mayor precisión local en redacción y etiquetas, aunque es bastante más lento y tarda más en prepararse la primera vez. También funciona en Mac con Apple Silicon de 16 GB para traducir texto."
 
 #. Primary button to download and activate the selected browser AI model.
 msgctxt "ai_webgpu_download_enable_cta"
@@ -4967,8 +4967,8 @@ msgstr "Activar"
 
 #. Warning shown when only software graphics compatibility mode is available.
 msgctxt "ai_webgpu_fallback_adapter_warn"
-msgid "This computer is running graphics in compatibility mode, so local AI will be very slow. Connect LM Studio instead for smoother translation."
-msgstr "Este ordenador usa gráficos en modo de compatibilidad, así que la IA local irá muy lenta. Conecta LM Studio para traducir con más soltura."
+msgid "This computer is running graphics in compatibility mode, so local AI will be very slow. Connect a local AI app instead for smoother translation."
+msgstr "Este ordenador usa los gráficos en modo de compatibilidad, así que la IA local irá muy lenta. Conecta una aplicación de IA local para traducir con más fluidez."
 
 #. Accessible label for the model download progress bar.
 msgctxt "ai_webgpu_progress_aria"
@@ -5022,18 +5022,18 @@ msgstr "La IA local no está disponible aquí"
 
 #. Calm notice for Safari, Firefox, or older Chromium browsers.
 msgctxt "ai_webgpu_unsupported_browser"
-msgid "To run AI directly in the browser, open AlgoLoc in Chrome or Edge 140 or newer. You can also connect LM Studio on this computer."
-msgstr "Para usar la IA directamente en el navegador, abre AlgoLoc en Chrome o Edge 140 o superior. También puedes conectar LM Studio en este ordenador."
+msgid "To run AI directly in the browser, open AlgoLoc in Chrome or Edge 140 or newer. You can also connect a local AI app on this computer."
+msgstr "Para usar la IA directamente en el navegador, abre AlgoLoc en Chrome o Edge 140 o superior. También puedes conectar una aplicación de IA local en este ordenador."
 
 #. Calm notice when running from offline file:// HTML file.
 msgctxt "ai_webgpu_unsupported_file"
-msgid "Local AI only works on the web version (https:// or localhost), not when opening a saved HTML file. You can still connect LM Studio on this computer."
-msgstr "La IA local solo funciona en la versión web (https:// o localhost), no al abrir un archivo HTML guardado. Puedes conectar LM Studio en este ordenador."
+msgid "Local AI only works on the web version (https:// or localhost), not when opening a saved HTML file. You can still connect a local AI app on this computer."
+msgstr "La IA local solo funciona en la versión web (https:// o localhost), no al abrir un archivo HTML guardado. Puedes conectar una aplicación de IA local en este ordenador."
 
 #. Calm notice when no compatible graphics hardware exists.
 msgctxt "ai_webgpu_unsupported_gpu"
-msgid "This computer could not start local AI because its graphics hardware is not supported. Connect LM Studio on this computer instead."
-msgstr "Este ordenador no pudo iniciar la IA local porque su tarjeta gráfica no es compatible. Conecta LM Studio en este ordenador."
+msgid "This computer could not start local AI because its graphics hardware is not supported. Connect a local AI app on this computer instead."
+msgstr "Este ordenador no ha podido iniciar la IA local porque su hardware gráfico no es compatible. Conecta una aplicación de IA local en este ordenador."
 
 #. Neutral heading above the secondary LM Studio desktop option.
 msgctxt "ai_other_options_heading"
@@ -5042,8 +5042,8 @@ msgstr "Avanzado"
 
 #. Quiet secondary link to open the local desktop AI app modal.
 msgctxt "ai_use_lmstudio_link"
-msgid "Connect LM Studio, Jan, or Ollama"
-msgstr "Conectar LM Studio, Jan u Ollama"
+msgid "Connect a local AI app"
+msgstr "Conectar una aplicación de IA local"
 
 #. Primary button in unsupported notice to open the local AI app modal.
 msgctxt "ai_lmstudio_connect_cta"
@@ -5087,13 +5087,13 @@ msgstr "Conectar una aplicación de IA local"
 
 #. Friendly lead copy inside the local AI app modal.
 msgctxt "ai_lmstudio_modal_lead"
-msgid "Run larger models, or models trained on public or licensed data (such as Apertus or IBM Granite), privately on your computer with LM Studio or open-source apps like Jan and Ollama."
-msgstr "Usa modelos más grandes o modelos entrenados con datos públicos o con licencia (como Apertus o IBM Granite) en privado en tu ordenador con LM Studio o aplicaciones de código abierto como Jan u Ollama."
+msgid "Run larger models, or specialized and open-data local models of your choice, privately on your computer with LM Studio or open-source apps like Jan and Ollama."
+msgstr "Usa modelos más grandes o los modelos locales especializados o de datos abiertos que prefieras en privado en tu ordenador con LM Studio o aplicaciones de código abierto como Jan u Ollama."
 
 #. Friendly lead copy inside the local AI app modal when a loaded model is already detected.
 msgctxt "ai_lmstudio_modal_lead_ready"
-msgid "Run larger models, or models trained on public or licensed data (such as Apertus or IBM Granite), privately on your computer with LM Studio or open-source apps like Jan and Ollama."
-msgstr "Usa modelos más grandes o modelos entrenados con datos públicos o con licencia (como Apertus o IBM Granite) en privado en tu ordenador con LM Studio o aplicaciones de código abierto como Jan u Ollama."
+msgid "Run larger models, or specialized and open-data local models of your choice, privately on your computer with LM Studio or open-source apps like Jan and Ollama."
+msgstr "Usa modelos más grandes o los modelos locales especializados o de datos abiertos que prefieras en privado en tu ordenador con LM Studio o aplicaciones de código abierto como Jan u Ollama."
 
 #. Warning shown in LM Studio modal on Safari over HTTPS.
 msgctxt "ai_lmstudio_safari_warn"
@@ -5154,8 +5154,8 @@ msgstr "Descarga y carga un modelo:"
 
 #. Explanation for downloading a model in LM Studio.
 msgctxt "ai_lmstudio_step_model_body"
-msgid "Accept the model LM Studio suggests, or pick one under \"Model Search\" (for example, \"Gemma 4\", \"Apertus\", or \"IBM Granite\"). The first download is several GB and takes a few minutes."
-msgstr "Acepta el modelo que sugiere LM Studio o elige uno en \"Model Search\" (por ejemplo, \"Gemma 4\", \"Apertus\" o \"IBM Granite\"). La primera descarga ocupa varios GB y tarda unos minutos."
+msgid "Accept the model LM Studio suggests, or pick one under \"Model Search\" (for example, \"Gemma 4\" or any other local model you want to try). The first download is several GB and takes a few minutes."
+msgstr "Acepta el modelo que sugiere LM Studio o elige uno en \"Model Search\" (por ejemplo, \"Gemma 4\" o cualquier otro modelo local que quieras probar). La primera descarga ocupa varios GB y tarda unos minutos."
 
 #. Bold label for step 3 of LM Studio setup.
 msgctxt "ai_lmstudio_step_server_label"
@@ -5179,8 +5179,8 @@ msgstr "Vuelve aquí y haz clic en \"Comprobar de nuevo\"."
 
 #. Step 1 shown when a local AI app is open without a loaded model.
 msgctxt "ai_lmstudio_empty_step_1"
-msgid "Download a model in {app} (for example, \"Gemma 4\", \"Apertus\", or \"IBM Granite\")."
-msgstr "Descarga un modelo en {app} (por ejemplo, \"Gemma 4\", \"Apertus\" o \"IBM Granite\")."
+msgid "Download a model in {app} (for example, \"Gemma 4\" or any other local model you want to try)."
+msgstr "Descarga un modelo en {app} (por ejemplo, \"Gemma 4\" o cualquier otro modelo local que quieras probar)."
 
 #. Step 2 shown when a local AI app is open without a loaded model.
 msgctxt "ai_lmstudio_empty_step_2"

@@ -358,6 +358,14 @@ console.log('\naiTagsMatrix — placeholder typo normalization & cross-format re
         tagStyle: 'literal'
     });
     assert(literalHint.includes('<g id="1">') && literalHint.includes('<ph id="2"/>'), 'literal retry hint lists exact source tags verbatim');
+
+    // Lone half-bracket inside PO tagged output fails validation
+    const loneBracketPo = validateAiCandidate({
+        source: '<color=red>Demon</color> army and <color=cyan>scroll</color>.',
+        candidate: '<color=red>El\u27E7</color> ejército y <color=cyan>pergamino\u27E7</color>.',
+        profile: PO_TAG_PROFILE
+    });
+    assert(!loneBracketPo.ok && loneBracketPo.issues.some((i) => i.code === 'placeholder'), 'lone half-bracket inside valid tags is rejected');
 }
 
 console.log(`\n${passed}/${passed + failed} passed${failed ? `, ${failed} failed` : ''}\n`);

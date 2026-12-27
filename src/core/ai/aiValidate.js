@@ -7,8 +7,13 @@ import { validateTagIntegrity } from '../tags/tagIntegrity.js';
 import { DEFAULT_TAG_PROFILE } from '../tags/tagProfiles.js';
 
 /**
- * @typedef {'empty'|'source_echo'|'json_leak'|'control_chars'|'length_ratio'|'placeholder'|'exact_tokens'|'tag_integrity'|'empty_tag_pair'} AiValidateCode
+ * @typedef {'empty'|'source_echo'|'json_leak'|'control_chars'|'length_ratio'|'placeholder'|'exact_tokens'|'tag_integrity'|'empty_tag_pair'|'prompt_header_leak'|'repetition_loop'} AiValidateCode
  */
+
+const PROMPT_HEADER_LEAK_RE =
+    /^\s*(LOCALE|SOURCE|FIX|REVISI[OÓ]N|DIFFERENT_FROM|CURRENT_TARGET|REQUEST|NOTES|STYLE|GLOSSARY|NEIGHBOR\((?:prev|next)\))\s*:/im;
+
+const REPETITION_LOOP_RE = /(\S)\1{39,}/u;
 
 /**
  * Counts matched paired inline tags that contain only whitespace (e.g. `<color=orange></color>`).
@@ -126,7 +131,10 @@ export function validateAiCandidate(input) {
         }
     }
 
-    if (/\u27E6LVTAG[^\u27E7]*\u27E7/i.test(text)) {
+    const hasLoneBracket =
+        (text.includes('\u27E6') && !source.includes('\u27E6')) ||
+        (text.includes('\u27E7') && !source.includes('\u27E7'));
+    if (/\u27E6LVTAG[^\u27E7]*\u27E7/i.test(text) || hasLoneBracket) {
         issues.push({
             code: 'placeholder',
             severity: 'error',
@@ -176,7 +184,9 @@ export const RETRYABLE_AI_VALIDATE_CODES = Object.freeze([
     'tag_integrity',
     'empty_tag_pair',
     'empty',
-    'source_echo'
+    'source_echo',
+    'prompt_header_leak',
+    'repetition_loop'
 ]);
 
 /**
@@ -231,6 +241,12 @@ export function buildValidationRetryHint(placeholderMap, issues, options = {}) {
     if (hasTagIssue && !expected.length) {
         return 'Your previous draft included an internal placeholder token. Output only the plain translated text with no placeholder tokens.';
     }
+    if (errors.some((i) => i.code === 'prompt_header_leak')) {
+        return 'Your previous draft echoed internal prompt labels (such as LOCALE:, SOURCE:, or FIX:). Output only the translated text.';
+    }
+    if (errors.some((i) => i.code === 'repetition_loop')) {
+        return 'Your previous draft repeated characters endlessly. Output only a clean, concise translation.';
+    }
     if (errors.some((i) => i.code === 'empty')) {
         return 'Your previous draft was empty. Return the translated text only.';
     }
@@ -265,6 +281,27 @@ export function runAiSanityChecks(input) {
 
     if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(candidate)) {
         issues.push({ code: 'control_chars', severity: 'error' });
+    }
+
+    const headerMatch = candidate.match(PROMPT_HEADER_LEAK_RE);
+    if (headerMatch) {
+        const escapedLabel = headerMatch[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const sourceHasHeader = new RegExp(`^\\s*${escapedLabel}\\s*:`, 'im').test(source);
+        if (!sourceHasHeader) {
+            issues.push({
+                code: 'prompt_header_leak',
+                severity: 'error',
+                detail: headerMatch[1].toUpperCase()
+            });
+        }
+    }
+
+    if (REPETITION_LOOP_RE.test(candidate) && !REPETITION_LOOP_RE.test(source)) {
+        issues.push({
+            code: 'repetition_loop',
+            severity: 'error',
+            detail: 'runaway_char_repeat'
+        });
     }
 
     if (source.trim()) {

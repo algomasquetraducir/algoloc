@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.1 · Stronger local AI safeguards and SalamandraTA support · December 27, 2026
+
+- **Stronger draft safeguards:** Local AI validation now catches stray placeholder half-brackets, echoed prompt labels (such as `LOCALE:` or `FIX:`), and runaway character repetition loops before a broken draft can reach your segment.
+- **Better SalamandraTA compatibility:** When you load a SalamandraTA model in LM Studio, Jan, or Ollama, AlgoLoc now automatically uses its recommended empty-system prompt format and translates segment by segment so inline tags stay intact.
+- **Model-neutral setup text and clearer 12B note:** Updated the local AI setup copy and README to stay model-neutral after real-world localization testing showed that built-in Gemma 4 currently handles inline tags, tone, and regional Spanish more reliably than several third-party local models. Also noted in the `Most capable` tooltip that Gemma 4 12B works on 16 GB Apple Silicon Macs for text translation.
+
 ## v2.3.0 · Human-first workflow and transparent AI · December 27, 2026
 
 Building on v2.0.0's move to 100% local, zero-cloud AI, this update was inspired by the article by Ana Atienza, Hélène Barnoncel, and Andrew Steel in Asetrad's [La Linterna del Traductor, issue 32, December 2026](https://lalinternadeltraductor.org/pdf/lalinterna_n32.pdf). AlgoLoc is an independent, open-source project, and v2.3.0 focuses on keeping human translation first while making optional local AI transparent and firmly under your control.
