@@ -20,7 +20,7 @@ Everything runs locally in your browser, including optional built-in AI and voic
 - Manual QA checks, a Review mode with downloadable HTML reports, a character counter (`View > Count characters...`), and customizable keyboard shortcuts.
 - 100% local, offline Live Preview across all 28 formats (formatted view for documents, slides, spreadsheets, HTML, EPUB, Markdown, DITA, and TXT, plus a distraction-free Reading pass for software and CAT formats) with `Target`, `Source`, and synced `Both` modes, click-to-segment sync, and an optional separate window.
 - Screenshot Review (LQA) to compare source and translated screens, mark visual issues, and export an annotated HTML report.
-- Optional 100% local AI (inactive until you enable it, and hideable anytime under `View > Local AI`): built-in browser AI (Google's Gemma 4 via WebGPU, no account or API key) or your own local models (such as Apertus or IBM Granite) via LM Studio, open-source Jan, or Ollama, plus local browser voice dictation and optional AI voice editing.
+- Optional 100% local AI (inactive until you enable it, and hideable anytime under `View > Local AI`): built-in browser AI (Google's Gemma 4 via WebGPU, no account or API key) or any local model you choose via LM Studio, open-source Jan, or Ollama, plus local browser voice dictation and optional AI voice editing.
 - Light and dark modes, self-hosted fonts, and a single-file offline build (`dist/index.html`).
 
 ## Running locally (for developers)

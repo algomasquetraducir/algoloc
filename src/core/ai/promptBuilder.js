@@ -220,11 +220,67 @@ export function shouldUseLiteralTagsByDefault(profile, tokens) {
     return profile?.id === 'office' && Array.isArray(tokens) && tokens.length > 0;
 }
 
+/** Curated English language names for SalamandraTA v3 ChatML prompts. */
+const SALAMANDRA_REGIONAL_NAMES = Object.freeze({
+    'es-es': 'European Spanish',
+    'es-mx': 'Mexican Spanish',
+    'es-419': 'Latin American Spanish',
+    'es-ar': 'Argentine Spanish',
+    'pt-br': 'Brazilian Portuguese',
+    'pt-pt': 'European Portuguese',
+    'en-gb': 'British English',
+    'en-us': 'American English',
+    'fr-ca': 'Canadian French',
+    'zh-cn': 'Simplified Chinese',
+    'zh-hans': 'Simplified Chinese',
+    'zh-tw': 'Traditional Chinese',
+    'zh-hant': 'Traditional Chinese'
+});
+
+/**
+ * True when the selected local desktop model belongs to the BSC SalamandraTA family.
+ * @param {string} [modelId]
+ * @returns {boolean}
+ */
+export function isSalamandraModel(modelId) {
+    return /salamandra/i.test(String(modelId || ''));
+}
+
+/**
+ * Resolves a human-readable English language name for SalamandraTA's documented prompts.
+ * @param {string} [langCode]
+ * @returns {string}
+ */
+export function formatLanguageNameForSalamandra(langCode) {
+    const code = String(langCode || '').trim();
+    if (!code || code === 'und') return 'the target language';
+    const key = code.toLowerCase();
+    if (SALAMANDRA_REGIONAL_NAMES[key]) {
+        return SALAMANDRA_REGIONAL_NAMES[key];
+    }
+    try {
+        if (cachedLangDisplayNames === undefined) {
+            cachedLangDisplayNames =
+                typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+                    ? new Intl.DisplayNames(['en'], { type: 'language', languageDisplay: 'standard' })
+                    : null;
+        }
+        const label = cachedLangDisplayNames?.of(code);
+        if (label && label.toLowerCase() !== 'root' && label.toLowerCase() !== key) {
+            return label;
+        }
+    } catch {
+        /* ignore invalid BCP-47 subtags */
+    }
+    return code;
+}
+
 /**
  * @typedef {Object} PromptBuildOptions
  * @property {ContextPack} pack
  * @property {string} sourceLang
  * @property {string} targetLang
+ * @property {string} [model]
  * @property {import('../tags/tagProfiles.js').TagProfile} [profile]
  * @property {string} [retryHint]
  * @property {string} [variantOf] Previous target draft when generating "Another version"
@@ -251,6 +307,56 @@ export function buildTranslationPrompt(options) {
     const profile = options.profile || DEFAULT_TAG_PROFILE;
     const masked = maskInlineTokens(pack.source, profile);
     const hasTags = masked.tokens.length > 0;
+
+    if (isSalamandraModel(options.model)) {
+        const srcName = formatLanguageNameForSalamandra(options.sourceLang);
+        const tgtName = formatLanguageNameForSalamandra(options.targetLang);
+        const glossaryLines = (pack.glossaryHits || [])
+            .filter((g) => g && String(g.term || '').trim())
+            .map((g) => `- ${g.term} -> ${g.target ?? ''}`);
+
+        let userContent;
+        if (hasTags) {
+            const termBlock = glossaryLines.length
+                ? `Required Terminology:\n${glossaryLines.join('\n')}\n\n`
+                : '';
+            userContent = `${termBlock}Translate this ${srcName} text into ${tgtName}. Preserve any formatting, tags, delimiters, or structural elements exactly, and translate only the human-readable parts: ${pack.source}`;
+        } else if (glossaryLines.length) {
+            userContent = `Please translate the following ${srcName} text to ${tgtName} while respecting the glossary entries.\n\nRequired Terminology:\n\n${glossaryLines.join('\n')}\n\nSource Text:\n\n${pack.source}`;
+        } else {
+            userContent = `Translate the following text from ${srcName} into ${tgtName}.\n${srcName}: ${pack.source} \n${tgtName}: `;
+        }
+
+        const extraParts = [];
+        if (pack.projectInstructions) {
+            extraParts.push(`Notes: ${pack.projectInstructions}`);
+        }
+        const rawAvoid = [options.variantOf, ...(Array.isArray(options.avoidDrafts) ? options.avoidDrafts : [])]
+            .map((s) => String(s || '').trim())
+            .filter(Boolean);
+        if (rawAvoid.length) {
+            extraParts.push(`Avoid repeating: ${rawAvoid.slice(-4).join(' | ')}`);
+        }
+        const retryHint = String(options.retryHint || '').trim();
+        if (retryHint) {
+            extraParts.push(retryHint);
+        }
+        if (extraParts.length) {
+            userContent += `\n${extraParts.join('\n')}`;
+        }
+
+        return {
+            messages: [
+                { role: 'system', content: '' },
+                { role: 'user', content: userContent }
+            ],
+            placeholderMap: new Map(),
+            maskedSource: pack.source,
+            sourceTokens: masked.tokens,
+            tagStyle: hasTags ? 'literal' : 'plain'
+        };
+    }
+
     const useLiteral =
         hasTags &&
         (options.tagStyle === 'literal' ||
@@ -360,6 +466,7 @@ export function buildTranslationPrompt(options) {
  *   pack: ContextPack,
  *   sourceLang: string,
  *   targetLang: string,
+ *   model?: string,
  *   currentTarget: string,
  *   userMessage: string,
  *   profile?: import('../tags/tagProfiles.js').TagProfile,
@@ -373,6 +480,32 @@ export function buildRewritePrompt(options) {
     const profile = options.profile || DEFAULT_TAG_PROFILE;
     const masked = maskInlineTokens(pack.source, profile);
     const hasTags = masked.tokens.length > 0;
+
+    if (isSalamandraModel(options.model)) {
+        const tgtName = formatLanguageNameForSalamandra(options.targetLang);
+        const tagClause = hasTags
+            ? ' Preserve every inline tag and placeholder verbatim and in place.'
+            : '';
+        const parts = [
+            `Edit the ${tgtName} translation below according to the request. Output ONLY the updated ${tgtName} text.${tagClause}`,
+            `Source text: ${pack.source}`,
+            `Current translation: ${options.currentTarget || ''}`,
+            `Request: ${String(options.userMessage || '').trim()}`
+        ];
+        const retryHint = String(options.retryHint || '').trim();
+        if (retryHint) parts.push(retryHint);
+        return {
+            messages: [
+                { role: 'system', content: '' },
+                { role: 'user', content: parts.join('\n') }
+            ],
+            placeholderMap: new Map(),
+            maskedSource: pack.source,
+            sourceTokens: masked.tokens,
+            tagStyle: hasTags ? 'literal' : 'plain'
+        };
+    }
+
     const useLiteral =
         hasTags &&
         (options.tagStyle === 'literal' ||
@@ -507,6 +640,7 @@ function stripInlineTokensForSpellingRef(source, profile) {
  *   pack: ContextPack,
  *   sourceLang: string,
  *   targetLang: string,
+ *   model?: string,
  *   currentTarget?: string,
  *   spokenText: string,
  *   profile?: import('../tags/tagProfiles.js').TagProfile,
@@ -541,6 +675,33 @@ export function buildVoiceEditPrompt(options) {
             maskedSource: '',
             sourceTokens: [],
             voiceKind: 'clean_dictation'
+        };
+    }
+
+    if (isSalamandraModel(options.model)) {
+        const tgtName = formatLanguageNameForSalamandra(options.targetLang);
+        const currentTags = extractTags(rawCurrent, profile);
+        const tagClause = currentTags.length
+            ? ' Keep every inline tag verbatim and in place.'
+            : '';
+        const parts = [
+            `Edit the ${tgtName} translation below according to the instruction. Output ONLY the updated ${tgtName} translation.${tagClause}`,
+            `Source text: ${pack.source}`,
+            `Current translation: ${rawCurrent}`,
+            `Instruction: ${spokenText}`
+        ];
+        const retryHint = String(options.retryHint || '').trim();
+        if (retryHint) parts.push(retryHint);
+        return {
+            messages: [
+                { role: 'system', content: '' },
+                { role: 'user', content: parts.join('\n') }
+            ],
+            placeholderMap: new Map(),
+            maskedSource: pack.source,
+            sourceTokens: currentTags.map((t) => t.token),
+            tagStyle: currentTags.length ? 'literal' : 'plain',
+            voiceKind: 'post_edit'
         };
     }
 

@@ -13,7 +13,7 @@ import {
 } from '../aiSettings.js';
 import { getProvider, resolveProviderClass, sendChat } from './providers/registry.js';
 import { buildContextPack } from './contextPack.js';
-import { buildTranslationPrompt, buildBatchTranslationPrompt } from './promptBuilder.js';
+import { buildTranslationPrompt, buildBatchTranslationPrompt, isSalamandraModel } from './promptBuilder.js';
 import { validateAiCandidate, buildValidationRetryHint } from './aiValidate.js';
 import { getInstructionPreset } from './instructionPresets.js';
 import {
@@ -387,7 +387,7 @@ async function runJobLoop(jobId) {
             pending.sort((a, b) => a.blockId - b.blockId || a.sentenceIndex - b.sentenceIndex);
 
             const jobForMode = await getAiJob(jobId);
-            const allowBatch = jobForMode?.provider !== 'webgpu';
+            const allowBatch = jobForMode?.provider !== 'webgpu' && !isSalamandraModel(jobForMode?.model);
             const batchEligible = allowBatch
                 ? pending.filter((i) => !batchAttemptedIds.has(i.id) && (i.attempts || 0) === 0)
                 : [];
@@ -1002,6 +1002,7 @@ async function processAiItem(jobId, item, signal) {
         pack,
         sourceLang: job.sourceLang,
         targetLang: job.targetLang,
+        model: job.model,
         mode: 'translate',
         profile,
         requireGlossaryTerms: Boolean(snap.requireGlossaryTerms),

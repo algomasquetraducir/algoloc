@@ -11,9 +11,11 @@ import {
     AI_REWRITE_PROTOCOL_PLAIN,
     buildTranslationPrompt,
     buildRewritePrompt,
+    buildVoiceEditPrompt,
     buildBatchTranslationPrompt,
     formatCompactGlossary,
-    getRegionalVarietyRule
+    getRegionalVarietyRule,
+    isSalamandraModel
 } from '../src/core/ai/promptBuilder.js';
 import { validateAiCandidate, runAiSanityChecks, isRetryableAiValidationIssues, buildValidationRetryHint } from '../src/core/ai/aiValidate.js';
 import { getInstructionPreset, AI_INSTRUCTION_PRESETS } from '../src/core/ai/instructionPresets.js';
@@ -534,6 +536,185 @@ console.log('\naiPhaseB — isRetryableAiValidationIssues');
     assert(
         !isRetryableAiValidationIssues([{ code: 'length_ratio', severity: 'warning' }]),
         'warnings-only not retryable'
+    );
+    assert(
+        isRetryableAiValidationIssues([{ code: 'prompt_header_leak', severity: 'error' }]),
+        'prompt_header_leak is retryable'
+    );
+    assert(
+        isRetryableAiValidationIssues([{ code: 'repetition_loop', severity: 'error' }]),
+        'repetition_loop is retryable'
+    );
+}
+
+console.log('\naiPhaseB — v2.3.1 validation guards & SalamandraTA adapter');
+{
+    // Lone half-bracket guard (catches Gemma 4 12B m2-03 leak)
+    const loneClose = validateAiCandidate({
+        source: '<color=red>Demon</color> army',
+        candidate: '<color=red>El\u27E7</color> ejército',
+        profile: PO_TAG_PROFILE
+    });
+    assert(
+        !loneClose.ok && loneClose.issues.some((i) => i.code === 'placeholder' && i.detail === 'stray_placeholder'),
+        'rejects lone closing half-bracket absent from source'
+    );
+    const loneOpen = validateAiCandidate({
+        source: 'Hello world',
+        candidate: 'Hola \u27E6mundo',
+        profile: PO_TAG_PROFILE
+    });
+    assert(
+        !loneOpen.ok && loneOpen.issues.some((i) => i.code === 'placeholder' && i.detail === 'stray_placeholder'),
+        'rejects lone opening half-bracket absent from source'
+    );
+    const sourceWithBracket = validateAiCandidate({
+        source: 'Use \u27E6math\u27E7 notation',
+        candidate: 'Usa la notación \u27E6math\u27E7',
+        profile: PO_TAG_PROFILE
+    });
+    assert(sourceWithBracket.ok, 'allows half-brackets when present in source');
+
+    // Echoed prompt header guard (catches E4B office-01 FIX: leak & Salamandra LOCALE:/SOURCE:)
+    for (const hdr of ['LOCALE: Usa español europeo', 'SOURCE:\nHola', 'FIX: Mantén las etiquetas', 'REVISIÓN: borrador anterior']) {
+        const leaked = validateAiCandidate({
+            source: 'Hello world',
+            candidate: `Hola mundo\n${hdr}`,
+            profile: PO_TAG_PROFILE
+        });
+        assert(
+            !leaked.ok && leaked.issues.some((i) => i.code === 'prompt_header_leak'),
+            `rejects echoed prompt header (${hdr.split(':')[0]})`
+        );
+    }
+    const headerHint = buildValidationRetryHint(null, [{ code: 'prompt_header_leak', severity: 'error' }]);
+    assert(headerHint.includes('LOCALE:') && headerHint.includes('FIX:'), 'prompt_header_leak retry hint mentions echoed headers');
+
+    const legitimateHeader = validateAiCandidate({
+        source: 'Notes: keep this short.',
+        candidate: 'Notas: mantenlo corto.',
+        profile: PO_TAG_PROFILE
+    });
+    assert(legitimateHeader.ok, 'does not falsely flag translated source header');
+
+    const sourceExactHeader = validateAiCandidate({
+        source: 'SOURCE: original text',
+        candidate: 'SOURCE: texto original',
+        profile: PO_TAG_PROFILE
+    });
+    assert(sourceExactHeader.ok, 'allows header label when present at line start in source');
+
+    // Runaway character repetition loop guard (catches Granite 4.0 Micro ¡¡¡... loop)
+    const loop = validateAiCandidate({
+        source: 'Burn it all!',
+        candidate: '¡'.repeat(45),
+        profile: PO_TAG_PROFILE
+    });
+    assert(
+        !loop.ok && loop.issues.some((i) => i.code === 'repetition_loop'),
+        'rejects runaway repetition of 45 identical characters'
+    );
+    const loopHint = buildValidationRetryHint(null, [{ code: 'repetition_loop', severity: 'error' }]);
+    assert(loopHint.toLowerCase().includes('repeated characters'), 'repetition_loop retry hint explains repeat');
+
+    const normalPunct = validateAiCandidate({
+        source: 'They have returned!!!',
+        candidate: '¡¡¡Han vuelto!!!',
+        profile: PO_TAG_PROFILE
+    });
+    assert(normalPunct.ok, 'allows normal !!! and ¡¡¡ punctuation');
+
+    // SalamandraTA model detection & ChatML empty-system prompt adapter
+    assert(isSalamandraModel('salamandrata-7b-instruct') === true, 'detects salamandrata-7b-instruct');
+    assert(isSalamandraModel('BSC-LT/salamandraTA-2b-instruct') === true, 'detects uppercase SalamandraTA id');
+    assert(isSalamandraModel('gemma-4-12b') === false, 'does not match gemma-4-12b');
+
+    const plainPack = buildContextPack({ source: 'Gather around everyone!' });
+    const salPlain = buildTranslationPrompt({
+        pack: plainPack,
+        sourceLang: 'en-US',
+        targetLang: 'es-ES',
+        model: 'salamandrata-7b-instruct',
+        profile: PO_TAG_PROFILE
+    });
+    assert(salPlain.messages[0].role === 'system' && salPlain.messages[0].content === '', 'Salamandra plain uses empty system prompt');
+    assert(
+        salPlain.messages[1].content === 'Translate the following text from American English into European Spanish.\nAmerican English: Gather around everyone! \nEuropean Spanish: ',
+        'Salamandra plain uses official general template with trailing spaces'
+    );
+    assert(salPlain.placeholderMap.size === 0 && salPlain.tagStyle === 'plain', 'Salamandra plain keeps empty map');
+
+    const glossPack = buildContextPack({
+        source: 'Take this scroll.',
+        glossaryHits: [{ term: 'scroll', target: 'pergamino' }]
+    });
+    const salGloss = buildTranslationPrompt({
+        pack: glossPack,
+        sourceLang: 'en',
+        targetLang: 'ca',
+        model: 'salamandrata-7b-instruct',
+        profile: PO_TAG_PROFILE
+    });
+    assert(
+        salGloss.messages[0].content === '' &&
+        salGloss.messages[1].content.includes('Required Terminology:\n\n- scroll -> pergamino') &&
+        salGloss.messages[1].content.includes('from English'.replace('from ', '')) &&
+        salGloss.messages[1].content.includes('English text to Catalan'),
+        'Salamandra glossary-only uses Required Terminology template'
+    );
+
+    const taggedPack = buildContextPack({
+        source: 'Take this <color=cyan>scroll</color>.',
+        glossaryHits: [{ term: 'scroll', target: 'pergamino' }]
+    });
+    const salTagged = buildTranslationPrompt({
+        pack: taggedPack,
+        sourceLang: 'en-US',
+        targetLang: 'es-ES',
+        model: 'salamandrata-7b-instruct',
+        profile: PO_TAG_PROFILE
+    });
+    assert(
+        salTagged.messages[0].content === '' &&
+        salTagged.tagStyle === 'literal' &&
+        salTagged.placeholderMap.size === 0 &&
+        salTagged.messages[1].content.includes('Required Terminology:\n- scroll -> pergamino') &&
+        salTagged.messages[1].content.includes('Preserve any formatting, tags, delimiters, or structural elements exactly'),
+        'Salamandra tagged uses structured-text literal template with Required Terminology'
+    );
+
+    const salRewrite = buildRewritePrompt({
+        pack: taggedPack,
+        sourceLang: 'en-US',
+        targetLang: 'es-ES',
+        model: 'salamandrata-7b-instruct',
+        currentTarget: 'Toma este <color=cyan>rollo</color>.',
+        userMessage: 'Usa pergamino.',
+        profile: PO_TAG_PROFILE
+    });
+    assert(
+        salRewrite.messages[0].content === '' &&
+        salRewrite.tagStyle === 'literal' &&
+        salRewrite.placeholderMap.size === 0 &&
+        salRewrite.messages[1].content.includes('Preserve every inline tag'),
+        'Salamandra rewrite uses empty system prompt and literal tags'
+    );
+
+    const salVoice = buildVoiceEditPrompt({
+        pack: taggedPack,
+        sourceLang: 'en-US',
+        targetLang: 'es-ES',
+        model: 'salamandrata-7b-instruct',
+        currentTarget: 'Toma este <color=cyan>pergamino</color>.',
+        spokenText: 'Cambia toma por coge.',
+        profile: PO_TAG_PROFILE
+    });
+    assert(
+        salVoice.voiceKind === 'post_edit' &&
+        salVoice.messages[0].content === '' &&
+        salVoice.placeholderMap.size === 0 &&
+        salVoice.messages[1].content.includes('Keep every inline tag verbatim'),
+        'Salamandra voice post-edit uses empty system prompt and literal tags'
     );
 }
 
