@@ -317,5 +317,19 @@ assert(labeled.includes('AlgoLoc'), 'EN brand wordmark');
 assert(labeled.includes('by '), 'EN brand tagline prefix');
 assert(labeled.includes('Algo más que traducir'), 'EN tagline names the brand');
 
+const aiProvHtml = buildFeedbackReportHtml({
+    projectName: 'AI Provenance',
+    sourceLang: 'en',
+    targetLang: 'es',
+    segments: [
+        { id: 1, blockId: 0, sentenceIndex: 0, source: 'Hello', target: 'Hola', validated: true, aiDraft: true, aiMeta: { generatedTarget: 'Hola', userEdited: false }, reviewPreviousTarget: 'Hola' },
+        { id: 2, blockId: 0, sentenceIndex: 1, source: 'World', target: 'Mundo', validated: true, aiDraft: false, reviewPreviousTarget: 'Mundo' }
+    ],
+    feedback: [{ segmentId: 1, category: 'fluency', severity: 'minor', comment: 'Check tone' }],
+    t: (key) => enLocale[key] ?? key
+});
+assert(aiProvHtml.includes('class="seg-ai-badge"'), 'report renders AI badge for AI-origin segment');
+assertEqual((aiProvHtml.match(/class="seg-ai-badge"/g) || []).length, 1, 'report omits AI badge on human-only segment');
+
 console.log(`\nfeedback: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

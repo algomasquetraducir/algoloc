@@ -313,6 +313,21 @@ export function buildFeedbackReportHtml({
                 })
                 .join('');
 
+            const aiEdited =
+                Boolean(seg.aiDraft) &&
+                (Boolean(seg.aiMeta?.userEdited) ||
+                    (seg.aiMeta?.generatedTarget !== undefined &&
+                        current !== String(seg.aiMeta.generatedTarget)));
+            const aiBadgeTitle = seg.validated
+                ? (aiEdited
+                    ? label(t, 'editor_ai_draft_badge_validated_edited_aria', 'Validated. Originated from an AI suggestion (edited by you)')
+                    : label(t, 'editor_ai_draft_badge_validated_aria', 'Validated. Originated from an AI suggestion'))
+                : (aiEdited
+                    ? label(t, 'editor_ai_draft_badge_edited_aria', 'AI draft edited by you. Not yet validated')
+                    : label(t, 'editor_ai_draft_badge_aria', 'AI draft. Not yet validated'));
+            const aiBadgeHtml = seg.aiDraft
+                ? `<span class="seg-ai-badge" title="${escapeHtml(aiBadgeTitle)}">${escapeHtml(label(t, 'editor_ai_draft_badge', 'AI'))}</span>`
+                : '';
             return `<section class="seg status-${escapeHtml(status)}" data-status="${escapeHtml(
                 status
             )}" data-categories="${escapeHtml(cats.join(','))}" data-severities="${escapeHtml(
@@ -321,6 +336,7 @@ export function buildFeedbackReportHtml({
       <header>
         <span class="seg-id">#${displayId}</span>
         <span class="seg-status">${escapeHtml(statusLabel)}</span>
+        ${aiBadgeHtml}
         <span class="seg-ctx">${escapeHtml(ctx)}</span>
       </header>
       <div class="seg-grid">
@@ -792,6 +808,18 @@ export function buildFeedbackReportHtml({
     .seg.status-feedback_only .seg-status { color: var(--notes); }
     .seg.status-edited_no_feedback .seg-status { color: var(--needs); }
     .seg-ctx { font-size: 0.85rem; color: var(--muted); }
+    .seg-ai-badge {
+      display: inline-block;
+      padding: 0.08rem 0.42rem;
+      border-radius: 999px;
+      border: 1px solid rgba(74, 96, 122, 0.35);
+      background: rgba(74, 96, 122, 0.1);
+      color: var(--ok);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      line-height: 1.3;
+    }
     .seg-note { margin: 0.7rem 0 0; color: var(--needs); font-size: 0.9rem; }
     .seg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     @media (max-width: 1024px) {

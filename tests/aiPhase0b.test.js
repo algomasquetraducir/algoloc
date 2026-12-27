@@ -61,23 +61,26 @@ console.log('\naiPhase0b — tightened local-only CSP');
     const httpCsp = buildProductionCsp({ delivery: 'http' });
     assert(httpCsp.includes("frame-ancestors 'none'"), 'http CSP includes frame-ancestors none');
 
-    // Allowed origins
+    // Allowed local loopback origins (LM Studio, Jan, Ollama)
     assert(csp.includes('http://127.0.0.1:1234'), 'allows LM Studio 127.0.0.1:1234');
     assert(csp.includes('http://localhost:1234'), 'allows LM Studio localhost:1234');
+    assert(csp.includes('http://127.0.0.1:1337'), 'allows Jan 127.0.0.1:1337');
+    assert(csp.includes('http://localhost:1337'), 'allows Jan localhost:1337');
+    assert(csp.includes('http://127.0.0.1:11434'), 'allows Ollama 127.0.0.1:11434');
+    assert(csp.includes('http://localhost:11434'), 'allows Ollama localhost:11434');
     assert(csp.includes('https://huggingface.co'), 'allows huggingface.co');
     assert(csp.includes('https://*.hf.co'), 'allows *.hf.co');
     assert(csp.includes('blob:'), 'allows blob:');
 
-    // Removed cloud + Ollama + CDN origins
+    // Removed cloud + CDN origins
     assert(!csp.includes('api.openai.com'), 'removes OpenAI origin');
     assert(!csp.includes('api.anthropic.com'), 'removes Anthropic origin');
     assert(!csp.includes('generativelanguage.googleapis.com'), 'removes Gemini origin');
     assert(!csp.includes('openrouter.ai'), 'removes OpenRouter origin');
     assert(!csp.includes('api.groq.com'), 'removes Groq origin');
-    assert(!csp.includes('11434'), 'removes Ollama loopback port');
     assert(!csp.includes('cdn.jsdelivr'), 'no CDN hosts');
 
-    assert(AI_LOCAL_CONNECT_ORIGINS.length === 2, 'only LM Studio loopback origins exported');
+    assert(AI_LOCAL_CONNECT_ORIGINS.length === 6, 'exports loopback origins for LM Studio, Jan, and Ollama');
     assert(LOCAL_MODEL_CONNECT_ORIGINS.length === 2, 'only Hugging Face origins exported');
 }
 

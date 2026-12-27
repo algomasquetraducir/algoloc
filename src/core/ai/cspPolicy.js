@@ -2,10 +2,14 @@
 // Production Content-Security-Policy for 100% local-first AI + self-hosted assets.
 // Dev stays permissive (no CSP meta) so Vite HMR keeps working.
 
-/** Loopback origins for local LM Studio desktop server. */
+/** Loopback origins for local OpenAI-compatible AI desktop servers (LM Studio, Jan, Ollama). */
 export const AI_LOCAL_CONNECT_ORIGINS = Object.freeze([
     'http://127.0.0.1:1234',
-    'http://localhost:1234'
+    'http://localhost:1234',
+    'http://127.0.0.1:1337',
+    'http://localhost:1337',
+    'http://127.0.0.1:11434',
+    'http://localhost:11434'
 ]);
 
 /** Hugging Face hosts used only when the user opts into WebGPU AI or Voice local model downloads. */

@@ -41,11 +41,22 @@ function setCheck(id, on) {
     el.setAttribute('aria-checked', on ? 'true' : 'false');
 }
 
+/** Resolves whether View > Local AI is enabled (default ON; localStorage '0' hides). */
+export function isViewAiEnabled() {
+    return localStorage.getItem(AI_KEY) !== '0';
+}
+
+/** Toggles the shared View > Local AI preference and refreshes all AI-gated UI chrome. */
+export function toggleViewAi() {
+    const next = isViewAiEnabled() ? '0' : '1';
+    localStorage.setItem(AI_KEY, next);
+    applyViewChrome();
+}
+
 /** Applies saved View choices to the tabs and the side pane. */
 export function applyViewChrome() {
     const paneOn = localStorage.getItem(PANE_KEY) !== '0';
-    // Default on (same as pane/QA). Only an explicit '0' hides AI.
-    const aiOn = localStorage.getItem(AI_KEY) !== '0';
+    const aiOn = isViewAiEnabled();
     const qaOn = localStorage.getItem(QA_KEY) !== '0';
     const previewOn = localStorage.getItem(PREVIEW_KEY) !== '0';
     const reviewOn = reviewOnForCurrentProject();
@@ -89,6 +100,7 @@ export function applyViewChrome() {
     import('./feedbackPanel.js').then((mod) => mod.syncFeedbackRowIndicators()).catch(() => {});
     import('./aiSuggestionBox.js').then((mod) => mod.syncAiSuggestionTriggers()).catch(() => {});
     import('./previewPanel.js').then((mod) => mod.syncPreviewChromeFromViewMenu()).catch(() => {});
+    document.dispatchEvent(new CustomEvent('algoloc:view-ai-change', { detail: { enabled: aiOn } }));
 }
 
 function bindToggle(id, apply) {
@@ -106,7 +118,7 @@ export function initViewMenu() {
         localStorage.setItem(PANE_KEY, next);
     });
     bindToggle('view-toggle-ai', () => {
-        const next = localStorage.getItem(AI_KEY) === '0' ? '1' : '0';
+        const next = isViewAiEnabled() ? '0' : '1';
         localStorage.setItem(AI_KEY, next);
     });
     bindToggle('view-toggle-qa', () => {
@@ -120,6 +132,9 @@ export function initViewMenu() {
     bindToggle('view-toggle-review', () => {
         if (!getState('currentProjectId')) return;
         setReviewForCurrentProject(!reviewOnForCurrentProject());
+    });
+    document.addEventListener('algoloc:toggle-view-ai', () => {
+        toggleViewAi();
     });
     applyViewChrome();
 }

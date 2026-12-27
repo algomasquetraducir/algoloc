@@ -349,8 +349,9 @@ console.log('\n6. index.html ARIA structure + tablist & menu keyboard navigation
     assertEqual(qaTab.getAttribute('tabindex'), '0', 'QA tab gets roving tabindex=0');
     assertEqual(tmTab.getAttribute('tabindex'), '-1', 'TM tab gets tabindex=-1');
 
+    assertEqual(aiTab.hidden, false, 'Local AI tab is visible by default');
     qaTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    assertEqual(document.activeElement, aiTab, 'End focuses last visible tab (AI)');
+    assertEqual(document.activeElement, aiTab, 'End focuses last visible tab (Local AI)');
     aiTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     assertEqual(document.activeElement, tmTab, 'Home focuses first visible tab (TM/Glossary)');
 

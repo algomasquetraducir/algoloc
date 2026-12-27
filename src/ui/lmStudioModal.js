@@ -1,18 +1,22 @@
 // src/ui/lmStudioModal.js
-// Clean 1-screen modal for LM Studio (local desktop server on 127.0.0.1:1234).
-// Live auto-detection, concise visual steps, CORS hint, Safari HTTPS note, and model picker.
+// Clean 1-screen modal for local desktop AI apps (LM Studio, Jan, Ollama).
+// Auto-detects loopback OpenAI-compatible servers (:1234, :1337, :11434),
+// keeps the guided LM Studio walkthrough primary, and adds a collapsible guide
+// for Jan, Ollama, and other local servers.
 
 import { t, tp } from '../core/i18n.js';
 import {
+    getAiBaseUrl,
     getAiModel,
+    setAiLocalBaseUrl,
     setAiProvider,
     setAiModel,
     setAiConnected
 } from '../core/aiSettings.js';
 import {
-    LMSTUDIO_DEFAULT_BASE,
+    JAN_DOCS_URL,
     LMSTUDIO_DOCS_URL,
-    listLmStudioModels,
+    discoverLocalAiServers,
     probeLmStudio
 } from '../core/ai/providers/lmstudio.js';
 import { unloadWebGpuEngine } from '../core/ai/providers/webgpu.js';
@@ -27,21 +31,37 @@ let activeCallbacks = null;
 let escapeHandler = null;
 let detectGen = 0;
 
-/** @type {{ status: 'checking'|'ready'|'empty'|'offline', models: string[], selectedModel: string, connecting: boolean, error: string }} */
+/**
+ * @typedef {{ key: string, appId: string, appLabel: string, baseUrl: string, modelId: string, label: string }} DiscoveredModelOption
+ */
+
+/** @type {{ status: 'checking'|'ready'|'empty'|'offline', models: DiscoveredModelOption[], readyApps: string[], emptyApp: string, selectedKey: string, connecting: boolean, error: string }} */
 let modalState = createInitialState();
 
+function makeModelKey(baseUrl, modelId) {
+    return `${baseUrl}||${modelId}`;
+}
+
 function createInitialState() {
+    const savedBase = getAiBaseUrl('lmstudio');
+    const savedModel = getAiModel('lmstudio') || '';
     return {
         status: 'checking',
         models: [],
-        selectedModel: getAiModel('lmstudio') || '',
+        readyApps: [],
+        emptyApp: '',
+        selectedKey: savedModel ? makeModelKey(savedBase, savedModel) : '',
         connecting: false,
         error: ''
     };
 }
 
+function getSelectedEntry() {
+    return modalState.models.find((m) => m.key === modalState.selectedKey) || null;
+}
+
 /**
- * Opens the 1-screen LM Studio connection modal and starts live auto-detection.
+ * Opens the local AI app connection modal and starts live auto-detection.
  * @param {{ onConnected?: () => void, onCancel?: () => void }} [callbacks]
  */
 export function openLmStudioModal(callbacks = {}) {
@@ -69,7 +89,7 @@ export function openLmStudioModal(callbacks = {}) {
 }
 
 /**
- * Closes the LM Studio modal.
+ * Closes the local AI app modal.
  * @param {{ silent?: boolean }} [opts]
  */
 export function closeLmStudioModal(opts = {}) {
@@ -94,21 +114,51 @@ async function runAutoDetect() {
     renderModal();
 
     try {
-        const models = await listLmStudioModels({ baseUrl: LMSTUDIO_DEFAULT_BASE });
+        const servers = await discoverLocalAiServers();
         if (myGen !== detectGen) return;
-        modalState.models = models;
-        if (!models.length) {
-            modalState.status = 'empty';
-            modalState.selectedModel = '';
-        } else {
-            modalState.status = 'ready';
-            if (!modalState.selectedModel || !models.includes(modalState.selectedModel)) {
-                modalState.selectedModel = models[0];
+
+        const serversWithModels = servers.filter((s) => s.reachable && s.models.length > 0);
+        const reachableEmpty = servers.filter((s) => s.reachable && s.models.length === 0);
+
+        if (serversWithModels.length > 0) {
+            const multiApp = serversWithModels.length > 1;
+            const entries = [];
+            for (const server of serversWithModels) {
+                for (const modelId of server.models) {
+                    entries.push({
+                        key: makeModelKey(server.baseUrl, modelId),
+                        appId: server.id,
+                        appLabel: server.label,
+                        baseUrl: server.baseUrl,
+                        modelId,
+                        label: multiApp ? `${modelId} (${server.label})` : modelId
+                    });
+                }
             }
+            modalState.models = entries;
+            modalState.readyApps = serversWithModels.map((s) => s.label);
+            modalState.emptyApp = '';
+            modalState.status = 'ready';
+            if (!entries.some((e) => e.key === modalState.selectedKey)) {
+                modalState.selectedKey = entries[0].key;
+            }
+        } else if (reachableEmpty.length > 0) {
+            modalState.models = [];
+            modalState.readyApps = [];
+            modalState.emptyApp = reachableEmpty[0].label;
+            modalState.status = 'empty';
+            modalState.selectedKey = '';
+        } else {
+            modalState.models = [];
+            modalState.readyApps = [];
+            modalState.emptyApp = '';
+            modalState.status = 'offline';
         }
     } catch {
         if (myGen !== detectGen) return;
         modalState.models = [];
+        modalState.readyApps = [];
+        modalState.emptyApp = '';
         modalState.status = 'offline';
     }
     renderModal();
@@ -123,14 +173,15 @@ function mapProbeErrorMessage(code, fallback) {
 }
 
 async function handleConnect() {
-    if (modalState.connecting || modalState.status !== 'ready' || !modalState.selectedModel) return;
+    const selected = getSelectedEntry();
+    if (modalState.connecting || modalState.status !== 'ready' || !selected) return;
     modalState.connecting = true;
     modalState.error = '';
     renderModal();
 
     const probe = await probeLmStudio({
-        baseUrl: LMSTUDIO_DEFAULT_BASE,
-        model: modalState.selectedModel
+        baseUrl: selected.baseUrl,
+        model: selected.modelId
     });
 
     if (!activeCallbacks) return;
@@ -143,8 +194,9 @@ async function handleConnect() {
     }
 
     await unloadWebGpuEngine();
+    setAiLocalBaseUrl(selected.baseUrl);
     setAiProvider('lmstudio');
-    setAiModel(modalState.selectedModel, 'lmstudio');
+    setAiModel(selected.modelId, 'lmstudio');
     setAiConnected(true);
     document.dispatchEvent(new CustomEvent('algoloc:ai-connected-change'));
 
@@ -194,17 +246,51 @@ function buildOfflineStepsList() {
     return list;
 }
 
-function buildEmptyModelStepsList() {
+function buildOtherAppsDetails() {
+    const details = document.createElement('details');
+    details.className = 'settings-details lm-other-apps';
+
+    const summary = document.createElement('summary');
+    summary.className = 'settings-details-summary';
+    summary.textContent = t('ai_local_other_summary');
+    details.appendChild(summary);
+
+    const list = el('ol', 'lm-steps lm-steps--compact');
+
+    const step1 = document.createElement('li');
+    step1.className = 'lm-step';
+    const janLink = document.createElement('a');
+    janLink.href = JAN_DOCS_URL;
+    janLink.target = '_blank';
+    janLink.rel = 'noopener noreferrer';
+    janLink.className = 'about-link';
+    janLink.textContent = 'Jan';
+    step1.append(
+        document.createTextNode(t('ai_local_other_step_1_before')),
+        janLink,
+        document.createTextNode(t('ai_local_other_step_1_after'))
+    );
+    list.appendChild(step1);
+
+    const step2 = el('li', 'lm-step', t('ai_local_other_step_2'));
+    const step3 = el('li', 'lm-step', t('ai_local_other_step_3'));
+    list.append(step2, step3);
+
+    details.appendChild(list);
+    return details;
+}
+
+function buildEmptyModelStepsList(appName) {
     const list = el('ol', 'lm-steps');
-    const keys = [
-        'ai_lmstudio_empty_step_1',
-        'ai_lmstudio_empty_step_2',
-        'ai_lmstudio_empty_step_3'
+    const items = [
+        t('ai_lmstudio_empty_step_1', { app: appName }),
+        t('ai_lmstudio_empty_step_2', { app: appName }),
+        t('ai_lmstudio_empty_step_3')
     ];
-    for (const key of keys) {
+    for (const text of items) {
         const li = document.createElement('li');
         li.className = 'lm-step';
-        li.textContent = t(key);
+        li.textContent = text;
         list.appendChild(li);
     }
     return list;
@@ -251,12 +337,15 @@ function renderModal() {
         statusLeft.appendChild(el('span', 'lm-status-text', t('ai_lmstudio_status_checking')));
     } else if (modalState.status === 'ready') {
         statusLeft.appendChild(el('span', 'lm-status-dot is-ok'));
+        const appLabel = modalState.readyApps.join(', ');
         statusLeft.appendChild(
-            el('span', 'lm-status-text', tp('ai_lmstudio_status_ready', modalState.models.length))
+            el('span', 'lm-status-text', tp('ai_lmstudio_status_ready', modalState.models.length, { app: appLabel }))
         );
     } else if (modalState.status === 'empty') {
         statusLeft.appendChild(el('span', 'lm-status-dot is-warn'));
-        statusLeft.appendChild(el('span', 'lm-status-text', t('ai_lmstudio_status_empty')));
+        statusLeft.appendChild(
+            el('span', 'lm-status-text', t('ai_lmstudio_status_empty', { app: modalState.emptyApp || 'LM Studio' }))
+        );
     } else {
         statusLeft.appendChild(el('span', 'lm-status-dot is-off'));
         statusLeft.appendChild(el('span', 'lm-status-text', t('ai_lmstudio_status_offline')));
@@ -279,11 +368,11 @@ function renderModal() {
         label.textContent = t('ai_lmstudio_model_label');
         const picker = createListPicker({
             id: 'lm-studio-model-picker',
-            value: modalState.selectedModel,
-            options: modalState.models.map((id) => ({ value: id, label: id })),
+            value: modalState.selectedKey,
+            options: modalState.models.map((entry) => ({ value: entry.key, label: entry.label })),
             ariaLabel: t('ai_lmstudio_model_label'),
             onChange: (value) => {
-                modalState.selectedModel = value;
+                modalState.selectedKey = value;
             }
         });
         field.append(label, picker);
@@ -291,9 +380,11 @@ function renderModal() {
 
         body.appendChild(el('p', 'settings-help lm-ready-tip', t('ai_lmstudio_ready_tip')));
     } else if (modalState.status === 'empty') {
-        body.appendChild(buildEmptyModelStepsList());
+        body.appendChild(buildEmptyModelStepsList(modalState.emptyApp || 'LM Studio'));
     } else {
+        body.appendChild(el('p', 'lm-setup-heading', t('ai_lmstudio_quick_heading')));
         body.appendChild(buildOfflineStepsList());
+        body.appendChild(buildOtherAppsDetails());
     }
 
     if (modalState.error) {
@@ -320,7 +411,7 @@ function renderModal() {
         ? t('ai_lmstudio_connecting')
         : t('ai_lmstudio_connect_btn');
     connectBtn.disabled =
-        modalState.connecting || modalState.status !== 'ready' || !modalState.selectedModel;
+        modalState.connecting || modalState.status !== 'ready' || !getSelectedEntry();
     connectBtn.addEventListener('click', () => void handleConnect());
 
     actions.append(cancelBtn, connectBtn);

@@ -557,7 +557,7 @@ console.log('\n5. Screenshot Room UI: batch, single, Cancel, pinning, AI replace
     assert(!form.querySelector('.shot-card-actions [data-shot="place-pin"]'), 'Place pin is absent from top-right card actions');
     const footerPinLink = form.querySelector('.shot-card-footer [data-shot="place-pin"]');
     assert(Boolean(footerPinLink), 'Place pin renders inside .shot-card-footer');
-    assertEqual(footerPinLink?.textContent.trim(), 'Place pin', 'Place pin renders visible "Place pin" label');
+    assertEqual(footerPinLink?.textContent.trim(), 'Place marker', 'Place marker renders visible "Place marker" label');
     assert(Boolean(form.querySelector('.shot-ai-card.is-review .ai-model-info-btn')), 'Review ready Local AI card renders (i) tier info hint for WebGPU');
     footerPinLink.click();
     assert(stage.classList.contains('is-pinning-mark'), 'Place pin enters pinning mode');

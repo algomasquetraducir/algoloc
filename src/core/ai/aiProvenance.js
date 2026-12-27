@@ -143,12 +143,14 @@ export function segmentFieldsForAlgolocExport(segment) {
 }
 
 /**
- * True when the segment target is still exactly the AI-generated value for this run.
- * @param {{ target?: string, aiDraft?: boolean, aiMeta?: AiMeta|null }} segment
+ * True when the segment target is still exactly the AI-generated value for this run
+ * and has not been validated by the translator.
+ * @param {{ target?: string, validated?: boolean, aiDraft?: boolean, aiMeta?: AiMeta|null }} segment
  * @returns {boolean}
  */
 export function canRevertAiDraft(segment) {
     if (!segment?.aiDraft) return false;
+    if (segment.validated) return false;
     const meta = normalizeAiMeta(segment.aiMeta);
     if (!meta || meta.generatedTarget === undefined) return false;
     return String(segment.target ?? '') === String(meta.generatedTarget);

@@ -42,7 +42,8 @@ export function refreshUpdateNoticeLanguage() {
 }
 
 function appendInlineCodeRuns(parent, text) {
-    const parts = String(text || '').split(/(`[^`]+`)/g);
+    const tokenRegex = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https:\/\/[^)\s]+\))/g;
+    const parts = String(text || '').split(tokenRegex);
     for (const part of parts) {
         if (!part) continue;
         if (part.length >= 2 && part.startsWith('`') && part.endsWith('`')) {
@@ -50,9 +51,26 @@ function appendInlineCodeRuns(parent, text) {
             code.className = 'changelog-code';
             code.textContent = part.slice(1, -1);
             parent.appendChild(code);
-        } else {
-            parent.appendChild(document.createTextNode(part));
+            continue;
         }
+        if (part.length > 4 && part.startsWith('**') && part.endsWith('**')) {
+            const strong = document.createElement('strong');
+            strong.textContent = part.slice(2, -2);
+            parent.appendChild(strong);
+            continue;
+        }
+        const linkMatch = part.match(/^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/);
+        if (linkMatch) {
+            const link = document.createElement('a');
+            link.className = 'about-link';
+            link.href = linkMatch[2];
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = linkMatch[1];
+            parent.appendChild(link);
+            continue;
+        }
+        parent.appendChild(document.createTextNode(part));
     }
 }
 
@@ -87,14 +105,25 @@ function renderChangelogMarkdown(container, markdown) {
             const headingText = line.slice(3).trim();
             const heading = document.createElement('h3');
             heading.className = 'changelog-release-header';
-            const sepIndex = headingText.indexOf('·');
-            if (sepIndex !== -1) {
+            const headingParts = headingText.split('·').map((part) => part.trim()).filter(Boolean);
+            if (headingParts.length >= 3) {
                 const versionSpan = document.createElement('span');
                 versionSpan.className = 'changelog-release-version';
-                versionSpan.textContent = headingText.slice(0, sepIndex).trim();
+                versionSpan.textContent = headingParts[0];
+                const titleSpan = document.createElement('span');
+                titleSpan.className = 'changelog-release-title';
+                titleSpan.textContent = headingParts.slice(1, -1).join(' · ');
                 const dateSpan = document.createElement('span');
                 dateSpan.className = 'changelog-release-date';
-                dateSpan.textContent = headingText.slice(sepIndex + 1).trim();
+                dateSpan.textContent = headingParts[headingParts.length - 1];
+                heading.append(versionSpan, titleSpan, dateSpan);
+            } else if (headingParts.length === 2) {
+                const versionSpan = document.createElement('span');
+                versionSpan.className = 'changelog-release-version';
+                versionSpan.textContent = headingParts[0];
+                const dateSpan = document.createElement('span');
+                dateSpan.className = 'changelog-release-date';
+                dateSpan.textContent = headingParts[1];
                 heading.append(versionSpan, dateSpan);
             } else {
                 const versionSpan = document.createElement('span');

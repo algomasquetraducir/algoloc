@@ -8,6 +8,7 @@
 import { t } from '../core/i18n.js';
 import { getState } from '../core/state.js';
 import {
+    getAiBaseUrl,
     getAiModel,
     getAiProvider,
     getAiBatchDeepReasoning,
@@ -17,6 +18,7 @@ import {
     setAiConnected,
     isAiReady
 } from '../core/aiSettings.js';
+import { getLocalAiServerLabel } from '../core/ai/providers/lmstudio.js';
 import {
     WEBGPU_DEFAULT_MODEL,
     WEBGPU_MODELS,
@@ -575,8 +577,6 @@ function buildInlineSetup() {
             cancelSwitch.textContent = t('cancel_button');
             wrap.appendChild(cancelSwitch);
         }
-
-        wrap.appendChild(el('p', 'ai-setup-note', t('ai_webgpu_hardware_note')));
     }
 
     wrap.appendChild(buildQuietSecondaryLinks({ emphasizeLmStudio: false }));
@@ -644,7 +644,9 @@ function buildStatusBlock() {
     const isWebGpu = providerId === 'webgpu';
     const modelId = getAiModel(providerId);
     const modelLabel = getFriendlyModelLabel(providerId, modelId, t) || modelId;
-    const vendorLabel = getShortProviderLabel(providerId, t);
+    const vendorLabel = isWebGpu
+        ? getShortProviderLabel(providerId, t)
+        : getLocalAiServerLabel(getAiBaseUrl(providerId));
 
     const top = el('div', 'ai-status-top');
     const heading = el('span', 'ai-status-heading');
@@ -759,7 +761,7 @@ function buildReadyBlock() {
 
     const pre = document.createElement('button');
     pre.type = 'button';
-    pre.className = 'btn-primary btn-full-width';
+    pre.className = 'btn-secondary btn-full-width';
     pre.id = 'ai-pretranslate-btn';
     pre.dataset.aiAction = 'pretranslate';
     pre.textContent = t('ai_pretranslate_cta');
@@ -768,6 +770,9 @@ function buildReadyBlock() {
     pre.disabled = locked;
     if (locked) pre.setAttribute('aria-disabled', 'true');
     fileActions.appendChild(pre);
+
+    const preNote = el('p', 'settings-help ai-pretranslate-note', t('ai_pretranslate_unvalidated_note'));
+    fileActions.appendChild(preNote);
 
     const jobHost = el('div', 'ai-job-block');
     jobHost.id = 'ai-job-block';
