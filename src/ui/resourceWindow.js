@@ -25,6 +25,7 @@ import {
     resolveTmLangPair,
     updateTmEntry
 } from '../core/tmStore.js';
+import { normalizeTmContextKey } from '../core/tmContext.js';
 import { extractTermCandidates } from '../core/termExtract.js';
 import { differentTranslationIds, exactCopyIdsToDrop } from '../core/memoryChecks.js';
 import { formatStamp as formatStampShared } from '../core/utils/datetime.js';
@@ -579,12 +580,14 @@ function captureDrafts() {
         const index = Number(input.getAttribute('data-find-target'));
         if (findCandidates[index]) findCandidates[index].suggestedTarget = input.value;
     });
-    if (kind === 'memory' && (editing || creating || formDirty) && (document.getElementById('rw-source') || document.getElementById('rw-target'))) {
+    if (kind === 'memory' && (editing || creating || formDirty) && (document.getElementById('rw-source') || document.getElementById('rw-target') || document.getElementById('rw-context-key'))) {
         const source = readLive('rw-source');
         const target = readLive('rw-target');
+        const contextKey = readLive('rw-context-key');
         memoryDraft = {
             source: source === null ? (memoryDraft?.source || '') : source,
-            target: target === null ? (memoryDraft?.target || '') : target
+            target: target === null ? (memoryDraft?.target || '') : target,
+            contextKey: contextKey === null ? (memoryDraft?.contextKey ?? '') : contextKey
         };
         if (creating) {
             addDraft = {
@@ -1687,7 +1690,14 @@ function memoryTableHtml(page, hasReferences) {
         const source = liveSource && memoryDraft && formDirty ? memoryDraft.source : (entry.source || '');
         const target = liveTarget && memoryDraft && formDirty ? memoryDraft.target : (entry.target || '');
         if (liveSource || liveTarget) {
-            if (entry.contextKey) {
+            const contextKeyVal = memoryDraft && formDirty && memoryDraft.contextKey !== undefined
+                ? memoryDraft.contextKey
+                : (entry.contextKey || '');
+            if (entry.origin !== 'Reference') {
+                rows.push(
+                    `<tr class="rw-ctx-row rw-context-key-edit-row"><td colspan="${cols}"><div class="rw-ctx rw-ctx-edit"><label class="rw-ctx-label" for="rw-context-key">${escapeHtml(t('tm_context_key_label'))}</label><input type="text" id="rw-context-key" class="rw-context-key-input" value="${escapeHtml(contextKeyVal)}" placeholder="${escapeHtml(t('tm_context_key_placeholder'))}" autocomplete="off"></div></td></tr>`
+                );
+            } else if (entry.contextKey) {
                 rows.push(contextRow('tm_context_key_label', entry.contextKey, cols));
             }
             rows.push(contextRow('rw_before', contextIfMissing(entry.prevSource, page[index - 1]), cols));
@@ -1932,11 +1942,18 @@ async function saveMemoryForm() {
         say(t('rw_need_both'));
         return;
     }
+    const rawKey = readLive('rw-context-key');
+    const contextKey = rawKey !== null
+        ? normalizeTmContextKey(rawKey)
+        : normalizeTmContextKey(existing?.contextKey);
+    const patch = existing?.origin === 'Reference'
+        ? { source, target }
+        : { source, target, contextKey };
     formDirty = false;
     deleteArmed = false;
     editing = false;
     memoryDraft = null;
-    await updateTmEntry(selectedId, { source, target });
+    await updateTmEntry(selectedId, patch);
     focusAfterPaint = 'row';
     note(t('rw_unit_saved'));
     await refreshPane();
@@ -2527,7 +2544,7 @@ function bindOnce() {
                 event.target.closest('form')?.querySelector('.rw-dupe-warn')?.remove();
             }
         }
-        if (event.target?.closest('#rw-form, #rw-add, .rw-live') || event.target?.id === 'rw-notes') {
+        if (event.target?.closest('#rw-form, #rw-add, .rw-live') || event.target?.id === 'rw-notes' || event.target?.id === 'rw-context-key') {
             formDirty = true;
             deleteArmed = false;
             if (kind === 'glossary' && selectedId) mergeGlossaryDraft();
@@ -2536,7 +2553,8 @@ function bindOnce() {
             if (kind === 'memory') {
                 memoryDraft = {
                     source: readLive('rw-source') ?? memoryDraft?.source ?? '',
-                    target: readLive('rw-target') ?? memoryDraft?.target ?? ''
+                    target: readLive('rw-target') ?? memoryDraft?.target ?? '',
+                    contextKey: readLive('rw-context-key') ?? memoryDraft?.contextKey ?? ''
                 };
             }
         }
@@ -2614,6 +2632,21 @@ function bindOnce() {
         void onBodyClick(event);
     });
     body?.addEventListener('keydown', (event) => {
+        if (event.target?.id === 'rw-context-key' && kind === 'memory') {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                void saveMemoryForm();
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                formDirty = false;
+                deleteArmed = false;
+                editing = false;
+                memoryDraft = null;
+                focusAfterPaint = 'row';
+                void paintBody();
+            }
+            return;
+        }
         if (kind === 'memory' || kind === 'glossary') return;
         const row = event.target?.closest?.('tr[data-id]');
         if (!row || (event.key !== 'Enter' && event.key !== ' ')) return;

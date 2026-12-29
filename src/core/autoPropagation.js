@@ -1,6 +1,8 @@
 // src/core/autoPropagation.js
 // Plans identical-source propagation after segment validation (pure logic).
 
+import { normalizeTmContextKey } from './tmContext.js';
+
 /**
  * @param {number|string} blockId
  * @param {number|string} sentenceIndex
@@ -87,11 +89,11 @@ export function buildLinkedFamilySourceKeys(segments) {
  * Plans propagation to identical-source siblings.
  * Connected siblings (propagatedFrom === sourceKey) stay linked until propagationLocked.
  *
- * @param {Array<{ key: string, sourcePlain: string, targetPlain: string, validated?: boolean, propagationLocked?: boolean, propagatedFrom?: string }>} segments
+ * @param {Array<{ key: string, sourcePlain: string, targetPlain: string, validated?: boolean, propagationLocked?: boolean, propagatedFrom?: string, contextKey?: string }>} segments
  * @param {string} sourcePlain
  * @param {string} sourceKey - source segment key (excluded)
  * @param {string} translationText - target to propagate
- * @param {{ includeLocked?: boolean, includeValidated?: boolean, familyKey?: string }} [options]
+ * @param {{ includeLocked?: boolean, includeValidated?: boolean, familyKey?: string, guardContextKey?: boolean, sourceContextKey?: string }} [options]
  * @returns {{ emptyKeys: string[], connectedKeys: string[], populated: Array<{ key: string, targetPlain: string }>, lockedPopulated: Array<{ key: string, targetPlain: string }> }}
  */
 export function planAutoPropagation(segments, sourcePlain, sourceKey, translationText, options = {}) {
@@ -102,6 +104,8 @@ export function planAutoPropagation(segments, sourcePlain, sourceKey, translatio
     const includeLocked = Boolean(options.includeLocked);
     const includeValidated = Boolean(options.includeValidated);
     const familyKey = String(options.familyKey ?? '');
+    const guardContextKey = Boolean(options.guardContextKey);
+    const sourceContextKey = normalizeTmContextKey(options.sourceContextKey);
     const normalizedTranslation = String(translationText ?? '').trim();
 
     if (!String(sourcePlain ?? '').trim() || !normalizedTranslation) {
@@ -118,6 +122,15 @@ export function planAutoPropagation(segments, sourcePlain, sourceKey, translatio
         // That head has no propagatedFrom of its own, but it is still in the chain.
         const isConnected = segment.propagatedFrom === sourceKey
             || (familyKey !== '' && (segment.propagatedFrom === familyKey || segment.key === familyKey));
+
+        // Option A: do not auto-propagate across different non-empty context keys
+        // (e.g. menu.open vs status.open). Generic labels normalize to '' and stay unaffected.
+        if (guardContextKey && sourceContextKey && !isConnected) {
+            const siblingContextKey = normalizeTmContextKey(segment.contextKey);
+            if (siblingContextKey && siblingContextKey !== sourceContextKey) {
+                continue;
+            }
+        }
 
         if (isLocked) {
             if (includeLocked) {

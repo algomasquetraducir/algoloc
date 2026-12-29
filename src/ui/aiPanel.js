@@ -76,8 +76,8 @@ import { openLmStudioModal } from './lmStudioModal.js';
 import { el, createInfoHintButton, createAiBusySpinner } from './aiDomHelpers.js';
 import { refreshEditorShortcutTooltips } from './shortcutTooltips.js';
 import { isVoiceSupportedOrigin } from '../core/voice/voicePrefs.js';
-import { showToast } from './toast.js';
 import { hideTooltip } from './tooltip.js';
+import { openBatchRewriteModal, isBatchRewriteRunning } from './batchRewriteModal.js';
 
 const VOICE_TIP_DISMISSED_KEY = 'algoloc_ai_voice_tip_dismissed';
 
@@ -265,6 +265,10 @@ export function initAiPanel() {
             void handlePretranslateClick();
             return;
         }
+        if (target.closest('[data-ai-action="batch-rewrite"]')) {
+            openBatchRewriteModal();
+            return;
+        }
         if (target.closest('[data-ai-action="draft-brief"]')) {
             void handleDraftContextBrief();
             return;
@@ -353,6 +357,10 @@ export function initAiPanel() {
     });
 
     subscribeAiJobLock(() => {
+        void refreshJobBlock();
+    });
+
+    document.addEventListener('algoloc:batch-rewrite-state', () => {
         void refreshJobBlock();
     });
 
@@ -771,7 +779,6 @@ async function handleUnloadWebGpu() {
     if (getAiProvider() !== 'webgpu') return;
     await unloadWebGpuEngine();
     updateRamStateBadge();
-    showToast(t('ai_unloaded_toast'), { durationMs: 3000 });
 }
 
 async function handleDisconnectAi() {
@@ -834,6 +841,15 @@ function buildReadyBlock() {
     const preNote = el('p', 'settings-help ai-pretranslate-note', t('ai_pretranslate_unvalidated_note'));
     fileActions.appendChild(preNote);
 
+    const rewriteBtn = document.createElement('button');
+    rewriteBtn.type = 'button';
+    rewriteBtn.id = 'ai-batch-rewrite-btn';
+    rewriteBtn.dataset.aiAction = 'batch-rewrite';
+    rewriteBtn.textContent = t('ai_batch_rewrite_btn');
+    rewriteBtn.className = 'ai-quiet-link ai-batch-rewrite-link';
+    rewriteBtn.hidden = true;
+    fileActions.appendChild(rewriteBtn);
+
     const jobHost = el('div', 'ai-job-block');
     jobHost.id = 'ai-job-block';
     fileActions.appendChild(jobHost);
@@ -845,6 +861,7 @@ function buildReadyBlock() {
     wrap.appendChild(fileActions);
 
     queueMicrotask(() => {
+        syncAiBatchRewriteTrigger();
         void refreshJobBlock();
     });
 
@@ -943,12 +960,13 @@ async function refreshJobBlock() {
     host.replaceChildren();
 
     const snap = await getPretranslateProgressSnapshot();
-    const locked = isCurrentAiJobLocked();
+    const locked = isCurrentAiJobLocked() || isBatchRewriteRunning();
     const preBtn = document.getElementById('ai-pretranslate-btn');
     if (preBtn instanceof HTMLButtonElement) {
         preBtn.disabled = locked;
         preBtn.toggleAttribute('aria-disabled', locked);
     }
+    syncAiBatchRewriteTrigger();
     const briefBtn = document.getElementById('ai-draft-brief-btn');
     if (briefBtn instanceof HTMLButtonElement) {
         const disableBrief = locked || briefState.status === 'loading';
@@ -1269,7 +1287,6 @@ async function applyContextBrief(mode) {
     if (notes instanceof HTMLTextAreaElement) {
         notes.focus();
     }
-    showToast(t('ai_brief_applied_toast'), { durationMs: 2600 });
 }
 
 async function flushLiveProjectNotes() {
@@ -1283,4 +1300,46 @@ function buildEmptyFile() {
     const wrap = el('div', 'ai-empty-state');
     wrap.appendChild(el('p', 'settings-help', t('ai_empty_file_lead')));
     return wrap;
+}
+
+/**
+ * Updates the adaptive "Rewrite translated segments…" trigger in place without
+ * re-rendering `#ai-panel-body` (so `Notes for AI` never loses focus).
+ * - 0 translated rows: hidden completely
+ * - Mix of empty + translated rows: quiet link below Pre-translate
+ * - 0 empty rows remaining: promoted secondary button
+ */
+export function syncAiBatchRewriteTrigger() {
+    const btn = document.getElementById('ai-batch-rewrite-btn');
+    if (!(btn instanceof HTMLButtonElement)) return;
+
+    const blocks = getState('documentBlocks');
+    let translatedCount = 0;
+    let emptyCount = 0;
+    if (Array.isArray(blocks)) {
+        for (const block of blocks) {
+            if (!block || block.isHeader) continue;
+            for (const seg of block.sentenceSegments || []) {
+                const hasSource = String(seg?.original ?? '').trim().length > 0;
+                if (!hasSource) continue;
+                const hasTarget = String(seg?.translation ?? '').trim().length > 0;
+                if (hasTarget) translatedCount += 1;
+                else emptyCount += 1;
+            }
+        }
+    }
+
+    if (translatedCount === 0) {
+        btn.hidden = true;
+        return;
+    }
+
+    btn.hidden = false;
+    const promote = emptyCount === 0;
+    btn.className = promote
+        ? 'btn-secondary btn-full-width ai-batch-rewrite-promoted'
+        : 'ai-quiet-link ai-batch-rewrite-link';
+    const locked = isCurrentAiJobLocked() || isBatchRewriteRunning();
+    btn.disabled = locked;
+    btn.toggleAttribute('aria-disabled', locked);
 }

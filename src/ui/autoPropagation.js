@@ -4,6 +4,7 @@
 import { t, tp } from '../core/i18n.js';
 import { showConfirm, showMessage } from '../core/fileManager.js';
 import { buildSegmentKey, planAutoPropagation } from '../core/autoPropagation.js';
+import { resolveTmContextKey } from '../core/tmContext.js';
 import { extractPlainTextFromElement, getEditorTagProfile } from '../core/inlineTokens.js';
 import { writeTargetToSegmentRow, captureValidatedTargetPlain, releaseSegmentFromLink, applyAiDraftDatasets, refreshAiDraftBadge } from './segmentInsert.js';
 import {
@@ -35,8 +36,11 @@ function readRowTargetPlain(row) {
 function buildSegmentsFromDom() {
     const rows = [...document.querySelectorAll('#editor-container .segment-row')];
     const rowByKey = new Map();
+    const blocks = getState('documentBlocks');
 
     const segments = rows.map((row) => {
+        const blockId = Number(row.dataset.blockId);
+        const sentenceIndex = Number(row.dataset.sentenceIndex);
         const key = buildSegmentKey(row.dataset.blockId, row.dataset.sentenceIndex);
         rowByKey.set(key, row);
         return {
@@ -45,11 +49,31 @@ function buildSegmentsFromDom() {
             targetPlain: readRowTargetPlain(row),
             validated: row.dataset.validated === 'true',
             propagationLocked: row.dataset.propagationLocked === 'true',
-            propagatedFrom: row.dataset.propagatedFrom || ''
+            propagatedFrom: row.dataset.propagatedFrom || '',
+            contextKey: resolveTmContextKey(
+                { blockId, sentenceIndex, contextLabel: row.dataset.contextLabel || '' },
+                blocks
+            )
         };
     });
 
     return { segments, rowByKey };
+}
+
+/**
+ * Resolves the canonical context key for one DOM segment row.
+ * @param {HTMLElement} row
+ * @returns {string}
+ */
+function resolveRowContextKey(row) {
+    return resolveTmContextKey(
+        {
+            blockId: Number(row.dataset.blockId),
+            sentenceIndex: Number(row.dataset.sentenceIndex),
+            contextLabel: row.dataset.contextLabel || ''
+        },
+        getState('documentBlocks')
+    );
 }
 
 /**
@@ -189,9 +213,13 @@ export async function confirmBeforeValidatePropagation(sourceRow) {
     const secondaryLabel = t('editor_validate_only_this_button');
     const normalizedTranslation = String(translationText ?? '').trim();
 
+    const sourceContextKey = resolveRowContextKey(sourceRow);
+
     if (propagatedFrom) {
         const familyPlan = planAutoPropagation(segments, sourcePlain, sourceKey, translationText, {
-            familyKey: propagatedFrom
+            familyKey: propagatedFrom,
+            guardContextKey: true,
+            sourceContextKey
         });
         const familyFilledCount = familyPlan.connectedKeys.length;
         const chainTarget = readChainReferenceTarget(propagatedFrom, rowByKey, segments);
@@ -208,7 +236,10 @@ export async function confirmBeforeValidatePropagation(sourceRow) {
         return 'propagate';
     }
 
-    const plan = planAutoPropagation(segments, sourcePlain, sourceKey, translationText);
+    const plan = planAutoPropagation(segments, sourcePlain, sourceKey, translationText, {
+        guardContextKey: true,
+        sourceContextKey
+    });
     const linkedFilledCount = plan.connectedKeys.length;
 
     if (linkedFilledCount > 0) {
@@ -253,7 +284,9 @@ export async function runPropagationFromRow(sourceRow, {
 
     const planOptions = {
         includeLocked: manual,
-        includeValidated: manual
+        includeValidated: manual,
+        guardContextKey: !manual,
+        sourceContextKey: resolveRowContextKey(sourceRow)
     };
     if (familyKey) {
         planOptions.familyKey = familyKey;

@@ -165,4 +165,5 @@ export function updateStatsDisplay() {
 
     void import('./projectLangPairUi.js').then((mod) => mod.refreshStatLangPairChip());
     import('./interface.js').then((module) => module.updateSaveButtonsState());
+    import('./aiPanel.js').then((module) => module.syncAiBatchRewriteTrigger?.()).catch(() => {});
 }

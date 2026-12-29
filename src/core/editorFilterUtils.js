@@ -3,6 +3,7 @@
 
 import { extractTags } from './inlineTokens.js';
 import { DEFAULT_TAG_PROFILE } from './tags/tagProfiles.js';
+import { compileSafeRegex } from './regexReplace.js';
 
 export const REPETITIONS_VIEW_FILTER = 'repetitions';
 export const COMMENTS_VIEW_FILTER = 'comments';
@@ -71,7 +72,7 @@ export function replaceAllOutsideTags(text, query, replacement, caseSensitive, p
 
 /**
  * @param {{ source?: string, target?: string, note?: string, validated?: boolean, hasNote?: boolean, hasReviewComment?: boolean, repeatCount?: number, segmentId?: number, aiDraft?: boolean, aiUserEdited?: boolean }} segmentData
- * @param {{ query: string, searchSource: boolean, searchTarget: boolean, viewFilter: string, caseSensitive: boolean, qaIssueSegmentIds?: Set<number>, matchReviewComments?: boolean }} filters
+ * @param {{ query: string, searchSource: boolean, searchTarget: boolean, viewFilter: string, caseSensitive: boolean, useRegex?: boolean, qaIssueSegmentIds?: Set<number>, matchReviewComments?: boolean }} filters
  */
 export function segmentMatchesFilters(segmentData, filters) {
     const source = segmentData.source ?? '';
@@ -104,9 +105,20 @@ export function segmentMatchesFilters(segmentData, filters) {
 
     if (!filters.query) return true;
 
-    const sourceMatch = filters.searchSource && textContains(source, filters.query, filters.caseSensitive);
-    const targetMatch = filters.searchTarget && textContains(target, filters.query, filters.caseSensitive);
-    const noteMatch = textContains(note, filters.query, filters.caseSensitive);
+    const useRegex = Boolean(filters.useRegex);
+    let matcher;
+    if (useRegex) {
+        const compiled = compileSafeRegex(filters.query, { caseSensitive: filters.caseSensitive, global: false });
+        // Keep rows visible while the user finishes typing an invalid/unsafe regex.
+        if (!compiled.ok) return true;
+        matcher = (haystack) => compiled.regex.test(String(haystack ?? ''));
+    } else {
+        matcher = (haystack) => textContains(String(haystack ?? ''), filters.query, filters.caseSensitive);
+    }
+
+    const sourceMatch = filters.searchSource && matcher(source);
+    const targetMatch = filters.searchTarget && matcher(target);
+    const noteMatch = matcher(note);
     if (!filters.searchSource && !filters.searchTarget) {
         return noteMatch;
     }

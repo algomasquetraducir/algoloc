@@ -50,7 +50,6 @@ import { openLmStudioModal } from './lmStudioModal.js';
 import { buildScreenshotReportHtml, reportFilename } from '../core/screenshotReport.js';
 import { createInfoHintButton } from './aiDomHelpers.js';
 import { hideTooltip } from './tooltip.js';
-import { showToast } from './toast.js';
 
 const EDIT_PENCIL_SVG =
     '<svg class="feedback-item-edit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -2597,7 +2596,6 @@ async function downloadReport() {
         tp
     });
     downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), reportFilename(displayTitle));
-    showToast(t('shot_report_downloaded'));
 }
 
 /** Repaints copy after a language change, when the room is open. */
