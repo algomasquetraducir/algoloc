@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.5.0 · Context-aware local AI and translation memory · December 29, 2026
+
+- **Context-aware local AI:** File keys, headings, titles, headers, footers, speaker notes, and developer comments already inside your files now guide both single-segment suggestions and Pre-translate, while generic numbering like `Paragraph 12` is ignored.
+- **Optional `Draft context brief`:** Next to `Notes for AI` (when local AI is enabled), draft a short brief covering domain, tone, audience, and conventions from a sample of your file, then edit, append, replace, or discard it before saving.
+- **Context check on 100% TM matches:** Exact matches saved under a different key or surrounding text now show a quiet `Check context` cue with a quick preview of where they came from, and won't blindly override context during local AI suggestions or Pre-translate, while `101%` in-context matches stay calm and clear.
+
 ## v2.4.0 · Smarter term extraction, AI edit comparison, and Preview polish · December 29, 2026
 
 - **Better term extraction under Manage:** Find repeated and tagged terms right from the Glossary empty state with much cleaner ranking, English singular and plural grouping, sorting by relevance, order in file, or count, and an optional definition column. When `View > Local AI` is enabled, you can also draft target translations for the list or selected rows and review everything before adding.

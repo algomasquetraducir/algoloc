@@ -38,8 +38,9 @@ import {
 } from '../core/ai/segmentTranslate.js';
 import { isCurrentAiJobLocked } from '../core/ai/aiJobLockStore.js';
 import { getEditorTagProfile } from '../core/inlineTokens.js';
+import { extractAiSegmentMeta } from '../core/contextLabel.js';
 import { fetchAllTmEntries, rankTmMatches } from '../core/tmStore.js';
-import { buildSegmentNeighbors, buildAiNeighborContext } from '../core/tmContext.js';
+import { buildSegmentNeighbors, buildAiNeighborContext, evaluateTmContextMatch } from '../core/tmContext.js';
 import {
     fetchAllGlossaryEntries,
     findTermsInSource,
@@ -47,6 +48,7 @@ import {
 } from '../core/glossaryStore.js';
 import {
     fetchProjectSegments,
+    getEntryIndexForBlockId,
     getProjectAiPreferences,
     updateSegmentTarget,
     writeTargetToDocumentBlocks
@@ -97,7 +99,12 @@ export async function gatherSegmentAiContext(input) {
         projectId ? fetchProjectSegments(projectId) : Promise.resolve([])
     ]);
 
-    const neighborsCtx = buildSegmentNeighbors(segments, input.blockId, input.sentenceIndex);
+    const liveBlocks = getState('documentBlocks');
+    const blocks = Array.isArray(liveBlocks) && liveBlocks.length
+        ? liveBlocks
+        : project?.documentBlocks;
+
+    const neighborsCtx = buildSegmentNeighbors(segments, input.blockId, input.sentenceIndex, blocks);
     const neighbors = buildAiNeighborContext(segments, input.blockId, input.sentenceIndex, 2);
 
     const tmMatches = rankTmMatches(
@@ -106,6 +113,7 @@ export async function gatherSegmentAiContext(input) {
         { sourceLang, targetLang },
         { tagProfile: profile, context: neighborsCtx }
     )
+        .filter((m) => !evaluateTmContextMatch(m, neighborsCtx, m.score).caution)
         .slice(0, 2)
         .map((m) => ({
             id: m.id,
@@ -131,9 +139,17 @@ export async function gatherSegmentAiContext(input) {
     const liveNotes = readLiveProjectNotes();
     const projectInstructions = liveNotes != null ? liveNotes : prefs.projectInstructions || '';
 
+    const entryIndex = Array.isArray(blocks) ? getEntryIndexForBlockId(blocks, input.blockId) : -1;
+    const block = entryIndex >= 0 ? blocks[entryIndex] : null;
+    const seg = segments.find(
+        (s) => s.blockId === input.blockId && s.sentenceIndex === input.sentenceIndex
+    );
+    const segmentMeta = extractAiSegmentMeta(block, seg?.contextLabel || '');
+
     const pack = buildContextPack({
         source,
         segmentId: `${input.blockId}:${input.sentenceIndex}`,
+        segmentMeta,
         neighbors,
         tmMatches,
         glossaryHits,

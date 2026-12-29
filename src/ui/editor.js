@@ -1105,12 +1105,18 @@ async function toggleSegmentValidation(row) {
     const { currentProjectId } = getState();
     const langPair = await resolveTmLangPair(currentProjectId);
     const segments = await fetchProjectSegments(currentProjectId);
-    const { prevSource, nextSource } = buildSegmentNeighbors(segments, blockId, sentenceIndex);
+    const { prevSource, nextSource, contextKey } = buildSegmentNeighbors(
+        segments,
+        blockId,
+        sentenceIndex,
+        getState('documentBlocks')
+    );
     await commitSegmentToMainTm({
         source: sourcePlain,
         target: targetPlain,
         prevSource,
         nextSource,
+        contextKey,
         ...langPair
     });
     await runValidatePropagationFromRow(row, propagationChoice);

@@ -23,6 +23,7 @@ export function estimateTokenCount(text) {
  * @typedef {Object} ContextPackInput
  * @property {string} source
  * @property {string} [segmentId]
+ * @property {string} [segmentMeta]
  * @property {ContextNeighbor[]} [neighbors]
  * @property {ContextTmMatch[]} [tmMatches]
  * @property {ContextGlossaryHit[]} [glossaryHits]
@@ -37,6 +38,7 @@ export function estimateTokenCount(text) {
  * @typedef {Object} ContextPack
  * @property {string} source
  * @property {string} [segmentId]
+ * @property {string} segmentMeta
  * @property {ContextNeighbor[]} neighbors
  * @property {ContextTmMatch[]} tmMatches
  * @property {ContextGlossaryHit[]} glossaryHits
@@ -63,8 +65,9 @@ export function buildContextPack(input) {
 
     const source = String(input.source ?? '');
     const segmentId = input.segmentId ? String(input.segmentId) : undefined;
+    const segmentMeta = sanitizeHint(String(input.segmentMeta ?? '').replace(/[\u27E6\u27E7]/g, ''), 160);
 
-    const projectInstructions = clampText(String(input.projectInstructions ?? ''), 600);
+    const projectInstructions = clampText(String(input.projectInstructions ?? ''), 900);
     const presetInstruction = clampText(String(input.presetInstruction ?? ''), 400);
 
     const glossaryHits = (input.glossaryHits || [])
@@ -105,6 +108,7 @@ export function buildContextPack(input) {
     const pack = () => ({
         source,
         segmentId,
+        segmentMeta,
         neighbors: neighbors.slice(),
         tmMatches: tmMatches.slice(),
         glossaryHits: glossaryHits.slice(),
@@ -112,6 +116,7 @@ export function buildContextPack(input) {
         presetInstruction,
         usedTokens: measurePack({
             source,
+            segmentMeta,
             neighbors,
             tmMatches,
             glossaryHits,
@@ -145,6 +150,7 @@ export function buildContextPack(input) {
                 projectInstructions: trimmed,
                 usedTokens: measurePack({
                     source,
+                    segmentMeta,
                     neighbors,
                     tmMatches,
                     glossaryHits,
@@ -165,6 +171,7 @@ export function buildContextPack(input) {
  */
 function measurePack(parts) {
     let total = estimateTokenCount(parts.source);
+    total += estimateTokenCount(parts.segmentMeta);
     total += estimateTokenCount(parts.projectInstructions);
     total += estimateTokenCount(parts.presetInstruction);
     for (const g of parts.glossaryHits || []) {

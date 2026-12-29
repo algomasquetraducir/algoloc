@@ -1687,6 +1687,9 @@ function memoryTableHtml(page, hasReferences) {
         const source = liveSource && memoryDraft && formDirty ? memoryDraft.source : (entry.source || '');
         const target = liveTarget && memoryDraft && formDirty ? memoryDraft.target : (entry.target || '');
         if (liveSource || liveTarget) {
+            if (entry.contextKey) {
+                rows.push(contextRow('tm_context_key_label', entry.contextKey, cols));
+            }
             rows.push(contextRow('rw_before', contextIfMissing(entry.prevSource, page[index - 1]), cols));
             rows.push(`
               <tr class="rw-inline-edit" data-id="${entry.id}">

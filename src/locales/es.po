@@ -124,7 +124,7 @@ msgstr "Figtree y Fraunces (SIL Open Font License 1.1): tipografía."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v2.4.0"
+msgstr "v2.5.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -5515,15 +5515,20 @@ msgctxt "glossary_empty_extract_cta"
 msgid "Extract terms from this file"
 msgstr "Extraer términos de este archivo"
 
+#. Tooltip explaining the Extract terms from this file button on the empty glossary card.
+msgctxt "glossary_empty_extract_tooltip"
+msgid "Find candidate terms in this file to review and add to your glossary."
+msgstr "Busca posibles términos en este archivo para revisarlos y añadirlos al glosario."
+
 #. Optional button inside Manage Term extraction shown when View > Local AI is enabled.
 msgctxt "glossary_extract_ai_draft_btn"
-msgid "Draft targets with Local AI"
+msgid "Draft targets with local AI"
 msgstr "Proponer traducciones con IA local"
 
 #. Button label when specific empty rows are checked in Term extraction. Keep {count}.
 msgctxt "glossary_extract_ai_draft_selected_btn"
-msgid "Draft 1 target with Local AI"
-msgid_plural "Draft {count} targets with Local AI"
+msgid "Draft 1 target with local AI"
+msgid_plural "Draft {count} targets with local AI"
 msgstr[0] "Proponer 1 traducción con IA local"
 msgstr[1] "Proponer {count} traducciones con IA local"
 
@@ -5534,24 +5539,24 @@ msgid_plural "{count} AI drafts"
 msgstr[0] "1 borrador de IA"
 msgstr[1] "{count} borradores de IA"
 
-#. Tooltip explaining why Draft targets with Local AI is disabled when View > Local AI is on but no model is ready.
+#. Tooltip explaining why Draft targets with local AI is disabled when View > Local AI is on but no model is ready.
 msgctxt "glossary_extract_ai_draft_disabled_tip"
-msgid "Enable Local AI in the Local AI tab to draft target terms"
+msgid "Enable local AI in the Local AI tab to draft target terms"
 msgstr "Activa la IA local en la pestaña IA local para proponer traducciones"
 
-#. Progress line while Local AI drafts term extraction targets. Keep {done} and {total}.
+#. Progress line while local AI drafts term extraction targets. Keep {done} and {total}.
 msgctxt "glossary_extract_ai_draft_busy"
-msgid "Drafting targets with Local AI ({done}/{total})…"
+msgid "Drafting targets with local AI ({done}/{total})…"
 msgstr "Generando borradores con IA local ({done}/{total})…"
 
-#. Status line shown after Local AI fills editable target term drafts.
+#. Status line shown after local AI fills editable target term drafts.
 msgctxt "glossary_extract_ai_draft_ready"
 msgid "Drafts filled for review. Nothing is saved until you click Add."
 msgstr "Borradores listos para revisar. No se guarda nada hasta pulsar Añadir."
 
-#. Status line shown if Local AI fails to draft term extraction targets.
+#. Status line shown if local AI fails to draft term extraction targets.
 msgctxt "glossary_extract_ai_draft_failed"
-msgid "Could not draft targets with Local AI."
+msgid "Could not draft targets with local AI."
 msgstr "No se han podido generar borradores con IA local."
 
 #. Short label under a target input indicating it was drafted by Local AI.
@@ -5642,3 +5647,105 @@ msgstr "No hay una sugerencia original de IA guardada para este segmento."
 msgctxt "editor_ai_diff_close_aria"
 msgid "Close comparison"
 msgstr "Cerrar comparación"
+
+#. Secondary button next to Notes for AI to draft a context brief using Local AI.
+msgctxt "ai_brief_draft_btn"
+msgid "Draft context brief"
+msgstr "Redactar contexto"
+
+#. Tooltip explaining the optional Draft context brief button next to Notes for AI.
+msgctxt "ai_brief_draft_tooltip"
+msgid "Draft a short context brief from this file to review before adding to Notes for AI."
+msgstr "Redacta un breve contexto a partir de este archivo para revisarlo antes de añadirlo a Notas para la IA."
+
+#. Status label shown while Local AI is drafting a project context brief.
+msgctxt "ai_brief_loading"
+msgid "Drafting context brief…"
+msgstr "Redactando contexto…"
+
+#. Heading on the editable review card for a drafted context brief.
+msgctxt "ai_brief_preview_title"
+msgid "Draft context brief"
+msgstr "Borrador de contexto"
+
+#. Accessible label for the editable textarea holding the drafted context brief.
+msgctxt "ai_brief_preview_aria"
+msgid "Draft context brief (editable before adding to Notes for AI)"
+msgstr "Borrador de contexto (editable antes de añadirlo a Notas para la IA)"
+
+#. Quiet metadata showing how many non-empty segments were sampled for the context brief.
+msgctxt "ai_brief_sample_count"
+msgid "From {count} sample segment"
+msgid_plural "From {count} sample segments"
+msgstr[0] "De {count} segmento de muestra"
+msgstr[1] "De {count} segmentos de muestra"
+
+#. Primary button to copy a drafted context brief into empty Notes for AI.
+msgctxt "ai_brief_use_btn"
+msgid "Use in Notes for AI"
+msgstr "Usar en Notas para la IA"
+
+#. Primary button to append a drafted context brief below existing Notes for AI.
+msgctxt "ai_brief_append_btn"
+msgid "Append to notes"
+msgstr "Añadir a las notas"
+
+#. Secondary button to replace existing Notes for AI with a drafted context brief.
+msgctxt "ai_brief_replace_btn"
+msgid "Replace notes"
+msgstr "Sustituir notas"
+
+#. Secondary button to dismiss a drafted context brief without changing Notes for AI.
+msgctxt "ai_brief_discard_btn"
+msgid "Discard"
+msgstr "Descartar"
+
+#. Button to retry drafting a context brief after an error.
+msgctxt "ai_brief_retry_btn"
+msgid "Try again"
+msgstr "Volver a intentar"
+
+#. Error message when the active file has no non-empty segments to sample for a brief.
+msgctxt "ai_brief_error_empty_file"
+msgid "This file has no text segments to sample yet."
+msgstr "Este archivo todavía no tiene segmentos de texto que analizar."
+
+#. Error message when Local AI could not produce a context brief.
+msgctxt "ai_brief_error_failed"
+msgid "Could not draft a context brief. Check your local AI setup and try again."
+msgstr "No se ha podido redactar el contexto. Revisa tu configuración de IA local e inténtalo de nuevo."
+
+#. Toast confirmation after inserting a reviewed context brief into Notes for AI.
+msgctxt "ai_brief_applied_toast"
+msgid "Added to Notes for AI"
+msgstr "Añadido a Notas para la IA"
+
+#. Subtle caution label on a 100% TM match saved in a different key or surrounding context.
+msgctxt "tm_context_check"
+msgid "Check context"
+msgstr "Revisa el contexto"
+
+#. Tooltip on the Check context pill while its context preview drawer is expanded.
+msgctxt "tm_context_hide"
+msgid "Hide context"
+msgstr "Ocultar contexto"
+
+#. Heading inside the tooltip and expandable context preview for a 100% TM match.
+msgctxt "tm_context_saved_in"
+msgid "Saved in another context"
+msgstr "Guardada en otro contexto"
+
+#. Field label for the stored key/msgctxt inside the TM context preview.
+msgctxt "tm_context_key_label"
+msgid "Key"
+msgstr "Clave"
+
+#. Field label for the preceding source segment inside the TM context preview.
+msgctxt "tm_context_before_label"
+msgid "Before"
+msgstr "Antes"
+
+#. Field label for the following source segment inside the TM context preview.
+msgctxt "tm_context_after_label"
+msgid "After"
+msgstr "Después"

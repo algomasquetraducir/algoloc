@@ -22,7 +22,7 @@ import {
     resolveResourceImportOrigin,
     isTmImportFile
 } from '../core/resourceImport.js';
-import { buildSegmentNeighbors } from '../core/tmContext.js';
+import { buildSegmentNeighbors, evaluateTmContextMatch } from '../core/tmContext.js';
 import { fetchProjectSegments, getBlockSourceText } from '../core/projectStore.js';
 import { insertIntoActiveSegment, getActiveSegmentTarget } from './segmentInsert.js';
 import { resolveTmInsertText } from '../core/segmentation.js';
@@ -33,6 +33,7 @@ import { bindPanelFileDrop } from './resourcePanelDrop.js';
 import { syncTmGlossarySplit } from './resizers.js';
 import { flashResourceUnsupportedDrop, clearResourceUnsupportedDrop } from './resourceDropReject.js';
 import { buildResourceEmptyState } from './brandCharacters.js';
+import { hideTooltip } from './tooltip.js';
 
 const INFO_ICON_SVG =
     '<svg class="icon-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
@@ -251,12 +252,75 @@ export function highlightQueryHtml(text, query) {
 }
 
 /**
+ * Clips a context preview line cleanly for tooltips and expandable context drawers.
+ * @param {string} text
+ * @param {number} [maxChars=90]
+ * @returns {string}
+ */
+function clipContextSnippet(text, maxChars = 90) {
+    const clean = String(text ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxChars) return clean;
+    return `${clean.slice(0, maxChars - 1).trim()}…`;
+}
+
+/**
+ * Builds the calm caution pill + expandable context preview for a 100% TM match
+ * whose stored key or surrounding segments differ from the active segment.
+ * @param {object} match
+ * @param {ReturnType<typeof evaluateTmContextMatch>} ctxEval
+ * @returns {{ cautionBtnHtml: string, drawerHtml: string }}
+ */
+function buildContextCautionMarkup(match, ctxEval) {
+    const rows = [];
+    if (ctxEval.tmKey) {
+        rows.push({
+            label: t('tm_context_key_label'),
+            value: clipContextSnippet(ctxEval.tmKey, 80)
+        });
+    }
+    if (ctxEval.tmPrev) {
+        rows.push({
+            label: t('tm_context_before_label'),
+            value: clipContextSnippet(ctxEval.tmPrev, 90)
+        });
+    }
+    if (ctxEval.tmNext) {
+        rows.push({
+            label: t('tm_context_after_label'),
+            value: clipContextSnippet(ctxEval.tmNext, 90)
+        });
+    }
+
+    const tooltipLines = [t('tm_context_saved_in')];
+    for (const row of rows) {
+        tooltipLines.push(`${row.label}: ${row.value}`);
+    }
+    const tooltipText = tooltipLines.join('\n');
+    const drawerId = `tm-ctx-${match.id}`;
+    const checkLabel = t('tm_context_check');
+
+    const cautionBtnHtml = `<button type="button" class="tm-context-caution-btn" data-action="toggle-tm-context" aria-expanded="false" aria-controls="${escapeHtml(drawerId)}" data-tooltip="${escapeHtml(tooltipText)}" data-tooltip-preview="${escapeHtml(tooltipText)}" data-tooltip-wide><span class="tm-context-dot" aria-hidden="true"></span><span>${escapeHtml(checkLabel)}</span><span class="tm-context-chevron" aria-hidden="true">▾</span></button>`;
+
+    const detailItemsHtml = rows
+        .map(
+            (row) =>
+                `<div class="tm-context-row"><span class="tm-context-row-label">${escapeHtml(row.label)}</span><span class="tm-context-row-value">${escapeHtml(row.value)}</span></div>`
+        )
+        .join('');
+
+    const drawerHtml = `<div id="${escapeHtml(drawerId)}" class="tm-context-drawer" hidden><div class="tm-context-drawer-title">${escapeHtml(t('tm_context_saved_in'))}</div>${detailItemsHtml}</div>`;
+
+    return { cautionBtnHtml, drawerHtml };
+}
+
+/**
  * @param {object} match
  * @param {number} shortcutIndex
  * @param {string} segmentSource
+ * @param {{ prevSource?: string, nextSource?: string, contextKey?: string } | null} [activeContext=null]
  * @returns {string}
  */
-function buildMatchCardHtml(match, shortcutIndex, segmentSource) {
+function buildMatchCardHtml(match, shortcutIndex, segmentSource, activeContext = null) {
     const isConcordance = match.concordance === true;
     const score = isConcordance ? 100 : (match.score ?? calculateSimilarity(segmentSource, match.source));
     const matchClass = getMatchCssClass(score);
@@ -271,15 +335,18 @@ function buildMatchCardHtml(match, shortcutIndex, segmentSource) {
     // so the sentence can use the full width of a narrow side panel.
     const matchLabel = isConcordance ? t('tm_match_contains') : getMatchLabel(scoreLabel);
     const badgeText = isConcordance ? matchLabel : t('format_percent', { value: scoreLabel });
-    const labelsHtml = `<span class="tm-badge ${matchClass}" data-tooltip="${escapeHtml(matchLabel)}" aria-label="${escapeHtml(matchLabel)}">${escapeHtml(badgeText)}</span>`;
+    const ctxEval = !isConcordance ? evaluateTmContextMatch(match, activeContext, scoreLabel) : null;
+    const caution = ctxEval?.caution ? buildContextCautionMarkup(match, ctxEval) : null;
+    const labelsHtml = `<span class="tm-badge ${matchClass}" data-tooltip="${escapeHtml(matchLabel)}" aria-label="${escapeHtml(matchLabel)}">${escapeHtml(badgeText)}</span>${caution ? caution.cautionBtnHtml : ''}`;
     const insertLabel = t('tm_insert_match');
     const insertShortcut = getInsertShortcutLabel('tm', shortcutIndex);
     const insertTooltip = insertShortcut
         ? t('tooltip_with_shortcut', { action: insertLabel, shortcut: insertShortcut })
         : insertLabel;
+    const cardClass = caution ? `tm-result ${matchClass} is-context-caution` : `tm-result ${matchClass}`;
 
     return `
-      <div class="tm-result ${matchClass}" data-tm-id="${match.id}">
+      <div class="${cardClass}" data-tm-id="${match.id}">
         <div class="tm-header">
           <div class="tm-header-labels">
             ${labelsHtml}
@@ -290,6 +357,7 @@ function buildMatchCardHtml(match, shortcutIndex, segmentSource) {
         </div>
         <div class="tm-source">${sourceHtml}</div>
         <div class="tm-target">${targetHtml}</div>
+        ${caution ? caution.drawerHtml : ''}
       </div>`;
 }
 
@@ -359,7 +427,8 @@ async function renderTmPanelBody(sourceText = activeSourceText, position = activ
         context = buildSegmentNeighbors(
             segments,
             activeSegmentPosition.blockId,
-            activeSegmentPosition.sentenceIndex
+            activeSegmentPosition.sentenceIndex,
+            getState('documentBlocks')
         );
     }
 
@@ -397,16 +466,17 @@ async function renderTmPanelBody(sourceText = activeSourceText, position = activ
         return;
     }
 
-    resultsEl.innerHTML = buildTmGroupedCardsHtml(matches, activeSourceText);
+    resultsEl.innerHTML = buildTmGroupedCardsHtml(matches, activeSourceText, context);
 }
 
 /**
  * Origin-grouped TM cards for live matches or tab-level lookup.
  * @param {Array<object>} matches
  * @param {string} compareSource
+ * @param {{ prevSource?: string, nextSource?: string, contextKey?: string } | null} [activeContext=null]
  * @returns {string}
  */
-function buildTmGroupedCardsHtml(matches, compareSource) {
+function buildTmGroupedCardsHtml(matches, compareSource, activeContext = null) {
     const grouped = groupByOrigin(matches);
     const hasReference = grouped.some((group) => !group.isMain);
     let shortcutIndex = 0;
@@ -431,7 +501,7 @@ function buildTmGroupedCardsHtml(matches, compareSource) {
 
         group.entries.forEach((match) => {
             shortcutIndex += 1;
-            html += buildMatchCardHtml(match, shortcutIndex, compareSource);
+            html += buildMatchCardHtml(match, shortcutIndex, compareSource, activeContext);
         });
     });
 
@@ -590,6 +660,28 @@ export function initTmPanel() {
 
         if (event.target.closest('.db-main-hint')) {
             event.preventDefault();
+            return;
+        }
+
+        const ctxToggle = event.target.closest('[data-action="toggle-tm-context"]');
+        if (ctxToggle) {
+            event.preventDefault();
+            const controlsId = ctxToggle.getAttribute('aria-controls');
+            const drawer = controlsId ? document.getElementById(controlsId) : null;
+            if (drawer) {
+                const willExpand = drawer.hasAttribute('hidden');
+                drawer.toggleAttribute('hidden', !willExpand);
+                ctxToggle.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
+                if (willExpand) {
+                    ctxToggle.setAttribute('data-tooltip', t('tm_context_hide'));
+                    ctxToggle.removeAttribute('data-tooltip-wide');
+                } else {
+                    const preview = ctxToggle.getAttribute('data-tooltip-preview') || '';
+                    if (preview) ctxToggle.setAttribute('data-tooltip', preview);
+                    ctxToggle.setAttribute('data-tooltip-wide', '');
+                }
+            }
+            hideTooltip();
             return;
         }
 
