@@ -278,9 +278,7 @@ async function handleCustomLocaleFile(file) {
     setLanguage(CUSTOM_LOCALE_ID);
     refreshSettingsCustomLocaleStatus();
 
-    if (persisted) {
-        showToast(t('settings_custom_locale_loaded_toast', { name: result.meta.name }));
-    } else {
+    if (!persisted) {
         showToast(t('settings_custom_locale_storage_warn'));
     }
 }
@@ -328,7 +326,6 @@ export function initSettingsUI() {
         if (!ok) return;
         await deleteGemmaModelStorage(undefined);
         document.dispatchEvent(new CustomEvent('algoloc:ai-connected-change'));
-        showToast(t('settings_storage_deleted_toast'), { durationMs: 3200 });
         await refreshSettingsLocalStorageUi();
     });
 
@@ -339,7 +336,6 @@ export function initSettingsUI() {
         });
         if (!ok) return;
         await deleteWhisperModelStorage();
-        showToast(t('settings_storage_deleted_toast'), { durationMs: 3200 });
         await refreshSettingsLocalStorageUi();
     });
 
@@ -351,7 +347,6 @@ export function initSettingsUI() {
         if (!ok) return;
         await deleteAllLocalModelStorage();
         document.dispatchEvent(new CustomEvent('algoloc:ai-connected-change'));
-        showToast(t('settings_storage_deleted_toast'), { durationMs: 3200 });
         await refreshSettingsLocalStorageUi();
     });
 
@@ -425,7 +420,6 @@ export function initSettingsUI() {
             setLanguage('en');
         }
         refreshSettingsCustomLocaleStatus();
-        showToast(t('settings_custom_locale_removed_toast'));
     });
 
     document.getElementById('settingsSaveBtn')?.addEventListener('click', () => {

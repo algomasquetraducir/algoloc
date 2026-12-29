@@ -161,6 +161,64 @@ export function buildWordDiffHtml(previous, current) {
 }
 
 /**
+ * Computes two separate tag-safe word-diff HTML strings for a clean
+ * Before -> After preview table:
+ * - `beforeHtml`: unchanged text + `<del class="diff-del">` removals only
+ * - `afterHtml`: unchanged text + `<ins class="diff-ins">` additions only
+ * @param {string} previous
+ * @param {string} current
+ * @returns {{ beforeHtml: string, afterHtml: string }}
+ */
+export function buildSplitWordDiffHtml(previous, current) {
+    const prev = String(previous ?? '');
+    const next = String(current ?? '');
+
+    if (prev === next) {
+        const escaped = escapeHtml(next);
+        return { beforeHtml: escaped, afterHtml: escaped };
+    }
+
+    let parts;
+    if (textHasInlineMarkup(prev) || textHasInlineMarkup(next)) {
+        const raw = diffArrays(tokenizeForReviewDiff(prev), tokenizeForReviewDiff(next));
+        parts = [];
+        for (let i = 0; i < raw.length; i += 1) {
+            const currentPart = raw[i];
+            const nextPart = raw[i + 1];
+            if (
+                currentPart?.removed &&
+                nextPart?.added &&
+                partIsPlainTextOnly(currentPart) &&
+                partIsPlainTextOnly(nextPart)
+            ) {
+                parts.push(...diffWordsWithSpace(partValue(currentPart), partValue(nextPart)));
+                i += 1;
+                continue;
+            }
+            parts.push(currentPart);
+        }
+    } else {
+        parts = diffWordsWithSpace(prev, next);
+    }
+
+    let beforeHtml = '';
+    let afterHtml = '';
+    for (const part of parts) {
+        const escaped = escapeHtml(partValue(part));
+        if (part.removed) {
+            beforeHtml += `<del class="diff-del">${escaped}</del>`;
+        } else if (part.added) {
+            afterHtml += `<ins class="diff-ins">${escaped}</ins>`;
+        } else {
+            beforeHtml += escaped;
+            afterHtml += escaped;
+        }
+    }
+
+    return { beforeHtml, afterHtml };
+}
+
+/**
  * Builds HTML highlighting changes from previous → current without shattering tags.
  * @param {string} previous
  * @param {string} current

@@ -1,33 +1,38 @@
 // src/ui/editorFilter.js
 // Client-side search/replace and view filtering for prototype segment rows.
 
-import { getState, pushToUndoStack } from '../core/state.js';
+import { getState } from '../core/state.js';
 import { getDb } from '../core/db.js';
-import { captureSegmentUndoSnap, rememberChangedRows } from './editorBatchUndo.js';
 import { t, tp } from '../core/i18n.js';
-import { writeTargetToDocumentBlocks, updateSegmentTarget } from '../core/projectStore.js';
 import {
-    renderInlineTokens,
     extractPlainTextFromElement,
     getEditorTagProfile
 } from '../core/inlineTokens.js';
-import { getTargetEditorRenderOptions } from './tagEditor.js';
-import { updateStatsDisplay } from './stats.js';
-import { showAutosaveSaving, showAutosaveSaved } from './autosave.js';
-import { applyAiDraftDatasets, maybeUnvalidateOnEdit, refreshAiDraftBadge } from './segmentInsert.js';
 import { setInlineNotice } from './inlineNotice.js';
-import { syncAiMetaUserEdited, normalizeAiMeta } from '../core/ai/aiProvenance.js';
 import {
     REPETITIONS_VIEW_FILTER,
     QA_ISSUES_VIEW_FILTER,
     AI_DRAFTS_VIEW_FILTER,
     AI_UNTOUCHED_VIEW_FILTER,
     AI_EDITED_VIEW_FILTER,
-    textContains,
-    replaceAllInText,
-    replaceAllOutsideTags,
     segmentMatchesFilters
 } from '../core/editorFilterUtils.js';
+import { compileSafeRegex, planReplacePreview } from '../core/regexReplace.js';
+import { buildRegexDraftPrompt, parseRegexDraftResponse, wouldWipeWholeSegments } from '../core/ai/regexDraft.js';
+import { getAiCredentials, getAiProvider, isAiReady } from '../core/aiSettings.js';
+import { sendChat } from '../core/ai/providers/registry.js';
+import { openBatchPreviewModal } from './batchPreviewModal.js';
+
+function isViewAiVisible() {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            return localStorage.getItem('algoloc_view_ai') !== '0';
+        }
+    } catch {
+        /* ignore restricted storage */
+    }
+    return true;
+}
 import { getSegmentIdsWithQaIssues } from '../core/qaState.js';
 import {
     getListPickerRoot,
@@ -149,7 +154,7 @@ function refreshRowCharCount(row) {
 
 /**
  * Reads current filter controls from the editor toolbar.
- * @returns {{ query: string, searchSource: boolean, searchTarget: boolean, viewFilter: string, caseSensitive: boolean }}
+ * @returns {{ query: string, searchSource: boolean, searchTarget: boolean, viewFilter: string, caseSensitive: boolean, useRegex: boolean }}
  */
 export function readFilterControls() {
     return {
@@ -157,7 +162,8 @@ export function readFilterControls() {
         searchSource: document.getElementById('editor-search-source')?.checked ?? true,
         searchTarget: document.getElementById('editor-search-target')?.checked ?? true,
         viewFilter: document.getElementById('editor-view-filter')?.value || 'all',
-        caseSensitive: document.getElementById('editor-search-case')?.checked ?? false
+        caseSensitive: document.getElementById('editor-search-case')?.checked ?? false,
+        useRegex: document.getElementById('editor-search-regex')?.checked ?? false
     };
 }
 
@@ -258,11 +264,52 @@ function syncFilterEmptyHint(visibleCount, total) {
     hint.hidden = false;
 }
 
-/** Enables or disables Replace in view based on whether a filter query is set. */
+/** Enables or disables Replace… and updates its label + inline regex notice. */
 function syncReplaceButtonState() {
     const replaceBtn = document.getElementById('editor-replace-in-view-btn');
-    const { query } = readFilterControls();
+    const replaceHost = document.getElementById('sr-widget');
+    const { query, useRegex, caseSensitive, viewFilter } = readFilterControls();
+
+    if (replaceBtn) {
+        const isFiltered = viewFilter !== 'all' || Boolean(query);
+        const labelKey = isFiltered ? 'editor_sr_replace_visible_btn' : 'editor_sr_replace_btn';
+        replaceBtn.textContent = t(labelKey);
+    }
+
+    if (useRegex && query) {
+        const check = compileSafeRegex(query, { caseSensitive, global: true });
+        if (!check.ok) {
+            if (replaceBtn) replaceBtn.disabled = true;
+            const errKey = check.errorCode === 'unsafe' || check.errorCode === 'too_long'
+                ? 'editor_sr_regex_unsafe'
+                : 'editor_sr_regex_invalid';
+            setInlineNotice(replaceHost, t(errKey));
+            return;
+        }
+    }
+
     if (replaceBtn) replaceBtn.disabled = !query;
+    setInlineNotice(replaceHost, '');
+}
+
+/**
+ * Shows the quiet "Draft with AI" link ONLY when Regex is checked and Local AI is ready + visible.
+ */
+export function syncAiRegexHelperVisibility() {
+    const aiBtn = document.getElementById('editor-sr-ai-regex-btn');
+    const aiRow = document.getElementById('sr-ai-regex-row');
+    const useRegex = document.getElementById('editor-search-regex')?.checked ?? false;
+    const allowed = Boolean(useRegex && isAiReady() && isViewAiVisible());
+
+    if (aiBtn) {
+        aiBtn.hidden = !allowed;
+        aiBtn.classList.toggle('is-hidden', !allowed);
+        if (!allowed) aiBtn.setAttribute('aria-expanded', 'false');
+    }
+    if (!allowed && aiRow) {
+        aiRow.hidden = true;
+        aiRow.classList.add('is-hidden');
+    }
 }
 
 /** Shows or hides the clear-filter control. */
@@ -341,6 +388,7 @@ export function applyEditorFilters() {
 
     updateVisibleCount();
     syncReplaceButtonState();
+    syncAiRegexHelperVisibility();
     syncClearFilterButton();
     syncSearchFieldsHint();
 }
@@ -434,117 +482,219 @@ export function syncRowFilterData(row) {
     row.dataset.targetPlain = plain;
 }
 
-/**
- * Computes AI provenance updates when Find & Replace modifies an AI-assisted row.
- * @param {HTMLElement} row
- * @param {string} nextPlain
- * @returns {Promise<{ aiDraft?: boolean, aiMeta?: object|null }>}
- */
-async function buildReplaceAiOptions(row, nextPlain) {
-    if (row.dataset.aiDraft !== 'true') return {};
-    if (!String(nextPlain ?? '').trim()) {
-        return { aiDraft: false, aiMeta: null };
-    }
-    const segmentId = Number(row.dataset.segmentId);
-    if (!segmentId) return {};
-    try {
-        const segment = await getDb().segments.get(segmentId);
-        if (!segment?.aiDraft) return {};
-        const synced = syncAiMetaUserEdited(segment.aiMeta, nextPlain);
-        if (!synced) return { aiDraft: true };
-        return { aiDraft: true, aiMeta: synced };
-    } catch {
-        const generated = row.dataset.aiGeneratedTarget;
-        if (generated === undefined) return { aiDraft: true };
-        const userEdited = nextPlain !== generated;
-        return {
-            aiDraft: true,
-            aiMeta: normalizeAiMeta({
-                runId: row.dataset.aiRunId,
-                generatedTarget: generated,
-                priorTarget: row.dataset.aiPriorTarget ?? '',
-                userEdited
-            })
-        };
-    }
-}
+/** @type {AbortController|null} */
+let aiRegexAbort = null;
 
-/** Replaces all matches outside inline tags in visible segment target fields. */
-async function runReplaceInView() {
-    const replaceInput = document.getElementById('editor-replace-input');
-    const filters = readFilterControls();
-    const query = filters.query;
-
-    if (!query) return;
-
-    const replacement = replaceInput?.value ?? '';
+/** Collects visible DOM rows with live plain targets for Replace preview planning. */
+function collectVisiblePreviewRows() {
     const container = document.getElementById('editor-container');
     const rows = Array.from(
         container?.querySelectorAll('.segment-row-wrap:not(.is-filter-hidden) .segment-row')
         || container?.querySelectorAll('.segment-row:not(.is-filter-hidden)')
         || []
     );
-
-    if (rows.length === 0) return;
-
     const profile = getEditorTagProfile();
-    const targetRenderOptions = getTargetEditorRenderOptions();
-    let pushedUndo = false;
-    let replacedCount = 0;
-    /** @type {{ row: HTMLElement, before: ReturnType<typeof captureSegmentUndoSnap> }[]} */
-    const undoPairs = [];
-
-    for (const row of rows) {
-        const segmentId = Number(row.dataset.segmentId);
-        const blockId = Number(row.dataset.blockId);
-        const sentenceIndex = Number(row.dataset.sentenceIndex);
+    return rows.map((row) => {
         const targetBox = row.querySelector('.text-box.target-editor');
-        if (!targetBox) continue;
+        const target = targetBox
+            ? extractPlainTextFromElement(targetBox, profile)
+            : (row.dataset.targetPlain || '');
+        return {
+            segmentId: Number(row.dataset.segmentId),
+            displayId: row.dataset.displayId || row.dataset.segmentId || '',
+            blockId: Number(row.dataset.blockId),
+            sentenceIndex: Number(row.dataset.sentenceIndex),
+            target,
+            validated: row.dataset.validated === 'true',
+            contextLabel: row.dataset.contextLabel || ''
+        };
+    }).filter((item) => item.segmentId > 0);
+}
 
-        const plain = extractPlainTextFromElement(targetBox, profile);
-        if (!textContains(plain, query, filters.caseSensitive)) continue;
-
-        const newText = replaceAllOutsideTags(plain, query, replacement, filters.caseSensitive, profile);
-        if (newText === plain) continue;
-
-        if (!pushedUndo) {
-            pushToUndoStack();
-            showAutosaveSaving();
-            pushedUndo = true;
-        }
-
-        undoPairs.push({ row, before: captureSegmentUndoSnap(row) });
-
-        targetBox.innerHTML = renderInlineTokens(newText, profile, targetRenderOptions);
-        row.dataset.targetPlain = newText;
-
-        maybeUnvalidateOnEdit(row);
-        const aiOptions = await buildReplaceAiOptions(row, newText);
-        if (aiOptions.aiMeta !== undefined || aiOptions.aiDraft === false) {
-            applyAiDraftDatasets(row, Boolean(aiOptions.aiDraft ?? row.dataset.aiDraft === 'true'), aiOptions.aiMeta);
-            refreshAiDraftBadge(row);
-        }
-
-        const validated = row.dataset.validated === 'true';
-        await updateSegmentTarget(segmentId, newText, { validated, ...aiOptions });
-        writeTargetToDocumentBlocks(getState('documentBlocks'), blockId, sentenceIndex, newText, { validated });
-        refreshRowCharCount(row);
-        replacedCount++;
-    }
-
-    if (replacedCount > 0) {
-        rememberChangedRows(undoPairs);
-        updateStatsDisplay();
-        applyEditorFilters();
-        showAutosaveSaved();
-        import('./previewPanel.js').then((mod) => mod.refreshPreviewBulkTargets()).catch(() => {});
-    }
-
+/** Plans Replace (literal or tag-safe regex) and opens the shared Before -> After preview modal. */
+function runReplaceInView() {
+    const replaceInput = document.getElementById('editor-replace-input');
     const replaceHost = document.getElementById('sr-widget');
-    if (replacedCount === 0) {
+    const filters = readFilterControls();
+    const query = filters.query;
+    if (!query) return;
+
+    const replacement = replaceInput?.value ?? '';
+    const rows = collectVisiblePreviewRows();
+    if (rows.length === 0) {
         setInlineNotice(replaceHost, t('editor_sr_replace_no_matches'));
-    } else {
-        setInlineNotice(replaceHost, '');
+        return;
+    }
+
+    const plan = planReplacePreview(rows, {
+        query,
+        replacement,
+        caseSensitive: filters.caseSensitive,
+        useRegex: filters.useRegex,
+        profile: getEditorTagProfile()
+    });
+
+    if (!plan.ok) {
+        const errKey = plan.errorCode === 'unsafe' || plan.errorCode === 'too_long'
+            ? 'editor_sr_regex_unsafe'
+            : 'editor_sr_regex_invalid';
+        setInlineNotice(replaceHost, t(errKey));
+        return;
+    }
+
+    if (plan.items.length === 0) {
+        setInlineNotice(replaceHost, t('editor_sr_replace_no_matches'));
+        return;
+    }
+
+    setInlineNotice(replaceHost, '');
+    const summaryKey = filters.useRegex
+        ? 'batch_preview_replace_regex_summary'
+        : 'batch_preview_replace_summary';
+    openBatchPreviewModal({
+        title: t('batch_preview_title'),
+        summary: tp(summaryKey, plan.items.length, {
+            find: query,
+            replace: replacement
+        }),
+        note: t('batch_preview_replace_note'),
+        items: plan.items,
+        markAsAiDraft: false
+    });
+}
+
+function syncAiRegexDraftButtonState() {
+    const input = document.getElementById('editor-sr-ai-regex-input');
+    const draftBtn = document.getElementById('editor-sr-ai-regex-draft-btn');
+    if (!(draftBtn instanceof HTMLButtonElement)) return;
+    const hasText = input instanceof HTMLInputElement && input.value.trim().length > 0;
+    draftBtn.disabled = !hasText || Boolean(aiRegexAbort);
+}
+
+function setAiRegexRowOpen(open) {
+    const aiRow = document.getElementById('sr-ai-regex-row');
+    const aiBtn = document.getElementById('editor-sr-ai-regex-btn');
+    const input = document.getElementById('editor-sr-ai-regex-input');
+    if (!aiRow || !aiBtn) return;
+    aiRow.hidden = !open;
+    aiRow.classList.toggle('is-hidden', !open);
+    aiBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open && input instanceof HTMLInputElement) {
+        syncAiRegexDraftButtonState();
+        input.focus();
+    } else if (aiRegexAbort) {
+        aiRegexAbort.abort();
+        aiRegexAbort = null;
+        syncAiRegexDraftButtonState();
+    }
+}
+
+const AI_REGEX_TIMEOUT_MS = 20000;
+
+async function handleAiRegexDraft() {
+    const input = document.getElementById('editor-sr-ai-regex-input');
+    const draftBtn = document.getElementById('editor-sr-ai-regex-draft-btn');
+    const replaceHost = document.getElementById('sr-widget');
+    if (!(input instanceof HTMLInputElement) || !(draftBtn instanceof HTMLButtonElement)) return;
+
+    const description = input.value.trim();
+    if (!description) {
+        input.focus();
+        return;
+    }
+    if (!isAiReady() || !isViewAiVisible()) return;
+
+    const providerId = getAiProvider();
+    const creds = getAiCredentials(providerId);
+    const projectId = getState('currentProjectId');
+    const project = projectId ? await getDb().projects.get(projectId) : null;
+    const visibleRows = collectVisiblePreviewRows();
+    const sampleTargets = visibleRows
+        .map((r) => r.target)
+        .filter((s) => s.trim().length > 0)
+        .slice(0, 5);
+
+    const prompt = buildRegexDraftPrompt({
+        description,
+        sampleTargets,
+        targetLang: project?.targetLang || '',
+        model: creds.model
+    });
+
+    if (aiRegexAbort) aiRegexAbort.abort();
+    aiRegexAbort = new AbortController();
+    const timeoutId = setTimeout(() => aiRegexAbort?.abort(), AI_REGEX_TIMEOUT_MS);
+    const origLabel = draftBtn.textContent;
+    draftBtn.disabled = true;
+    draftBtn.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span> ${t('editor_sr_ai_regex_drafting')}`;
+    setInlineNotice(replaceHost, '');
+
+    try {
+        const res = await sendChat(providerId, creds, {
+            messages: prompt.messages,
+            model: creds.model,
+            temperature: 0.1,
+            signal: aiRegexAbort.signal
+        });
+        const parsed = parseRegexDraftResponse(res?.text || '');
+        if (!parsed.ok) {
+            setInlineNotice(replaceHost, t('editor_sr_ai_regex_failed'));
+            return;
+        }
+
+        // Check wipe safeguard BEFORE touching Search/Replace inputs.
+        const plan = planReplacePreview(visibleRows, {
+            query: parsed.find,
+            replacement: parsed.replace,
+            caseSensitive: parsed.caseSensitive,
+            useRegex: true,
+            profile: getEditorTagProfile()
+        });
+        if (!plan.ok) {
+            setInlineNotice(replaceHost, t('editor_sr_ai_regex_failed'));
+            return;
+        }
+        if (wouldWipeWholeSegments(plan.items)) {
+            setInlineNotice(replaceHost, t('editor_sr_ai_regex_wipe_blocked'));
+            return;
+        }
+
+        const searchInput = document.getElementById('editor-search-input');
+        const replaceInput = document.getElementById('editor-replace-input');
+        const caseBox = document.getElementById('editor-search-case');
+        const regexBox = document.getElementById('editor-search-regex');
+        if (searchInput instanceof HTMLInputElement) searchInput.value = parsed.find;
+        if (replaceInput instanceof HTMLInputElement) replaceInput.value = parsed.replace;
+        if (caseBox instanceof HTMLInputElement) caseBox.checked = parsed.caseSensitive;
+        if (regexBox instanceof HTMLInputElement) regexBox.checked = true;
+
+        ensureReplaceRowOpen();
+        applyEditorFilters();
+
+        if (plan.items.length > 0) {
+            setAiRegexRowOpen(false);
+            openBatchPreviewModal({
+                title: t('batch_preview_title'),
+                summary: tp('batch_preview_replace_regex_summary', plan.items.length, {
+                    find: parsed.find,
+                    replace: parsed.replace
+                }),
+                note: t('batch_preview_replace_note'),
+                items: plan.items,
+                markAsAiDraft: false
+            });
+        } else {
+            setInlineNotice(replaceHost, t('editor_sr_ai_regex_no_matches'));
+        }
+    } catch (err) {
+        if (err?.name !== 'AbortError') {
+            setInlineNotice(replaceHost, t('editor_sr_ai_regex_failed'));
+        }
+    } finally {
+        clearTimeout(timeoutId);
+        aiRegexAbort = null;
+        draftBtn.textContent = origLabel || t('editor_sr_ai_regex_draft_btn');
+        syncAiRegexDraftButtonState();
     }
 }
 
@@ -564,6 +714,11 @@ export function initEditorFilterUI() {
     const searchSource = document.getElementById('editor-search-source');
     const searchTarget = document.getElementById('editor-search-target');
     const searchCase = document.getElementById('editor-search-case');
+    const searchRegex = document.getElementById('editor-search-regex');
+    const aiRegexBtn = document.getElementById('editor-sr-ai-regex-btn');
+    const aiRegexInput = document.getElementById('editor-sr-ai-regex-input');
+    const aiRegexDraftBtn = document.getElementById('editor-sr-ai-regex-draft-btn');
+    const aiRegexCloseBtn = document.getElementById('editor-sr-ai-regex-close-btn');
     replaceSelectWithListPicker(document.getElementById('editor-view-filter'), {
         className: 'list-picker--view-filter'
     });
@@ -593,7 +748,27 @@ export function initEditorFilterUI() {
     searchSource?.addEventListener('change', onFilterChange);
     searchTarget?.addEventListener('change', onFilterChange);
     searchCase?.addEventListener('change', onFilterChange);
+    searchRegex?.addEventListener('change', onFilterChange);
     viewFilter?.addEventListener('change', onViewFilterChange);
+
+    aiRegexBtn?.addEventListener('click', () => {
+        const aiRow = document.getElementById('sr-ai-regex-row');
+        setAiRegexRowOpen(Boolean(aiRow?.classList.contains('is-hidden')));
+    });
+    aiRegexCloseBtn?.addEventListener('click', () => setAiRegexRowOpen(false));
+    aiRegexDraftBtn?.addEventListener('click', () => void handleAiRegexDraft());
+    aiRegexInput?.addEventListener('input', syncAiRegexDraftButtonState);
+    aiRegexInput?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            if (!aiRegexDraftBtn?.disabled) void handleAiRegexDraft();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            setAiRegexRowOpen(false);
+        }
+    });
+    document.addEventListener('algoloc:ai-connected-change', syncAiRegexHelperVisibility);
+    document.addEventListener('algoloc:view-ai-change', syncAiRegexHelperVisibility);
 
     searchInput?.addEventListener('keydown', (event) => {
         if (event.key !== 'Tab' || event.shiftKey) return;
@@ -627,11 +802,13 @@ export function initEditorFilterUI() {
     });
 
     replaceBtn?.addEventListener('click', () => {
-        void runReplaceInView();
+        runReplaceInView();
     });
 
     refreshViewFilterOptions();
     syncReplaceButtonState();
+    syncAiRegexHelperVisibility();
+    syncAiRegexDraftButtonState();
     syncClearFilterButton();
     syncSearchFieldsHint();
 }

@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "2.5.0",
+      "softwareVersion": "2.6.0",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
       "inLanguage": ["en", "es"],
@@ -159,7 +159,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.5.0</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.6.0</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -329,6 +329,7 @@
                                 </div>
                                 <div class="sr-options">
                                     <label><input type="checkbox" id="editor-search-case"> <span data-i18n="editor_sr_match_case">Match case</span></label>
+                                    <label data-i18n-tooltip="editor_sr_regex_tooltip"><input type="checkbox" id="editor-search-regex"> <span data-i18n="editor_sr_regex">Regex</span></label>
                                     <label><input type="checkbox" id="editor-search-source" checked> <span data-i18n="editor_sr_source">Source</span></label>
                                     <label><input type="checkbox" id="editor-search-target" checked> <span data-i18n="editor_sr_target">Target</span></label>
                                     <span class="sr-fields-hint is-hidden" id="editor-sr-fields-hint" data-i18n="editor_sr_fields_hint" role="status">Tick Source or Target to search those columns.</span>
@@ -340,7 +341,13 @@
                             <div class="sr-row replace-row" id="replace-row">
                                 <svg class="sr-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path><polyline points="13 6 19 12 13 18"></polyline></svg>
                                 <input type="text" id="editor-replace-input" data-i18n-placeholder="editor_sr_replace_placeholder" autocomplete="off">
-                                <button type="button" class="btn-sr-action" id="editor-replace-in-view-btn" data-i18n="editor_sr_replace_in_view" data-i18n-tooltip="editor_sr_replace_in_view_tooltip" disabled>Replace in visible targets</button>
+                                <button type="button" class="sr-ai-regex-btn is-hidden" id="editor-sr-ai-regex-btn" data-i18n="editor_sr_ai_regex_btn" aria-expanded="false" aria-controls="sr-ai-regex-row" hidden>Regex with AI</button>
+                                <button type="button" class="btn-sr-action" id="editor-replace-in-view-btn" data-i18n="editor_sr_replace_btn" data-i18n-tooltip="editor_sr_replace_in_view_tooltip" disabled>Replace…</button>
+                            </div>
+                            <div class="sr-row sr-ai-regex-row is-hidden" id="sr-ai-regex-row" hidden>
+                                <input type="text" id="editor-sr-ai-regex-input" data-i18n-placeholder="editor_sr_ai_regex_placeholder" data-i18n-aria-label="editor_sr_ai_regex_placeholder" autocomplete="off">
+                                <button type="button" class="btn-sr-action" id="editor-sr-ai-regex-draft-btn" data-i18n="editor_sr_ai_regex_draft_btn" data-i18n-tooltip="editor_sr_ai_regex_draft_tooltip" disabled>Build regex with AI</button>
+                                <button type="button" class="btn-sr-clear" id="editor-sr-ai-regex-close-btn" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
                             </div>
                         </div>
 
@@ -911,6 +918,47 @@
                 <div class="changelog-modal-body">
                     <div id="changelogContent" class="changelog-content"></div>
                 </div>
+            </div>
+        </div>
+
+        <div id="batchPreviewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="batchPreviewTitle">
+            <div class="modal-content batch-preview-modal-content">
+                <div class="modal-header-row">
+                    <h2 id="batchPreviewTitle" data-i18n="batch_preview_title">Preview changes</h2>
+                    <button type="button" id="batchPreviewCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <p id="batchPreviewSummary" class="batch-preview-summary" role="status" aria-live="polite"></p>
+                <div class="batch-preview-table-wrap">
+                    <table class="batch-preview-table">
+                        <thead>
+                            <tr>
+                                <th class="batch-preview-col-check">
+                                    <input type="checkbox" id="batchPreviewSelectAll" data-i18n-aria-label="batch_preview_select_all_aria" aria-label="Select all changes" checked>
+                                </th>
+                                <th class="batch-preview-col-id" data-i18n="batch_preview_col_id">#</th>
+                                <th class="batch-preview-col-diff" data-i18n="batch_preview_col_before">Before</th>
+                                <th class="batch-preview-col-diff" data-i18n="batch_preview_col_after">After</th>
+                            </tr>
+                        </thead>
+                        <tbody id="batchPreviewBody"></tbody>
+                    </table>
+                </div>
+                <p id="batchPreviewNote" class="batch-preview-note"></p>
+                <div class="modal-actions">
+                    <button type="button" id="batchPreviewCancelBtn" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
+                    <button type="button" id="batchPreviewApplyBtn" class="btn-modal-primary" data-i18n="batch_preview_apply_btn">Apply selected</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="batchRewriteModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="batchRewriteTitle">
+            <div class="modal-content batch-rewrite-modal-content">
+                <div class="modal-header-row">
+                    <h2 id="batchRewriteTitle" data-i18n="ai_batch_rewrite_title">Rewrite translated segments</h2>
+                    <button type="button" id="batchRewriteCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <div id="batchRewriteBody" class="batch-rewrite-body"></div>
+                <div id="batchRewriteActions" class="modal-actions"></div>
             </div>
         </div>
 

@@ -16,11 +16,12 @@ Everything runs locally in your browser, including optional built-in AI and voic
 
 - 28 file formats (Word, multi-column Excel, PowerPoint, OpenDocument, HTML, Markdown, `.txt`, `.po`/`.mo`, XLIFF, SDLXLIFF, MXLIFF, MQXLIFF/MQXLZ, JSON, CSV, `.properties`, `.resx`, `.wxl`, `.arb`, Qt `.ts`, DITA, IDML, EPUB) plus `.algoloc` project bundles.
 - Ready-to-try sample files on the start screen, including a short interactive tour of AlgoLoc.
-- Built-in translation memory (TMX) and glossary (TBX/CSV) managers, with concordance search, auto-propagation, and term extraction.
+- Built-in translation memory (TMX) and glossary (TBX/CSV) managers, with concordance search, context-key safeguards, editable TM context keys, auto-propagation, and term extraction.
+- Tag-safe regex search and previewed bulk replacements (Before to After checkbox table with one-step `Ctrl+Z` undo), plus an optional `Regex with AI` helper when Local AI is enabled.
 - Manual QA checks, a Review mode with downloadable HTML reports, a character counter (`View > Count characters...`), and customizable keyboard shortcuts.
 - 100% local, offline Live Preview across all 28 formats (formatted view for documents, slides, spreadsheets, HTML, EPUB, Markdown, DITA, and TXT, plus a distraction-free Reading pass for software and CAT formats) with `Target`, `Source`, and synced `Both` modes, click-to-segment sync, and an optional separate window.
 - Screenshot Review (LQA) to compare source and translated screens, mark visual issues, and export an annotated HTML report.
-- Optional 100% local AI (inactive until you enable it, and hideable anytime under `View > Local AI`): built-in browser AI (Google's Gemma 4 via WebGPU, no account or API key) or any local model you choose via LM Studio, open-source Jan, or Ollama, plus local browser voice dictation and optional AI voice editing.
+- Optional 100% local AI (inactive until you enable it, and hideable anytime under `View > Local AI`): built-in browser AI (Google's Gemma 4 via WebGPU, no account or API key) or any local model you choose via LM Studio, open-source Jan, or Ollama, with Batch AI Rewrite for translated segments, plus local browser voice dictation and optional AI voice editing.
 - Light and dark modes, self-hosted fonts, and a single-file offline build (`dist/index.html`).
 
 ## Running locally (for developers)
@@ -32,7 +33,7 @@ To run or modify the source code on your computer (requires [Node.js](https://no
 ```bash
 npm install
 npm run dev    # start local server at http://localhost:5183
-npm test       # run all 63 test suites
+npm test       # run all 67 test suites
 npm run build  # build the single-file offline version in dist/index.html
 ```
 

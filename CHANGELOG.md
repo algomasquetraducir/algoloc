@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.6.0 · Safer bulk editing, regex, and batch AI rewrite · December 29, 2026
+
+- **Regex and previewed replacements:** Added a `Regex` option to the search bar that filters and replaces text outside inline tags with capture groups and safety checks. Clicking `Replace…` now opens a Before to After checkbox preview so no bulk edit is blind, with one-step `Ctrl+Z` undo.
+- **Optional AI pattern helper:** When `Regex` is checked and Local AI is connected, a quiet `Regex with AI` button lets you describe the change in plain language and preview the resulting pattern directly on your segments.
+- **Batch AI rewrite for translated segments:** Once a file has translated segments, a quiet `Rewrite translated segments…` action appears in `Local AI` (staying hidden on fresh files) to adjust tone, register, or length segment by segment. Only changed, tag-safe edits appear in the checkbox preview, and accepted rewrites stay unvalidated with `AI` badges so nothing exports unreviewed.
+- **Stronger context-key safeguards:** Automatic propagation no longer crosses between different non-empty context keys (while manual propagation stays available), and Main TM entries now let you edit or clear their context key inline under `Manage`.
+
 ## v2.5.0 · Context-aware local AI and translation memory · December 29, 2026
 
 - **Context-aware local AI:** File keys, headings, titles, headers, footers, speaker notes, and developer comments already inside your files now guide both single-segment suggestions and Pre-translate, while generic numbering like `Paragraph 12` is ignored.

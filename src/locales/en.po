@@ -124,7 +124,7 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v2.5.0"
+msgstr "v2.6.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -4256,16 +4256,6 @@ msgctxt "settings_custom_locale_active"
 msgid "{name} ({file}) · {translated} / {total} translated"
 msgstr "{name} ({file}) · {translated} / {total} translated"
 
-#. Preferences / Settings modal: brief toast notification. Keep {name}.
-msgctxt "settings_custom_locale_loaded_toast"
-msgid "Loaded custom language: {name}"
-msgstr "Loaded custom language: {name}"
-
-#. Preferences / Settings modal: brief toast notification.
-msgctxt "settings_custom_locale_removed_toast"
-msgid "Custom language removed"
-msgstr "Custom language removed"
-
 #. Preferences / Settings modal: heading or dialog title.
 msgctxt "settings_custom_locale_error_title"
 msgid "Could not load language file"
@@ -4395,11 +4385,6 @@ msgstr "This screenshot is marked as clear. Click Target anytime to log an issue
 msgctxt "shot_screen_select_aria"
 msgid "Jump to screenshot"
 msgstr "Jump to screenshot"
-
-#. Screenshot Room visual LQA tool: toast confirmation after downloading the HTML report.
-msgctxt "shot_report_downloaded"
-msgid "LQA report downloaded"
-msgstr "LQA report downloaded"
 
 #. Start screen drop zone: subline inside LQA drop card describing what LQA does and local privacy.
 msgctxt "editor_drop_lqa_desc"
@@ -5065,11 +5050,6 @@ msgctxt "ai_unload_ram_btn"
 msgid "Free memory"
 msgstr "Free memory"
 
-#. Toast after freeing memory used by local AI.
-msgctxt "ai_unloaded_toast"
-msgid "Local AI freed from memory."
-msgstr "Local AI freed from memory."
-
 #. Button to switch between E2B and E4B models.
 msgctxt "ai_switch_model_btn"
 msgid "Switch model"
@@ -5326,11 +5306,6 @@ msgstr "Delete the downloaded voice model from this computer? You can download i
 msgctxt "settings_storage_delete_all_confirm"
 msgid "Delete all downloaded AI and voice models from this computer?"
 msgstr "Delete all downloaded AI and voice models from this computer?"
-
-#. Toast shown after deleting local model cache.
-msgctxt "settings_storage_deleted_toast"
-msgid "Downloaded model data removed."
-msgstr "Downloaded model data removed."
 
 #. View menu toggle for the bottom live document preview panel.
 msgctxt "editor_view_preview"
@@ -5715,11 +5690,6 @@ msgctxt "ai_brief_error_failed"
 msgid "Could not draft a context brief. Check your local AI setup and try again."
 msgstr "Could not draft a context brief. Check your local AI setup and try again."
 
-#. Toast confirmation after inserting a reviewed context brief into Notes for AI.
-msgctxt "ai_brief_applied_toast"
-msgid "Added to Notes for AI"
-msgstr "Added to Notes for AI"
-
 #. Subtle caution label on a 100% TM match saved in a different key or surrounding context.
 msgctxt "tm_context_check"
 msgid "Check context"
@@ -5749,3 +5719,330 @@ msgstr "Before"
 msgctxt "tm_context_after_label"
 msgid "After"
 msgstr "After"
+
+#. Checkbox label in the search bar to enable regular expression matching.
+msgctxt "editor_sr_regex"
+msgid "Regex"
+msgstr "Regex"
+
+#. Tooltip for the Regex checkbox in the search bar.
+msgctxt "editor_sr_regex_tooltip"
+msgid "Match patterns like whole words (\\bword\\b) or numbers (\\d+). Inline tags stay protected."
+msgstr "Match patterns like whole words (\\bword\\b) or numbers (\\d+). Inline tags stay protected."
+
+#. Replace button label when showing all segments.
+msgctxt "editor_sr_replace_btn"
+msgid "Replace…"
+msgstr "Replace…"
+
+#. Replace button label when a search or segment filter is active.
+msgctxt "editor_sr_replace_visible_btn"
+msgid "Replace visible…"
+msgstr "Replace visible…"
+
+#. Inline error when a typed regex pattern has invalid syntax.
+msgctxt "editor_sr_regex_invalid"
+msgid "Invalid regular expression syntax."
+msgstr "Invalid regular expression syntax."
+
+#. Inline error when a typed regex pattern is too long or could freeze the browser.
+msgctxt "editor_sr_regex_unsafe"
+msgid "This regular expression is too complex. Try a simpler pattern."
+msgstr "This regular expression is too complex. Try a simpler pattern."
+
+#. Quiet link in the replace row shown only when Regex is checked and Local AI is ready.
+msgctxt "editor_sr_ai_regex_btn"
+msgid "Regex with AI"
+msgstr "Regex with AI"
+
+#. Placeholder in the plain-language AI regex helper input.
+msgctxt "editor_sr_ai_regex_placeholder"
+msgid "Describe the change (for example, swap MM/DD/YYYY dates to DD/MM/YYYY)"
+msgstr "Describe the change (for example, swap MM/DD/YYYY dates to DD/MM/YYYY)"
+
+#. Button that asks Local AI to draft a regex pattern from plain language.
+msgctxt "editor_sr_ai_regex_draft_btn"
+msgid "Build regex with AI"
+msgstr "Build regex with AI"
+
+#. Tooltip for the Build regex button inside the AI regex helper row.
+msgctxt "editor_sr_ai_regex_draft_tooltip"
+msgid "Fills Search and Replace with a regular expression and previews changes before applying"
+msgstr "Fills Search and Replace with a regular expression and previews changes before applying"
+
+#. Busy label while Local AI drafts a regex pattern.
+msgctxt "editor_sr_ai_regex_drafting"
+msgid "Drafting…"
+msgstr "Drafting…"
+
+#. Inline error when Local AI cannot produce a valid safe regex pattern.
+msgctxt "editor_sr_ai_regex_failed"
+msgid "Could not draft a valid pattern. Try describing the change more simply."
+msgstr "Could not draft a valid pattern. Try describing the change more simply."
+
+#. Inline notice when an AI-drafted regex compiles safely but finds zero changes in visible targets.
+msgctxt "editor_sr_ai_regex_no_matches"
+msgid "Pattern drafted, but no visible targets matched."
+msgstr "Pattern drafted, but no visible targets matched."
+
+#. Inline notice when an AI-drafted regex is blocked because it would empty whole non-empty segments.
+msgctxt "editor_sr_ai_regex_wipe_blocked"
+msgid "Pattern blocked because it would empty entire segments. Try describing the change more specifically."
+msgstr "Pattern blocked because it would empty entire segments. Try describing the change more specifically."
+
+#. Title of the shared Before to After checkbox preview modal.
+msgctxt "batch_preview_title"
+msgid "Preview changes"
+msgstr "Preview changes"
+
+#. Screen-reader label for the select-all checkbox in the preview table header.
+msgctxt "batch_preview_select_all_aria"
+msgid "Select all changes"
+msgstr "Select all changes"
+
+#. Column header for the segment number in the preview changes table.
+msgctxt "batch_preview_col_id"
+msgid "#"
+msgstr "#"
+
+#. Column header for the current target text in the preview changes table.
+msgctxt "batch_preview_col_before"
+msgid "Before"
+msgstr "Before"
+
+#. Column header for the proposed target text in the preview changes table.
+msgctxt "batch_preview_col_after"
+msgid "After"
+msgstr "After"
+
+#. Disabled primary button label when no preview rows are checked.
+msgctxt "batch_preview_apply_btn"
+msgid "Apply selected"
+msgstr "Apply selected"
+
+#. Primary button label showing how many checked rows will be applied.
+msgctxt "batch_preview_apply_count"
+msgid "Apply selected ({count})"
+msgid_plural "Apply selected ({count})"
+msgstr[0] "Apply selected ({count})"
+msgstr[1] "Apply selected ({count})"
+
+#. Small badge indicating a row in the preview table is currently validated.
+msgctxt "batch_preview_validated_badge"
+msgid "Validated"
+msgstr "Validated"
+
+#. Screen-reader label for a row checkbox in the preview changes table.
+msgctxt "batch_preview_row_checkbox_aria"
+msgid "Apply change to segment {id}"
+msgstr "Apply change to segment {id}"
+
+#. Summary line in the preview modal for a literal replace operation.
+msgctxt "batch_preview_replace_summary"
+msgid "Replace \"{find}\" with \"{replace}\" in {count} segment."
+msgid_plural "Replace \"{find}\" with \"{replace}\" in {count} segments."
+msgstr[0] "Replace \"{find}\" with \"{replace}\" in {count} segment."
+msgstr[1] "Replace \"{find}\" with \"{replace}\" in {count} segments."
+
+#. Summary line in the preview modal for a regex replace operation.
+msgctxt "batch_preview_replace_regex_summary"
+msgid "Regex replace \"{find}\" with \"{replace}\" in {count} segment."
+msgid_plural "Regex replace \"{find}\" with \"{replace}\" in {count} segments."
+msgstr[0] "Regex replace \"{find}\" with \"{replace}\" in {count} segment."
+msgstr[1] "Regex replace \"{find}\" with \"{replace}\" in {count} segments."
+
+#. Footer note in the preview modal for literal and regex replace.
+msgctxt "batch_preview_replace_note"
+msgid "Inline tags stay protected. Undo all applied changes with Ctrl+Z."
+msgstr "Inline tags stay protected. Undo all applied changes with Ctrl+Z."
+
+#. Quiet link or secondary button in the Local AI tab to open Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_btn"
+msgid "Rewrite translated segments…"
+msgstr "Rewrite translated segments…"
+
+#. Title of the Batch AI Rewrite modal.
+msgctxt "ai_batch_rewrite_title"
+msgid "Rewrite translated segments"
+msgstr "Rewrite translated segments"
+
+#. Label for the instruction textarea inside Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_prompt_label"
+msgid "What should change?"
+msgstr "What should change?"
+
+#. Placeholder inside the Batch AI Rewrite instruction textarea.
+msgctxt "ai_batch_rewrite_prompt_placeholder"
+msgid "For example, use a more formal register or shorten text for buttons."
+msgstr "For example, use a more formal register or shorten text for buttons."
+
+#. Label before the starter idea chips inside Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_ideas_label"
+msgid "Ideas:"
+msgstr "Ideas:"
+
+#. Starter chip label for formal register inside Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_idea_formal"
+msgid "Formal register"
+msgstr "Formal register"
+
+#. Instruction text inserted by the Formal register chip.
+msgctxt "ai_batch_rewrite_idea_formal_prompt"
+msgid "Use a more formal, polite register throughout while preserving the meaning."
+msgstr "Use a more formal, polite register throughout while preserving the meaning."
+
+#. Starter chip label for informal register inside Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_idea_informal"
+msgid "Informal"
+msgstr "Informal"
+
+#. Instruction text inserted by the Informal chip.
+msgctxt "ai_batch_rewrite_idea_informal_prompt"
+msgid "Use a friendly, informal register throughout while preserving the meaning."
+msgstr "Use a friendly, informal register throughout while preserving the meaning."
+
+#. Starter chip label for shorter UI phrasing inside Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_idea_shorter"
+msgid "Shorter"
+msgstr "Shorter"
+
+#. Instruction text inserted by the Shorter chip.
+msgctxt "ai_batch_rewrite_idea_shorter_prompt"
+msgid "Make the phrasing more concise for tight interface space without losing meaning."
+msgstr "Make the phrasing more concise for tight interface space without losing meaning."
+
+#. Starter chip label for smoother natural phrasing inside Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_idea_natural"
+msgid "More natural"
+msgstr "More natural"
+
+#. Instruction text inserted by the More natural chip.
+msgctxt "ai_batch_rewrite_idea_natural_prompt"
+msgid "Make the wording sound more natural and idiomatic without changing the meaning."
+msgstr "Make the wording sound more natural and idiomatic without changing the meaning."
+
+#. Screen-reader legend for the scope radio buttons in Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_scope_aria"
+msgid "Segments to check"
+msgstr "Segments to check"
+
+#. Radio option to rewrite only visible translated segments when filtered.
+msgctxt "ai_batch_rewrite_scope_visible"
+msgid "Visible segments ({count})"
+msgid_plural "Visible segments ({count})"
+msgstr[0] "Visible segments ({count})"
+msgstr[1] "Visible segments ({count})"
+
+#. Radio option to rewrite all translated segments when filtered.
+msgctxt "ai_batch_rewrite_scope_all"
+msgid "All translated ({count})"
+msgid_plural "All translated ({count})"
+msgstr[0] "All translated ({count})"
+msgstr[1] "All translated ({count})"
+
+#. Summary count shown when no editor filter is active inside Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_target_summary"
+msgid "{count} draft segment will be checked."
+msgid_plural "{count} draft segments will be checked."
+msgstr[0] "{count} draft segment will be checked."
+msgstr[1] "{count} draft segments will be checked."
+
+#. Note shown when all translated segments in scope are already validated.
+msgctxt "ai_batch_rewrite_all_validated_note"
+msgid "All {count} translated segment is validated. Any edit you apply will need confirming again."
+msgid_plural "All {count} translated segments are validated. Any edit you apply will need confirming again."
+msgstr[0] "All {count} translated segment is validated. Any edit you apply will need confirming again."
+msgstr[1] "All {count} translated segments are validated. Any edit you apply will need confirming again."
+
+#. Checkbox label allowing Batch AI Rewrite to also check validated segments.
+msgctxt "ai_batch_rewrite_include_validated"
+msgid "Also include validated segments ({count})"
+msgid_plural "Also include validated segments ({count})"
+msgstr[0] "Also include validated segments ({count})"
+msgstr[1] "Also include validated segments ({count})"
+
+#. Warning shown after checking Also include validated segments.
+msgctxt "ai_batch_rewrite_validated_unconfirm_note"
+msgid "Applied edits to validated segments become unvalidated AI drafts so nothing exports unreviewed."
+msgstr "Applied edits to validated segments become unvalidated AI drafts so nothing exports unreviewed."
+
+#. Soft time estimate line inside Batch AI Rewrite setup.
+msgctxt "ai_batch_rewrite_eta_note"
+msgid "Runs locally, about {min} to {max} min. Nothing changes until you review and apply."
+msgstr "Runs locally, about {min} to {max} min. Nothing changes until you review and apply."
+
+#. Notice shown when no eligible translated segments match the Batch AI Rewrite scope.
+msgctxt "ai_batch_rewrite_no_targets"
+msgid "No translated segments are available in this scope."
+msgstr "No translated segments are available in this scope."
+
+#. Primary button that starts the Batch AI Rewrite preview run.
+msgctxt "ai_batch_rewrite_start_btn"
+msgid "Preview rewrites"
+msgstr "Preview rewrites"
+
+#. Live status line while Batch AI Rewrite checks segments one by one.
+msgctxt "ai_batch_rewrite_progress_status"
+msgid "Checking segment {current} of {total}…"
+msgstr "Checking segment {current} of {total}…"
+
+#. Live counters shown beneath the progress bar during Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_progress_counts"
+msgid "Changed: {changed} · Unchanged: {unchanged} · Skipped: {skipped}"
+msgstr "Changed: {changed} · Unchanged: {unchanged} · Skipped: {skipped}"
+
+#. Button that cancels remaining segments while keeping completed rewrite proposals for review.
+msgctxt "ai_batch_rewrite_stop_review_btn"
+msgid "Stop and review"
+msgstr "Stop and review"
+
+#. Empty result message when every checked segment failed validation or model errors.
+msgctxt "ai_batch_rewrite_all_skipped"
+msgid "No safe rewrite proposals could be generated. Your segments were not changed."
+msgstr "No safe rewrite proposals could be generated. Your segments were not changed."
+
+#. Empty result message when every checked segment was returned unchanged.
+msgctxt "ai_batch_rewrite_no_changes"
+msgid "No changes were suggested for the checked segments."
+msgstr "No changes were suggested for the checked segments."
+
+#. Button to return from empty rewrite results to the instruction step.
+msgctxt "ai_batch_rewrite_back_btn"
+msgid "Edit request"
+msgstr "Edit request"
+
+#. Title of the preview modal after Batch AI Rewrite finishes.
+msgctxt "ai_batch_rewrite_preview_title"
+msgid "Review AI rewrites"
+msgstr "Review AI rewrites"
+
+#. Summary line in the preview modal after a complete Batch AI Rewrite run.
+msgctxt "ai_batch_rewrite_preview_summary"
+msgid "{count} suggested change from {checked} checked segment."
+msgid_plural "{count} suggested changes from {checked} checked segments."
+msgstr[0] "{count} suggested change from {checked} checked segment."
+msgstr[1] "{count} suggested changes from {checked} checked segments."
+
+#. Summary line in the preview modal after stopping Batch AI Rewrite early.
+msgctxt "ai_batch_rewrite_preview_summary_stopped"
+msgid "Stopped early: {count} suggested change from {checked} of {total} checked."
+msgid_plural "Stopped early: {count} suggested changes from {checked} of {total} checked."
+msgstr[0] "Stopped early: {count} suggested change from {checked} of {total} checked."
+msgstr[1] "Stopped early: {count} suggested changes from {checked} of {total} checked."
+
+#. Footer note in the preview modal for Batch AI Rewrite.
+msgctxt "ai_batch_rewrite_preview_note"
+msgid "Applied edits stay as unvalidated AI drafts for review. Undo all changes with Ctrl+Z."
+msgstr "Applied edits stay as unvalidated AI drafts for review. Undo all changes with Ctrl+Z."
+
+#. Placeholder inside the editable context key input when editing a Main TM entry in Manage.
+msgctxt "tm_context_key_placeholder"
+msgid "Optional context key (for example, menu.open)"
+msgstr "Optional context key (for example, menu.open)"
+
+#. Summary count in Batch AI Rewrite when both drafts and validated segments are included.
+msgctxt "ai_batch_rewrite_target_summary_mixed"
+msgid "{count} segment will be checked (drafts: {drafts}, validated: {validated})."
+msgid_plural "{count} segments will be checked (drafts: {drafts}, validated: {validated})."
+msgstr[0] "{count} segment will be checked (drafts: {drafts}, validated: {validated})."
+msgstr[1] "{count} segments will be checked (drafts: {drafts}, validated: {validated})."

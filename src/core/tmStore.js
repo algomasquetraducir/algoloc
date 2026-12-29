@@ -594,7 +594,11 @@ export async function addTmEntry({
 export async function updateTmEntry(id, patch) {
     const numericId = Number(id);
     if (!numericId) return;
-    await getDb().tm.update(numericId, { ...patch, updatedAt: Date.now() });
+    const nextPatch = { ...patch, updatedAt: Date.now() };
+    if ('contextKey' in nextPatch) {
+        nextPatch.contextKey = normalizeTmContextKey(nextPatch.contextKey);
+    }
+    await getDb().tm.update(numericId, nextPatch);
 }
 
 /**
