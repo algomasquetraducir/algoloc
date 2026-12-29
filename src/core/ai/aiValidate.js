@@ -15,6 +15,185 @@ const PROMPT_HEADER_LEAK_RE =
 
 const REPETITION_LOOP_RE = /(\S)\1{39,}/u;
 
+const DANGEROUS_NOTE_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'style']);
+
+const NOTE_NEGATION_RE =
+    /(?:^|[^\p{L}])(?:never|don['’]?t|do\s+not|avoid|forbidden|prohibit(?:ed)?|must\s+not|no\s+uses?|no\s+utilices?|no\s+añadas?|no\s+añadir|no\s+agregues?|evita|evitar|prohibid[oa]|nunca)\b/iu;
+
+/**
+ * Extracts target-only custom inline tag tokens explicitly requested in `Notes for AI`
+ * (for example, game gender markup like `<startGender>@M...@F...@N...<endGender>`).
+ * Skips dangerous tags, internal placeholders, and tokens mentioned in a negated clause.
+ * @param {string} [notes]
+ * @param {import('../tags/tagProfiles.js').TagProfile} [profile]
+ * @returns {Set<string>}
+ */
+export function extractAllowedTargetTokensFromNotes(notes, profile = DEFAULT_TAG_PROFILE) {
+    const raw = String(notes ?? '');
+    /** @type {Set<string>} */
+    const allowed = new Set();
+    if (!raw.trim()) return allowed;
+
+    const tags = extractTags(raw, profile);
+    for (const tag of tags) {
+        const token = tag.token;
+        if (!token || /LVTAG/i.test(token)) continue;
+        const nameLower = String(tag.tagName || '').toLowerCase();
+        if (DANGEROUS_NOTE_TAGS.has(nameLower)) continue;
+
+        const lineStart = raw.lastIndexOf('\n', tag.index) + 1;
+        const beforeOnLine = raw.slice(lineStart, tag.index);
+        const lastClause = beforeOnLine.split(/[.;!?]+/).pop() || '';
+        if (NOTE_NEGATION_RE.test(lastClause)) continue;
+
+        allowed.add(token);
+    }
+    return allowed;
+}
+
+/**
+ * Identifies standalone custom marker tokens (e.g. `<startGender>`, `<endGender>`) that are
+ * classified as `tag-open` by the profile but have no `</tagName>` closer anywhere in the
+ * allowed set or source text.
+ * @param {Set<string>} allowedExtraTokens
+ * @param {string} source
+ * @param {import('../tags/tagProfiles.js').TagProfile} profile
+ * @returns {Set<string>}
+ */
+function getStandaloneCustomMarkers(allowedExtraTokens, source, profile) {
+    /** @type {Set<string>} */
+    const markers = new Set();
+    if (!allowedExtraTokens.size) return markers;
+    const sourceTokens = new Set(extractTags(source, profile).map((t) => t.token));
+    for (const token of allowedExtraTokens) {
+        if (sourceTokens.has(token)) continue;
+        const cls = profile.classify(token);
+        if (!cls || cls.kind !== 'tag-open' || !cls.tagName) continue;
+        const expectedClose = `</${cls.tagName}>`;
+        if (!allowedExtraTokens.has(expectedClose) && !sourceTokens.has(expectedClose)) {
+            markers.add(token);
+        }
+    }
+    return markers;
+}
+
+/**
+ * Checks balance and non-emptiness of `<startX>` / `<endX>` custom marker pairs.
+ * @param {string} text
+ * @param {Set<string>} standaloneMarkers
+ * @returns {AiValidateIssue|null}
+ */
+function validateStartEndCustomPairs(text, standaloneMarkers) {
+    if (!standaloneMarkers.size) return null;
+    /** @type {Map<string, { open: string, close: string }>} */
+    const pairsBySuffix = new Map();
+    for (const token of standaloneMarkers) {
+        const startMatch = token.match(/^<start([A-Za-z][A-Za-z0-9_-]*)>$/);
+        if (startMatch) {
+            const key = startMatch[1].toLowerCase();
+            const rec = pairsBySuffix.get(key) || { open: '', close: '' };
+            rec.open = token;
+            pairsBySuffix.set(key, rec);
+            continue;
+        }
+        const endMatch = token.match(/^<end([A-Za-z][A-Za-z0-9_-]*)>$/);
+        if (endMatch) {
+            const key = endMatch[1].toLowerCase();
+            const rec = pairsBySuffix.get(key) || { open: '', close: '' };
+            rec.close = token;
+            pairsBySuffix.set(key, rec);
+        }
+    }
+
+    for (const { open, close } of pairsBySuffix.values()) {
+        if (!open || !close) continue;
+        const openEsc = open.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const closeEsc = close.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(${openEsc})|(${closeEsc})`, 'g');
+        /** @type {number[]} */
+        const stack = [];
+        let match;
+        while ((match = re.exec(text)) !== null) {
+            if (match[1]) {
+                stack.push(match.index + open.length);
+            } else {
+                if (!stack.length) {
+                    return {
+                        code: 'tag_integrity',
+                        severity: 'error',
+                        detail: 'orphan_custom_end'
+                    };
+                }
+                const openEnd = stack.pop();
+                if (!text.slice(openEnd, match.index).trim()) {
+                    return {
+                        code: 'empty_tag_pair',
+                        severity: 'error',
+                        detail: 'empty_custom_pair'
+                    };
+                }
+            }
+        }
+        if (stack.length) {
+            return {
+                code: 'tag_integrity',
+                severity: 'error',
+                detail: 'unclosed_custom_start'
+            };
+        }
+    }
+    return null;
+}
+
+/**
+ * Strips standalone custom marker tokens from a temporary copy of `text` so standard
+ * LIFO XML/HTML integrity checks do not flag `<startGender>` / `<endGender>` as unclosed.
+ * @param {string} text
+ * @param {Set<string>} standaloneMarkers
+ * @returns {string}
+ */
+function stripStandaloneMarkers(text, standaloneMarkers) {
+    let out = String(text ?? '');
+    for (const marker of standaloneMarkers) {
+        out = out.split(marker).join('');
+    }
+    return out;
+}
+
+/**
+ * Checks tag integrity + empty pairs, accounting for optional standalone custom markers.
+ * @param {string} source
+ * @param {string} text
+ * @param {import('../tags/tagProfiles.js').TagProfile} profile
+ * @param {Set<string>} standaloneMarkers
+ * @returns {AiValidateIssue|null}
+ */
+function checkTagIntegrityWithCustom(source, text, profile, standaloneMarkers) {
+    if (standaloneMarkers.size) {
+        const customIssue = validateStartEndCustomPairs(text, standaloneMarkers);
+        if (customIssue) return customIssue;
+    }
+    const candidateForCheck = standaloneMarkers.size
+        ? stripStandaloneMarkers(text, standaloneMarkers)
+        : text;
+    const integrity = validateTagIntegrity(candidateForCheck, profile);
+    if (!integrity.valid) {
+        return {
+            code: 'tag_integrity',
+            severity: 'error',
+            detail: integrity.issues.map((i) => i.kind).join(',')
+        };
+    }
+    if (countEmptyPairedTags(candidateForCheck, profile) > countEmptyPairedTags(source, profile)) {
+        return {
+            code: 'empty_tag_pair',
+            severity: 'error',
+            detail: 'A paired inline tag was left empty instead of wrapping translated text.'
+        };
+    }
+    return null;
+}
+
 /**
  * Counts matched paired inline tags that contain only whitespace (e.g. `<color=orange></color>`).
  * @param {string} text
@@ -60,6 +239,8 @@ export function countEmptyPairedTags(text, profile) {
  * @property {string} candidate  Raw model text (may still contain placeholders)
  * @property {Map<string, string>} [placeholderMap]
  * @property {import('../tags/tagProfiles.js').TagProfile} [profile]
+ * @property {string} [projectInstructions]
+ * @property {Set<string>|string[]} [allowedTargetTokens]
  * @property {number} [minLengthRatio] Default 0.15
  * @property {number} [maxLengthRatio] Default 4
  */
@@ -96,12 +277,27 @@ export function validateAiCandidate(input) {
     const source = String(input.source ?? '');
     let text = stripOuterCodeFence(String(input.candidate ?? ''));
 
+    /** @type {Set<string>} */
+    const allowedExtraTokens = new Set();
+    if (input.allowedTargetTokens) {
+        for (const tok of input.allowedTargetTokens) {
+            if (tok) allowedExtraTokens.add(String(tok));
+        }
+    }
+    if (input.projectInstructions) {
+        for (const tok of extractAllowedTargetTokensFromNotes(input.projectInstructions, profile)) {
+            allowedExtraTokens.add(tok);
+        }
+    }
+    const standaloneMarkers = getStandaloneCustomMarkers(allowedExtraTokens, source, profile);
+    const tokenMatchOpts = allowedExtraTokens.size ? { allowedExtraTokens } : undefined;
+
     if (input.placeholderMap && input.placeholderMap.size) {
         const hasMaskedPlaceholders = /\u27E6LVTAG\d+\u27E7/.test(text);
         const literalTagsAlreadyMatch =
             !hasMaskedPlaceholders &&
-            exactInlineTokensMatch(source, text, profile) &&
-            validateTagIntegrity(text, profile).valid;
+            exactInlineTokensMatch(source, text, profile, tokenMatchOpts) &&
+            !checkTagIntegrityWithCustom(source, text, profile, standaloneMarkers);
 
         if (!literalTagsAlreadyMatch) {
             const restored = restoreInlineTokens(text, input.placeholderMap);
@@ -110,8 +306,8 @@ export function validateAiCandidate(input) {
                 const mixedTagsValid =
                     hasMaskedPlaceholders &&
                     !/\u27E6LVTAG\d+\u27E7/.test(looselyRestored) &&
-                    exactInlineTokensMatch(source, looselyRestored, profile) &&
-                    validateTagIntegrity(looselyRestored, profile).valid;
+                    exactInlineTokensMatch(source, looselyRestored, profile, tokenMatchOpts) &&
+                    !checkTagIntegrityWithCustom(source, looselyRestored, profile, standaloneMarkers);
                 if (mixedTagsValid) {
                     text = looselyRestored;
                 } else {
@@ -145,7 +341,7 @@ export function validateAiCandidate(input) {
     const sanity = runAiSanityChecks({ source, candidate: text, ...ratioOpts(input) });
     issues.push(...sanity);
 
-    if (!exactInlineTokensMatch(source, text, profile)) {
+    if (!exactInlineTokensMatch(source, text, profile, tokenMatchOpts)) {
         issues.push({
             code: 'exact_tokens',
             severity: 'error',
@@ -153,19 +349,9 @@ export function validateAiCandidate(input) {
         });
     }
 
-    const integrity = validateTagIntegrity(text, profile);
-    if (!integrity.valid) {
-        issues.push({
-            code: 'tag_integrity',
-            severity: 'error',
-            detail: integrity.issues.map((i) => i.kind).join(',')
-        });
-    } else if (countEmptyPairedTags(text, profile) > countEmptyPairedTags(source, profile)) {
-        issues.push({
-            code: 'empty_tag_pair',
-            severity: 'error',
-            detail: 'A paired inline tag was left empty instead of wrapping translated text.'
-        });
+    const integrityIssue = checkTagIntegrityWithCustom(source, text, profile, standaloneMarkers);
+    if (integrityIssue) {
+        issues.push(integrityIssue);
     }
 
     const hasError = issues.some((i) => i.severity === 'error');

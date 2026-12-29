@@ -1,5 +1,5 @@
 // src/ui/glossaryPanel.js
-// Renders the prototype glossary panel from Dexie with segment-aware term lists.
+// Renders the glossary sidebar panel from Dexie with segment-aware term lookup.
 
 import { getState, setState } from '../core/state.js';
 import { t } from '../core/i18n.js';
@@ -116,11 +116,20 @@ function toggleGlossaryViews(hasData) {
 
 /** @returns {HTMLElement} */
 function buildGlossaryWorkingEmpty() {
-    return buildResourceEmptyState({
+    const empty = buildResourceEmptyState({
         bubbleKey: 'glossary_empty_bubble',
         pose: 'rafa_explicando',
         faceEnd: true
     });
+    const cta = document.createElement('button');
+    cta.type = 'button';
+    cta.className = 'btn-secondary btn-panel-action glossary-empty-extract-btn';
+    cta.setAttribute('data-action', 'open-term-extract');
+    cta.setAttribute('data-i18n', 'glossary_empty_extract_cta');
+    cta.textContent = t('glossary_empty_extract_cta');
+    const dropCard = empty.querySelector('.resource-empty-drop');
+    (dropCard || empty).appendChild(cta);
+    return empty;
 }
 
 /**
@@ -370,7 +379,7 @@ export function openGlossaryAddTermModal(prefill) {
     }, prefill);
 }
 
-/** Wires glossary panel UI, panel drop, and delegated insert actions. */
+/** Wires glossary panel UI, empty-state extraction link, panel drop, and delegated insert actions. */
 export function initGlossaryPanel() {
     if (panelEventsBound) return;
     panelEventsBound = true;
@@ -412,6 +421,14 @@ export function initGlossaryPanel() {
     });
 
     glossaryContent?.addEventListener('click', async (event) => {
+        if (event.target.closest('[data-action="open-term-extract"]')) {
+            event.preventDefault();
+            event.stopPropagation();
+            const { openGlossaryTermExtraction } = await import('./resourceWindow.js');
+            await openGlossaryTermExtraction();
+            return;
+        }
+
         if (event.target.closest('.resource-empty-drop')) {
             event.preventDefault();
             glossaryFileInput?.click();

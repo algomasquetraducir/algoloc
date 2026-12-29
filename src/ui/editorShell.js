@@ -158,6 +158,9 @@ function initBrandReturnLink() {
         }
 
         if (screenshotRoomIsOpen()) closeScreenshotRoom({ fromHistory: true });
+        if (document.getElementById('editor-app')?.classList.contains('resource-window-open')) {
+            void import('./resourceWindow.js').then((mod) => mod.closeResourceWindow()).catch(() => {});
+        }
         returnToStart();
         popViewHistoryEntry();
     });

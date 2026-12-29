@@ -111,5 +111,43 @@ assert(Boolean(autumnHills), 'Autumn Hills is a candidate');
 assert(autumnHills?.example === longSource, 'the example is the whole segment');
 assert(!/\.\.\.\s*ke\b/i.test(autumnHills?.example || ''), 'the example is not cut mid-word');
 
+console.log(`\n── v2.4.0 inline-tagged term boost & edge cases ──`);
+const gamePairs = [
+    { source: 'Equip the <color=orange>Shadow Blade</color> before battle.', target: 'Equipa la Hoja Sombría antes de la batalla.' },
+    { source: 'Restore 50 <color=cyan>HP</color> right away.', target: 'Recupera 50 PS ahora.' },
+    { source: 'Open <b>Settings</b> menu.', target: 'Abre el menú Ajustes.' },
+    { source: 'Check <b>Settings</b> again.', target: 'Revisa Ajustes otra vez.' },
+    { source: 'Press<br/>Continue to play.', target: 'Pulsa Continuar para jugar.' },
+    { source: 'Press<br/>Continue now.', target: 'Pulsa Continuar ahora.' }
+];
+const gameCandidates = extractTermCandidates(gamePairs, { sourceLang: 'en', targetLang: 'es' });
+const shadowBlade = gameCandidates.find((c) => c.term === 'Shadow Blade');
+assert(Boolean(shadowBlade) && shadowBlade.tagged === true, 'single-occurrence semantic <color=...> term surfaces and is marked tagged');
+const hp = gameCandidates.find((c) => c.term === 'HP');
+assert(Boolean(hp) && hp.tagged === true, '2-letter ALL-CAPS tagged game term (HP) surfaces');
+const settings = gameCandidates.find((c) => c.term === 'Settings');
+assert(Boolean(settings) && settings.tagged === true && settings.count === 2, 'single-word <b>Settings</b> qualifies at 2 hits when tagged');
+assert(!gameCandidates.some((c) => /presscontinue/i.test(c.term)), '<br/> separates words instead of fusing into PressContinue');
+assert(
+    gameCandidates.findIndex((c) => c.term === 'Shadow Blade') >= 0 &&
+        gameCandidates.findIndex((c) => c.term === 'Shadow Blade') < 3,
+    'inline-tagged semantic term is boosted near the top'
+);
+
+const hiddenSupersetPairs = [
+    { source: 'Open the magic portal.', target: 'Abre el portal mágico.' },
+    { source: 'Close the magic portal.', target: 'Cierra el portal mágico.' },
+    { source: 'Enter the portal.', target: 'Entra en el portal.' }
+];
+const withoutHidden = extractTermCandidates(hiddenSupersetPairs, {
+    sourceLang: 'en',
+    targetLang: 'es',
+    hiddenTerms: ['magic portal']
+});
+assert(
+    withoutHidden.some((c) => c.term.toLowerCase() === 'portal'),
+    'hiding a longer phrase does not suppress its unhidden sub-term'
+);
+
 console.log(`\ntermExtract: ${failed === 0 ? 'ok' : `${failed} failed`}`);
 if (failed) process.exit(1);

@@ -2,6 +2,25 @@
 
 import { stripInlineTags } from './tmStore.js';
 import { stopwordsFor } from '../data/stopwords.js';
+import { isEnglishSourceLang, expandEnglishTermVariants } from './glossaryInflection.js';
+
+const LEXICALIZED_ENGLISH_PLURALS = new Set([
+    'arms', 'contents', 'customs', 'forces', 'glasses',
+    'goods', 'grounds', 'minutes', 'scales', 'works'
+]);
+
+/**
+ * True when any observed display surface looks like an acronym, brand, or CamelCase token.
+ * @param {Map<string, number>} displays
+ * @returns {boolean}
+ */
+function hasSpecialCasing(displays) {
+    for (const surface of displays.keys()) {
+        if (shapeBoost(surface) > 0) return true;
+        if (/[A-Z].*[A-Z]/.test(surface)) return true;
+    }
+    return false;
+}
 
 /**
  * @param {string} text
@@ -11,15 +30,92 @@ function escapeRegExp(text) {
     return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const SEMANTIC_TERM_TAGS = new Set([
+    'color', 'style', 'font', 'highlight', 'term', 'code', 'kbd'
+]);
+
+const PAIRED_INLINE_TAG_RE = /<([a-zA-Z][a-zA-Z0-9_-]*)([\s=][^>]*)?>([^<]+)<\/\1>/g;
+const KEYBOARD_SHORTCUT_RE = /^(?:Ctrl|Cmd|Command|Alt|Shift|Option|Meta)(?:\s*\+\s*[A-Za-z0-9]+)+$/i;
+const INLINE_SHORTCUT_RE = /\b(?:Ctrl|Cmd|Command|Alt|Shift|Option|Meta)(?:\s*\+\s*[A-Za-z0-9]+)+\b/gi;
+const SINGLE_KEY_NAME_RE = /^(?:Ctrl|Cmd|Command|Alt|Shift|Option|Meta|Enter|Return|Esc|Escape|Tab|Space|Backspace|Delete|Del)$/i;
+
 /**
  * @param {string} text
  * @returns {string}
  */
 function cleanText(text) {
-    return stripInlineTags(String(text || ''))
+    const spaced = String(text || '')
+        .replace(/<br\s*\/?>/gi, ' ')
+        .replace(/<(?:ph|x|bx|ex|it)\b[^>]*\/?>/gi, ' ')
+        .replace(/[\r\n]+/g, ' ');
+    return stripInlineTags(spaced)
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
+}
+
+/**
+ * Cleans text for candidate n-gram extraction, stripping inline keyboard shortcuts
+ * so `Ctrl+Enter` never splits into candidate tokens while keeping `example` intact.
+ * @param {string} text
+ * @returns {string}
+ */
+function cleanTextForTerms(text) {
+    return cleanText(text)
+        .replace(INLINE_SHORTCUT_RE, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+/**
+ * Extracts candidate term spans wrapped inside paired inline tags (e.g.
+ * `<color=orange>Shadow Blade</color>`, `<b>Settings</b>`, `<g id="1">ad unit</g>`).
+ * @param {string} rawText
+ * @param {string} lang
+ * @param {Set<string>} stops
+ * @returns {Array<{ key: string, surface: string, semantic: boolean }>}
+ */
+export function extractTaggedTermSpans(rawText, lang, stops) {
+    const source = String(rawText || '');
+    if (!source.includes('<')) return [];
+    const results = [];
+    const seen = new Set();
+    PAIRED_INLINE_TAG_RE.lastIndex = 0;
+    let match;
+    while ((match = PAIRED_INLINE_TAG_RE.exec(source)) !== null) {
+        const tagName = String(match[1] || '').toLowerCase();
+        const attrPart = String(match[2] || '');
+        const inner = String(match[3] || '').replace(/\s+/g, ' ').trim();
+        if (!inner) continue;
+        if (KEYBOARD_SHORTCUT_RE.test(inner)) continue;
+        if (SINGLE_KEY_NAME_RE.test(inner)) continue;
+        const semantic = SEMANTIC_TERM_TAGS.has(tagName) || attrPart.includes('=');
+        const words = wordSegments(inner, lang);
+        if (!words.length || words.length > 4) continue;
+
+        // Allow 2-letter ALL-CAPS abbreviations (HP, XP, MP, UI) when explicitly tagged.
+        const allValid = words.every((w) => {
+            if (isUsableWord(w.text, words.length)) return true;
+            return words.length === 1 && /^[A-Z]{2}$/.test(w.text) && !isStop(w.text, stops);
+        });
+        if (!allValid) continue;
+        if (isStop(words[0].text, stops) || isStop(words[words.length - 1].text, stops)) continue;
+        if (words.length <= 2 && words.some((w) => isStop(w.text, stops))) continue;
+        if (words.length >= 3) {
+            let innerStops = 0;
+            for (let i = 1; i < words.length - 1; i += 1) {
+                if (isStop(words[i].text, stops)) innerStops += 1;
+            }
+            if (innerStops > 1) continue;
+        }
+
+        const key = words.map((w) => w.text.toLowerCase()).join(' ');
+        const surface = words.map((w) => w.text).join(' ');
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        results.push({ key, surface, semantic });
+    }
+    return results;
 }
 
 /**
@@ -274,7 +370,10 @@ export function matchingSegments(term, segments) {
  *   evidenceCount: number,
  *   evidenceTotal: number,
  *   example: string,
- *   score: number
+ *   score: number,
+ *   firstIndex: number,
+ *   tagged: boolean,
+ *   taggedCount: number
  * }>}
  */
 export function extractTermCandidates(pairs, options = {}) {
@@ -290,19 +389,20 @@ export function extractTermCandidates(pairs, options = {}) {
      *   count: number,
      *   indexes: number[],
      *   displays: Map<string, number>,
+     *   taggedDisplay: string,
      *   midCap: number,
      *   shape: number,
-     *   wholeShort: number
+     *   wholeShort: number,
+     *   taggedHits: number,
+     *   semanticTaggedHits: number
      * }>} */
     const counts = new Map();
 
     pairs.forEach((pair, index) => {
         const raw = String(pair?.source || '');
-        const text = cleanText(raw);
+        const text = cleanTextForTerms(raw);
         if (!text) return;
         const words = wordSegments(text, sourceLang);
-        if (!words.length) return;
-        const wholeShort = words.length <= 4 && words.every((w) => isUsableWord(w.text, words.length));
         const seen = new Set();
 
         for (let len = 1; len <= 4; len += 1) {
@@ -311,13 +411,17 @@ export function extractTermCandidates(pairs, options = {}) {
                 if (!key || seen.has(key)) continue;
                 seen.add(key);
                 const surface = words.slice(i, i + len).map((w) => w.text).join(' ');
+                const wholeShort = words.length <= 4 && words.every((w) => isUsableWord(w.text, words.length));
                 const rec = counts.get(key) || {
                     count: 0,
                     indexes: [],
                     displays: new Map(),
+                    taggedDisplay: '',
                     midCap: 0,
                     shape: 0,
-                    wholeShort: 0
+                    wholeShort: 0,
+                    taggedHits: 0,
+                    semanticTaggedHits: 0
                 };
                 rec.count += 1;
                 rec.indexes.push(index);
@@ -330,25 +434,106 @@ export function extractTermCandidates(pairs, options = {}) {
                 counts.set(key, rec);
             }
         }
+
+        const taggedSpans = extractTaggedTermSpans(raw, sourceLang, stops);
+        taggedSpans.forEach(({ key, surface, semantic }) => {
+            let rec = counts.get(key);
+            if (!rec) {
+                rec = {
+                    count: 1,
+                    indexes: [index],
+                    displays: new Map([[surface, 1]]),
+                    taggedDisplay: surface,
+                    midCap: 0,
+                    shape: shapeBoost(surface),
+                    wholeShort: 0,
+                    taggedHits: 0,
+                    semanticTaggedHits: 0
+                };
+                counts.set(key, rec);
+            } else {
+                if (!rec.indexes.includes(index)) {
+                    rec.count += 1;
+                    rec.indexes.push(index);
+                }
+                if (!rec.taggedDisplay) rec.taggedDisplay = surface;
+                rec.shape = Math.max(rec.shape, shapeBoost(surface));
+            }
+            rec.taggedHits += 1;
+            if (semantic) rec.semanticTaggedHits += 1;
+        });
     });
 
-    /** Nested containment: longer candidates that contain this key. */
+    // Guarded English-only singular/plural folding: merge a plural into its singular
+    // only when both already appear in the file, keeping singular display and examples anchored.
+    if (isEnglishSourceLang(sourceLang)) {
+        for (const pluralKey of [...counts.keys()]) {
+            if (/\s/.test(pluralKey) || hidden.has(pluralKey)) continue;
+            if (LEXICALIZED_ENGLISH_PLURALS.has(pluralKey)) continue;
+            const pluralRec = counts.get(pluralKey);
+            if (!pluralRec || hasSpecialCasing(pluralRec.displays)) continue;
+
+            const singularKey = expandEnglishTermVariants(pluralKey).find(
+                (v) => v !== pluralKey && v.length < pluralKey.length && counts.has(v) && !hidden.has(v)
+            );
+            if (!singularKey) continue;
+            const singularRec = counts.get(singularKey);
+            if (!singularRec || hasSpecialCasing(singularRec.displays)) continue;
+
+            if (!singularRec.ownIndexes) {
+                singularRec.ownIndexes = singularRec.indexes.slice();
+            }
+            const merged = new Set(singularRec.indexes);
+            pluralRec.indexes.forEach((idx) => merged.add(idx));
+            singularRec.indexes = [...merged].sort((a, b) => a - b);
+            singularRec.count = singularRec.indexes.length;
+            singularRec.taggedHits += pluralRec.taggedHits;
+            singularRec.semanticTaggedHits += pluralRec.semanticTaggedHits;
+            singularRec.midCap += pluralRec.midCap;
+            singularRec.shape = Math.max(singularRec.shape, pluralRec.shape);
+            singularRec.wholeShort += pluralRec.wholeShort;
+            counts.delete(pluralKey);
+        }
+    }
+
+    /**
+     * Eligibility check shared by containment suppression and final emission.
+     * @param {string} key
+     * @param {object} rec
+     * @returns {boolean}
+     */
+    const qualifies = (key, rec) => {
+        if (!rec || hidden.has(key)) return false;
+        const wordCount = key.split(/\s+/).length;
+        if (rec.semanticTaggedHits >= 1 && rec.count >= 1) return true;
+        if (rec.count < minCount) return false;
+        if (wordCount === 1 && rec.count < 3 && stops.size > 0) {
+            if (rec.taggedHits >= 1) return true;
+            if (rec.shape < 2 && rec.midCap < 2 && rec.wholeShort < 2) return false;
+        }
+        return true;
+    };
+
+    /** Nested containment: qualifying longer candidates that contain this key. */
     const keys = [...counts.keys()];
+    const qualifyingKeys = keys.filter((key) => qualifies(key, counts.get(key)));
     /** @type {Map<string, number>} */
     const containedBy = new Map();
     keys.forEach((key) => {
+        const wordLen = key.split(/\s+/).length;
         let n = 0;
         const re = new RegExp(`(?:^|\\s)${escapeRegExp(key)}(?:\\s|$)`);
-        keys.forEach((other) => {
+        qualifyingKeys.forEach((other) => {
             if (other === key) return;
-            if (other.split(/\s+/).length <= key.split(/\s+/).length) return;
+            if (other.split(/\s+/).length <= wordLen) return;
             if (re.test(other)) n += 1;
         });
         containedBy.set(key, n);
     });
 
     /**
-     * A shorter term that never appears outside a longer candidate is the same term twice.
+     * A shorter term that never appears outside a longer visible qualifying candidate
+     * is the same term twice.
      * @param {string} key
      * @param {{ indexes: number[] }} rec
      * @returns {boolean}
@@ -356,6 +541,7 @@ export function extractTermCandidates(pairs, options = {}) {
     const onlyInsideLonger = (key, rec) => {
         const longer = keys.filter((other) => {
             if (other === key) return false;
+            if (!qualifies(other, counts.get(other))) return false;
             if (other.split(/\s+/).length <= key.split(/\s+/).length) return false;
             return new RegExp(`(?:^|\\s)${escapeRegExp(key)}(?:\\s|$)`).test(other);
         });
@@ -370,18 +556,12 @@ export function extractTermCandidates(pairs, options = {}) {
     /** @type {Array<object>} */
     const candidates = [];
     counts.forEach((rec, key) => {
-        if (hidden.has(key)) return;
+        if (!qualifies(key, rec)) return;
         if (onlyInsideLonger(key, rec)) return;
         const wordCount = key.split(/\s+/).length;
-        if (rec.count < minCount) return;
-        // A single common word needs at least three hits.
-        if (wordCount === 1 && rec.count < 3 && stops.size > 0) {
-            // Still allow strong shapes (brands, ALL CAPS) at two hits.
-            if (rec.shape < 2 && rec.midCap < 2 && rec.wholeShort < 2) return;
-        }
 
-        let bestDisplay = key;
-        let bestDispCount = 0;
+        let bestDisplay = rec.taggedDisplay || key;
+        let bestDispCount = rec.taggedDisplay ? (rec.displays.get(rec.taggedDisplay) || 0) : 0;
         rec.displays.forEach((n, surface) => {
             if (n > bestDispCount) {
                 bestDispCount = n;
@@ -394,24 +574,38 @@ export function extractTermCandidates(pairs, options = {}) {
         score += rec.midCap * 0.75;
         score += rec.shape;
         score += rec.wholeShort * 1.5;
+        score += rec.taggedHits * 2.5;
+        score += rec.semanticTaggedHits * 1.5;
 
-        const suggestion = suggestTarget(pairs, rec.indexes, key, targetLang);
-        const withTarget = rec.indexes.filter((i) => String(pairs[i]?.target || '').trim()).length;
+        const ownIndexes = rec.ownIndexes || rec.indexes;
+        const ownSuggestion = suggestTarget(pairs, ownIndexes, key, targetLang);
+        const suggestion = ownSuggestion || (ownIndexes !== rec.indexes
+            ? suggestTarget(pairs, rec.indexes, key, targetLang)
+            : null);
+        const withTarget = ownIndexes.filter((i) => String(pairs[i]?.target || '').trim()).length;
         const evidenceCount = suggestion?.coCount || 0;
         const evidenceTotal = suggestion?.withTarget || withTarget;
-        const examplePair = pairs[rec.indexes[0]];
+        const examplePair = pairs[ownIndexes[0] ?? rec.indexes[0]];
         const example = cleanText(examplePair?.source || '');
+
+        const inGlossary = existing.has(key) || (
+            isEnglishSourceLang(sourceLang) &&
+            expandEnglishTermVariants(key).some((v) => existing.has(v.toLowerCase()))
+        );
 
         candidates.push({
             term: bestDisplay,
             count: rec.count,
             suggestedTarget: suggestion?.target || '',
-            alreadyInGlossary: existing.has(key),
+            alreadyInGlossary: inGlossary,
             evidence: '',
             evidenceCount,
             evidenceTotal,
             example,
-            score
+            score,
+            firstIndex: rec.indexes[0] ?? 0,
+            tagged: rec.taggedHits > 0,
+            taggedCount: rec.taggedHits
         });
     });
 

@@ -21,6 +21,7 @@ import { getState } from '../core/state.js';
 import { t, tp } from '../core/i18n.js';
 import { normalizeAiMeta } from '../core/ai/aiProvenance.js';
 import { buildSegmentKey, isRepeatGroupInSync } from '../core/autoPropagation.js';
+import { buildWordDiffHtml, escapeHtml as escapeDiffHtml } from '../core/feedbackDiff.js';
 
 /** Circular refresh icon for manual propagation in the status column. */
 export const PROPAGATE_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>';
@@ -470,23 +471,191 @@ export function applyAiDraftDatasets(row, aiDraft, aiMeta = null) {
 }
 
 /**
+ * Builds the accessible tooltip / ARIA label for the segment AI provenance badge.
+ * @param {boolean} validated
+ * @param {boolean} edited
+ * @param {boolean} [canCompare]
+ * @returns {string}
+ */
+export function resolveAiBadgeAria(validated, edited, canCompare = false) {
+    const base = validated
+        ? (edited ? t('editor_ai_draft_badge_validated_edited_aria') : t('editor_ai_draft_badge_validated_aria'))
+        : (edited ? t('editor_ai_draft_badge_edited_aria') : t('editor_ai_draft_badge_aria'));
+    return canCompare ? `${base}. ${t('editor_ai_badge_compare_hint')}` : base;
+}
+
+/**
+ * Builds the AI provenance badge placed in the segment status column.
+ * Renders a clickable `<button>` with caret only when edited and the original
+ * AI target is available; otherwise renders a calm non-clickable `<span>`.
+ * @param {{ segmentId: string|number, edited: boolean, validated: boolean, expanded?: boolean, hasOriginal?: boolean }} params
+ * @returns {string}
+ */
+export function buildAiBadgeButtonHtml({ segmentId, edited, validated, expanded = false, hasOriginal = true }) {
+    const canCompare = Boolean(edited && hasOriginal);
+    const classes = [
+        'ai-draft-corner',
+        edited ? 'is-edited' : '',
+        validated ? 'is-validated' : ''
+    ].filter(Boolean).join(' ');
+    const tip = resolveAiBadgeAria(validated, edited, canCompare);
+    const idStr = String(segmentId ?? '');
+    if (!canCompare) {
+        return `<span class="${classes}" data-tooltip="${escapeDiffHtml(tip)}" aria-label="${escapeDiffHtml(tip)}">${escapeDiffHtml(t('editor_ai_draft_badge'))}</span>`;
+    }
+    return `<button type="button" class="${classes}" data-action="toggle-ai-diff" data-segment-id="${escapeDiffHtml(idStr)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="ai-diff-${escapeDiffHtml(idStr)}" data-tooltip="${escapeDiffHtml(tip)}" aria-label="${escapeDiffHtml(tip)}">${escapeDiffHtml(t('editor_ai_draft_badge'))}<span class="ai-badge-caret" aria-hidden="true">▾</span></button>`;
+}
+
+/**
+ * Builds the inner markup for the inline AI diff/comparison drawer on a segment row.
+ * @param {HTMLElement} row
+ * @returns {string}
+ */
+export function buildAiDiffPanelInnerHtml(row) {
+    const currentTarget = String(row.dataset.targetPlain ?? '');
+    const generated = row.dataset.aiGeneratedTarget;
+    const validated = row.dataset.validated === 'true';
+    const closeAria = t('editor_ai_diff_close_aria');
+    const closeBtn = `<button type="button" class="segment-ai-diff-close" data-action="close-ai-diff" aria-label="${escapeDiffHtml(closeAria)}" data-tooltip="${escapeDiffHtml(closeAria)}">×</button>`;
+
+    if (generated === undefined) {
+        return `
+          <div class="segment-ai-diff-head">
+            <span class="segment-ai-diff-status">${escapeDiffHtml(t('editor_ai_diff_region_aria'))}</span>
+            ${closeBtn}
+          </div>
+          <div class="segment-ai-diff-body">
+            <p class="segment-ai-diff-note">${escapeDiffHtml(t('editor_ai_diff_missing_original'))}</p>
+          </div>`;
+    }
+
+    const original = String(generated);
+    const isEdited = currentTarget !== original;
+    const statusText = isEdited
+        ? t('editor_ai_diff_edited_title')
+        : (validated
+            ? `${t('editor_ai_diff_untouched_title')} · ${t('editor_segment_status_validated')}`
+            : t('editor_ai_diff_untouched_title'));
+
+    if (!isEdited) {
+        return `
+          <div class="segment-ai-diff-head">
+            <span class="segment-ai-diff-status">${escapeDiffHtml(statusText)}</span>
+            ${closeBtn}
+          </div>
+          <div class="segment-ai-diff-body">
+            <p class="segment-ai-diff-note">${escapeDiffHtml(t('editor_ai_diff_untouched_note'))}</p>
+            <div class="segment-ai-diff-section">
+              <div class="segment-ai-diff-label">${escapeDiffHtml(t('editor_ai_diff_original_label'))}</div>
+              <div class="segment-ai-diff-text">${escapeDiffHtml(original)}</div>
+            </div>
+          </div>`;
+    }
+
+    return `
+      <div class="segment-ai-diff-head">
+        <span class="segment-ai-diff-status is-edited">${escapeDiffHtml(statusText)}</span>
+        ${closeBtn}
+      </div>
+      <div class="segment-ai-diff-body">
+        <div class="segment-ai-diff-section">
+          <div class="segment-ai-diff-label">${escapeDiffHtml(t('editor_ai_diff_changes_label'))}</div>
+          <div class="segment-ai-diff-text segment-ai-diff-changes">${buildWordDiffHtml(original, currentTarget)}</div>
+        </div>
+        <div class="segment-ai-diff-section">
+          <div class="segment-ai-diff-label">${escapeDiffHtml(t('editor_ai_diff_original_label'))}</div>
+          <div class="segment-ai-diff-text">${escapeDiffHtml(original)}</div>
+        </div>
+      </div>`;
+}
+
+/**
+ * Refreshes an open AI diff drawer in place, or removes it if AI provenance was cleared.
+ * @param {HTMLElement|null|undefined} row
+ */
+export function refreshOpenAiDiffPanel(row) {
+    if (!row) return;
+    const panel = row.querySelector('[data-ai-diff-panel]');
+    if (!panel) return;
+    const generated = row.dataset.aiGeneratedTarget;
+    const currentTarget = String(row.dataset.targetPlain ?? '');
+    if (row.dataset.aiDraft !== 'true' || generated === undefined || currentTarget === String(generated)) {
+        panel.remove();
+        return;
+    }
+    panel.setAttribute('aria-label', t('editor_ai_diff_region_aria'));
+    panel.innerHTML = buildAiDiffPanelInnerHtml(row);
+}
+
+/**
+ * Toggles the inline AI diff/comparison drawer on a segment row.
+ * Refuses to open when the original AI target is missing or unchanged.
+ * @param {HTMLElement} row
+ * @param {boolean} [forceState]
+ * @returns {boolean} True when open after toggling.
+ */
+export function toggleAiDiffPanel(row, forceState) {
+    if (!row || row.dataset.aiDraft !== 'true') return false;
+    const existing = row.querySelector('[data-ai-diff-panel]');
+    const badge = row.querySelector('[data-action="toggle-ai-diff"]');
+    const generated = row.dataset.aiGeneratedTarget;
+    const currentTarget = String(row.dataset.targetPlain ?? '');
+    const canCompare = generated !== undefined && currentTarget !== String(generated);
+
+    if (!canCompare) {
+        existing?.remove();
+        badge?.setAttribute('aria-expanded', 'false');
+        return false;
+    }
+
+    const shouldOpen = forceState !== undefined ? Boolean(forceState) : !existing;
+
+    if (!shouldOpen) {
+        existing?.remove();
+        badge?.setAttribute('aria-expanded', 'false');
+        return false;
+    }
+
+    if (existing) {
+        refreshOpenAiDiffPanel(row);
+        badge?.setAttribute('aria-expanded', 'true');
+        return true;
+    }
+
+    const wrapper = row.querySelector('.segment-main-wrapper') || row;
+    const panel = document.createElement('div');
+    panel.className = 'segment-ai-diff-area';
+    panel.id = `ai-diff-${row.dataset.segmentId || ''}`;
+    panel.setAttribute('data-ai-diff-panel', '');
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', t('editor_ai_diff_region_aria'));
+    panel.innerHTML = buildAiDiffPanelInnerHtml(row);
+    wrapper.appendChild(panel);
+    badge?.setAttribute('aria-expanded', 'true');
+    return true;
+}
+
+/**
  * Updates or removes the AI draft status corner (same slot family as import Fuzzy).
  * AI wins that top corner when present; propagate sits below it.
  * @param {HTMLElement} row
  */
 export function refreshAiDraftBadge(row) {
     if (!row) return;
+    const diffWasOpen = Boolean(row.querySelector('[data-ai-diff-panel]'));
     row.querySelectorAll('.ai-draft-badge, .ai-draft-corner').forEach((el) => el.remove());
 
     const statusEl = row.querySelector('.segment-status');
     if (!statusEl) {
         row.classList.remove('is-ai-draft', 'is-ai-draft-edited', 'has-ai-draft-corner');
+        row.querySelector('[data-ai-diff-panel]')?.remove();
         return;
     }
 
     if (row.dataset.aiDraft !== 'true') {
         row.classList.remove('is-ai-draft', 'is-ai-draft-edited', 'has-ai-draft-corner');
         statusEl.classList.remove('has-ai-draft-corner');
+        row.querySelector('[data-ai-diff-panel]')?.remove();
         statusEl.querySelectorAll('.import-fuzzy-corner').forEach((el) => {
             el.hidden = false;
         });
@@ -494,10 +663,11 @@ export function refreshAiDraftBadge(row) {
     }
 
     const validated = row.dataset.validated === 'true';
+    const hasOriginal = row.dataset.aiGeneratedTarget !== undefined;
     const edited =
         row.dataset.aiUserEdited === 'true' ||
-        (row.dataset.aiGeneratedTarget !== undefined &&
-            (row.dataset.targetPlain || '') !== (row.dataset.aiGeneratedTarget || ''));
+        (hasOriginal && (row.dataset.targetPlain || '') !== (row.dataset.aiGeneratedTarget || ''));
+    const canCompare = edited && hasOriginal;
 
     row.classList.add('is-ai-draft');
     row.classList.toggle('is-ai-draft-edited', edited);
@@ -509,25 +679,27 @@ export function refreshAiDraftBadge(row) {
         el.hidden = true;
     });
 
-    const corner = document.createElement('div');
-    const cornerClasses = [
-        'ai-draft-corner',
-        edited ? 'is-edited' : '',
-        validated ? 'is-validated' : ''
-    ].filter(Boolean).join(' ');
-    corner.className = cornerClasses;
-    corner.textContent = t('editor_ai_draft_badge');
-    const tip = validated
-        ? (edited ? t('editor_ai_draft_badge_validated_edited_aria') : t('editor_ai_draft_badge_validated_aria'))
-        : (edited ? t('editor_ai_draft_badge_edited_aria') : t('editor_ai_draft_badge_aria'));
-    corner.title = tip;
-    corner.setAttribute('aria-label', tip);
+    if (!canCompare && diffWasOpen) {
+        row.querySelector('[data-ai-diff-panel]')?.remove();
+    }
+
+    const badgeHtml = buildAiBadgeButtonHtml({
+        segmentId: row.dataset.segmentId || '',
+        edited,
+        validated,
+        expanded: Boolean(canCompare && diffWasOpen),
+        hasOriginal
+    });
 
     const actions = statusEl.querySelector('.status-actions');
     if (actions) {
-        statusEl.insertBefore(corner, actions);
+        actions.insertAdjacentHTML('beforebegin', badgeHtml);
     } else {
-        statusEl.prepend(corner);
+        statusEl.insertAdjacentHTML('afterbegin', badgeHtml);
+    }
+
+    if (canCompare && diffWasOpen) {
+        refreshOpenAiDiffPanel(row);
     }
 }
 

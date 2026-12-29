@@ -71,12 +71,14 @@ let toolbarKind = null;
 /** @type {string|null} */
 let returnSegmentId = null;
 let paintGen = 0;
-/** @type {Array<{ term: string, count: number, suggestedTarget: string, alreadyInGlossary: boolean, evidenceCount?: number, evidenceTotal?: number, example?: string, score?: number }>} */
+/** @type {Array<{ term: string, count: number, suggestedTarget: string, definition?: string, alreadyInGlossary: boolean, evidenceCount?: number, evidenceTotal?: number, example?: string, score?: number, firstIndex?: number }>} */
 let findCandidates = [];
 /** @type {string} */
 let findNote = '';
 /** @type {'file'|'memory'|'tmx'|'paste'} */
 let extractSource = 'file';
+/** @type {'relevance'|'appearance'|'count'} */
+let extractSort = 'relevance';
 /** @type {string} */
 let extractPaste = '';
 /** @type {Array<{ source: string, target: string }>} */
@@ -87,6 +89,30 @@ let extractHidden = new Set();
 /** @type {Set<number>} */
 let extractChecked = new Set();
 let extractShowHidden = false;
+let extractAiBusy = false;
+/** @type {AbortController|null} */
+let extractAiAbort = null;
+/** @type {{ done: number, total: number }} */
+let extractAiProgress = { done: 0, total: 0 };
+/** @type {Set<string>} */
+let extractAiDraftedKeys = new Set();
+
+function isLocalAiViewOnForExtract() {
+    return document.body.classList.contains('view-ai-on');
+}
+
+function isLocalAiAvailableForExtract() {
+    return isAiReady() && isLocalAiViewOnForExtract();
+}
+
+function abortExtractAiDraft() {
+    if (extractAiAbort) {
+        extractAiAbort.abort();
+        extractAiAbort = null;
+    }
+    extractAiBusy = false;
+    extractAiProgress = { done: 0, total: 0 };
+}
 /** @type {{ id: number, term: string, target: string, pos: string, definition: string, notes: string, forbidden: boolean }|null} */
 let glossaryDraft = null;
 /** @type {{ id: number, term: string, target: string }|null} */
@@ -366,29 +392,33 @@ function ensureToolbar() {
 
 /**
  * @param {'glossary'|'memory'} next
- * @param {{ standalone?: boolean }} [options]
+ * @param {{ standalone?: boolean, initialStep?: 'table'|'find' }} [options]
  */
 export async function openResourceWindow(next, options = {}) {
     if (!getState('currentProjectId')) return;
     const opening = kind !== next;
+    const wantsFind = next === 'glossary' && options.initialStep === 'find';
     kind = next;
     standalone = Boolean(options.standalone);
     if (opening) {
         query = '';
         listFilter = 'all';
         selectedId = null;
-        step = 'table';
+        step = wantsFind ? 'find' : 'table';
         formDirty = false;
         deleteArmed = false;
         toolbarKind = null;
         findCandidates = [];
         findNote = '';
         extractSource = 'file';
+        extractSort = 'relevance';
         extractPaste = '';
         extractTmxPairs = [];
         extractHidden = new Set();
         extractChecked = new Set();
         extractShowHidden = false;
+        abortExtractAiDraft();
+        extractAiDraftedKeys = new Set();
         glossaryDraft = null;
         pendingDuplicate = null;
         allowDuplicate = false;
@@ -408,6 +438,13 @@ export async function openResourceWindow(next, options = {}) {
         if (!standalone) {
             returnSegmentId = document.querySelector('#editor-container .segment-row.state-active')?.dataset.segmentId || null;
         }
+    } else if (wantsFind) {
+        step = 'find';
+        extractShowHidden = false;
+        creating = false;
+        editing = false;
+        formDirty = false;
+        say('');
     }
     document.getElementById('workspace-selection')?.setAttribute('hidden', '');
     const editor = document.getElementById('editor-app');
@@ -422,12 +459,25 @@ export async function openResourceWindow(next, options = {}) {
     root?.removeAttribute('hidden');
     ensureToolbar();
     await writePair();
+    if (wantsFind) {
+        await loadFindCandidates();
+    }
     await paintBody();
-    document.getElementById('rw-search')?.focus();
+    if (!wantsFind) {
+        document.getElementById('rw-search')?.focus();
+    }
+}
+
+/**
+ * Opens the Glossary manager directly on the Term extraction view.
+ */
+export async function openGlossaryTermExtraction() {
+    return openResourceWindow('glossary', { initialStep: 'find' });
 }
 
 export function closeResourceWindow() {
     if (!kind) return;
+    abortExtractAiDraft();
     if (standalone) {
         if (window.opener && !window.opener.closed) {
             window.opener.focus();
@@ -443,6 +493,7 @@ export function closeResourceWindow() {
     kind = null;
     toolbarKind = null;
     step = 'table';
+    extractSort = 'relevance';
     document.getElementById('editor-app')?.classList.remove('resource-window-open');
     els().root?.classList.remove('is-manager');
     els().root?.setAttribute('hidden', '');
@@ -610,6 +661,7 @@ async function paintGlossary(body, check, gen) {
     }
     if (step === 'find') {
         body.innerHTML = findSectionHtml();
+        mountManagerPickers(body);
         return;
     }
 
@@ -673,7 +725,7 @@ function mountManagerPickers(root) {
             ariaLabel: t('rw_col_pos')
         });
     });
-    root.querySelectorAll('select[data-rw-sort]').forEach((select) => {
+    root.querySelectorAll('select[data-rw-sort], select[data-rw-extract-sort]').forEach((select) => {
         replaceSelectWithListPicker(select, {
             className: 'list-picker--sort'
         });
@@ -836,50 +888,97 @@ function glossaryExamplesHtml(examples) {
 }
 
 /**
- * Asks the connected provider for empty extract targets. Editable only; nothing is saved.
+ * Visible candidates for the current Term extraction tab, in active sort order.
+ * @returns {Array<object>}
+ */
+function getVisibleSortedCandidates() {
+    const visible = findCandidates.filter((candidate) => {
+        const key = String(candidate.term || '').trim().toLowerCase();
+        const hidden = extractHidden.has(key);
+        return extractShowHidden ? hidden : !hidden;
+    });
+    if (!extractShowHidden && visible.length > 1) {
+        if (extractSort === 'appearance') {
+            visible.sort((a, b) => (a.firstIndex ?? 0) - (b.firstIndex ?? 0) || a.term.localeCompare(b.term));
+        } else if (extractSort === 'count') {
+            visible.sort((a, b) => (b.count || 0) - (a.count || 0) || (b.score || 0) - (a.score || 0) || a.term.localeCompare(b.term));
+        }
+    }
+    return visible;
+}
+
+/**
+ * Asks the active Local AI provider for empty extract targets. Editable only; nothing is saved.
  */
 async function suggestExtractTargets() {
-    if (!isAiReady()) return;
-    const indexes = [...extractChecked].filter((index) => {
+    if (!isLocalAiAvailableForExtract() || extractAiBusy) return;
+    const checkedUnfilled = [...extractChecked].filter((index) => {
         const candidate = findCandidates[index];
         return candidate && !candidate.alreadyInGlossary && !String(candidate.suggestedTarget || '').trim();
     });
+    const visibleUnfilled = getVisibleSortedCandidates()
+        .filter((candidate) => !candidate.alreadyInGlossary && !String(candidate.suggestedTarget || '').trim())
+        .map((candidate) => findCandidates.indexOf(candidate))
+        .filter((index) => index >= 0);
+    const indexes = checkedUnfilled.length ? checkedUnfilled : visibleUnfilled;
     if (!indexes.length) return;
-    say(t('rw_extract_ai_working'));
+
+    extractAiAbort = new AbortController();
+    const signal = extractAiAbort.signal;
+    extractAiBusy = true;
+    extractAiProgress = { done: 0, total: indexes.length };
+    say(t('glossary_extract_ai_draft_busy', { done: 0, total: indexes.length }));
+    await paintBody();
+
     try {
-        const { getAiCredentials } = await import('../core/aiSettings.js');
-        const { sendChat } = await import('../core/ai/providers/registry.js');
-        const provider = getAiProvider();
+        const { draftTermTargetsWithLocalAi } = await import('../core/ai/termDraft.js');
+        const { getProjectAiPreferences } = await import('../core/projectStore.js');
         const langs = await resolveGlossaryLangPair();
-        const sourceLang = langs?.sourceLang || '';
-        const targetLang = langs?.targetLang || '';
-        for (const index of indexes) {
-            const candidate = findCandidates[index];
-            const example = candidate.example || '';
-            const result = await sendChat(provider, getAiCredentials(provider), {
-                messages: [
-                    {
-                        role: 'system',
-                        content: 'You suggest a short glossary target. Reply with only the translation, no quotes or explanation. If unsure, reply with an empty string.'
-                    },
-                    {
-                        role: 'user',
-                        content: `Source language: ${sourceLang}\nTarget language: ${targetLang}\nTerm: ${candidate.term}\nExample: ${example}`
-                    }
-                ],
-                temperature: 0.2
-            });
-            const text = String(result?.text || '').trim().split('\n')[0].trim();
-            if (text) {
+        const prefs = await getProjectAiPreferences(getState('currentProjectId')).catch(() => ({}));
+        const result = await draftTermTargetsWithLocalAi({
+            candidates: indexes.map((index) => ({
+                index,
+                term: findCandidates[index].term,
+                example: findCandidates[index].example || ''
+            })),
+            sourceLang: langs?.sourceLang || '',
+            targetLang: langs?.targetLang || '',
+            projectInstructions: prefs?.projectInstructions || '',
+            signal,
+            onCandidateDraft: (index, text) => {
+                const candidate = findCandidates[index];
+                if (!candidate) return;
+                const key = String(candidate.term || '').trim().toLowerCase();
                 findCandidates[index] = { ...candidate, suggestedTarget: text };
+                extractAiDraftedKeys.add(key);
                 const input = document.querySelector(`[data-find-target="${index}"]`);
-                if (input) input.value = text;
+                if (input && !input.value.trim()) input.value = text;
+            },
+            onProgress: (info) => {
+                extractAiProgress = info;
+                const label = t('glossary_extract_ai_draft_busy', info);
+                const live = document.querySelector('[data-extract-ai-progress]');
+                if (live) live.textContent = label;
+                say(label);
             }
+        });
+        if (signal !== extractAiAbort?.signal) return;
+        if (!result.ok) {
+            say(t('glossary_extract_ai_draft_failed'));
+        } else {
+            say(result.aborted ? '' : t('glossary_extract_ai_draft_ready'));
         }
-        say(t('rw_extract_ai_ready'));
-        await paintBody();
     } catch {
-        say(t('rw_extract_ai_failed'));
+        say(t('glossary_extract_ai_draft_failed'));
+    } finally {
+        if (extractAiAbort?.signal === signal) {
+            extractAiAbort = null;
+        }
+        extractAiBusy = false;
+        extractAiProgress = { done: 0, total: 0 };
+        if (kind === 'glossary' && step === 'find') {
+            await paintBody();
+        }
     }
 }
 
@@ -1136,23 +1235,36 @@ function highlightTerm(example, term) {
 }
 
 function findSectionHtml() {
-    const visible = findCandidates.filter((candidate) => {
-        const key = String(candidate.term || '').trim().toLowerCase();
-        const hidden = extractHidden.has(key);
-        return extractShowHidden ? hidden : !hidden;
-    });
+    const visible = getVisibleSortedCandidates();
     const hiddenCount = [...extractHidden].length;
-    const withTargets = visible.filter((c) => String(c.suggestedTarget || '').trim()).length;
+    const aiDraftCount = visible.filter((c) => {
+        const key = String(c.term || '').trim().toLowerCase();
+        return !c.alreadyInGlossary && extractAiDraftedKeys.has(key) && Boolean(String(c.suggestedTarget || '').trim());
+    }).length;
+    const translationTargetCount = visible.filter((c) => {
+        const key = String(c.term || '').trim().toLowerCase();
+        const isAi = !c.alreadyInGlossary && extractAiDraftedKeys.has(key);
+        return !isAi && Boolean(String(c.suggestedTarget || '').trim());
+    }).length;
     const countLabel = extractShowHidden
         ? tp('rw_extract_hidden', visible.length)
         : tp('rw_extract_candidates', visible.length);
-    const targetLabel = withTargets ? tp('rw_extract_targets', withTargets) : '';
+    const targetParts = [];
+    if (!extractShowHidden && translationTargetCount) {
+        targetParts.push(tp('rw_extract_targets', translationTargetCount));
+    }
+    if (!extractShowHidden && aiDraftCount) {
+        targetParts.push(tp('rw_extract_ai_drafts', aiDraftCount));
+    }
+    const targetSummary = targetParts.length ? ` · ${targetParts.join(' · ')}` : '';
 
     const addable = visible.filter((candidate) => !candidate.alreadyInGlossary);
     const allChecked = addable.length > 0 && addable.every((candidate) => extractChecked.has(findCandidates.indexOf(candidate)));
     const rows = visible.map((candidate) => {
         const index = findCandidates.indexOf(candidate);
+        const key = String(candidate.term || '').trim().toLowerCase();
         const checked = extractChecked.has(index);
+        const isAiDrafted = !candidate.alreadyInGlossary && extractAiDraftedKeys.has(key) && Boolean(String(candidate.suggestedTarget || '').trim());
         const already = candidate.alreadyInGlossary
             ? `<span class="rw-flag">${escapeHtml(t('rw_find_already'))}</span>`
             : '';
@@ -1169,9 +1281,13 @@ function findSectionHtml() {
             <td class="rw-num">${escapeHtml(String(candidate.count))}</td>
             <td>
               <input type="text" class="rw-extract-target-input" data-find-target="${index}" value="${escapeHtml(candidate.suggestedTarget || '')}" placeholder="${escapeHtml(t('rw_extract_target_ph'))}" aria-label="${escapeHtml(t('rw_col_target'))}"${candidate.alreadyInGlossary || extractShowHidden ? ' disabled' : ''}>
+              ${isAiDrafted ? `<div class="rw-extract-ai-hint">${escapeHtml(t('glossary_extract_ai_draft_hint'))}</div>` : ''}
+            </td>
+            <td>
+              <input type="text" class="rw-extract-def-input" data-find-def="${index}" value="${escapeHtml(candidate.definition || '')}" placeholder="${escapeHtml(t('rw_extract_def_ph'))}" aria-label="${escapeHtml(t('rw_col_def'))}"${candidate.alreadyInGlossary || extractShowHidden ? ' disabled' : ''}>
             </td>
             <td class="rw-extract-example">${highlightTerm(candidate.example, candidate.term)}</td>
-            <td class="rw-extract-row-actions">${addBtn}${tuck}</td>
+            <td class="rw-extract-row-actions"><div class="rw-extract-row-actions-inner">${addBtn}${tuck}</div></td>
           </tr>`;
     }).join('');
 
@@ -1188,12 +1304,34 @@ function findSectionHtml() {
         const c = findCandidates[i];
         return c && !c.alreadyInGlossary;
     }).length;
-    const emptyTargets = [...extractChecked].filter((i) => {
+    const checkedEmptyCount = [...extractChecked].filter((i) => {
         const c = findCandidates[i];
         return c && !c.alreadyInGlossary && !String(c.suggestedTarget || '').trim();
     }).length;
-    const aiBtn = isAiReady() && emptyTargets
-        ? `<button type="button" class="btn-secondary rw-btn" data-rw-body="find-ai">${escapeHtml(tp('rw_extract_ai', emptyTargets))}</button>`
+    const visibleEmptyCount = extractShowHidden
+        ? 0
+        : visible.filter((c) => !c.alreadyInGlossary && !String(c.suggestedTarget || '').trim()).length;
+    const aiReady = isAiReady();
+    const aiBtnLabel = checkedEmptyCount > 0
+        ? tp('glossary_extract_ai_draft_selected_btn', checkedEmptyCount)
+        : t('glossary_extract_ai_draft_btn');
+    const showAiControl = isLocalAiViewOnForExtract() && !extractShowHidden && (visibleEmptyCount > 0 || extractAiBusy);
+    const aiBtn = showAiControl
+        ? (extractAiBusy
+            ? `<span class="rw-extract-ai-busy" role="status" aria-live="polite"><span class="inline-spinner" aria-hidden="true"></span><span data-extract-ai-progress>${escapeHtml(t('glossary_extract_ai_draft_busy', extractAiProgress))}</span></span><button type="button" class="btn-secondary rw-btn" data-rw-body="find-ai-cancel">${escapeHtml(t('cancel_button'))}</button>`
+            : (aiReady
+                ? `<button type="button" class="btn-secondary rw-btn" data-rw-body="find-ai">${escapeHtml(aiBtnLabel)}</button>`
+                : `<button type="button" class="btn-secondary rw-btn" data-rw-body="find-ai" aria-disabled="true" data-tooltip="${escapeHtml(t('glossary_extract_ai_draft_disabled_tip'))}">${escapeHtml(aiBtnLabel)}</button>`))
+        : '';
+    const sortPick = findCandidates.length > 1 && !extractShowHidden
+        ? `<label class="rw-sort-pick rw-extract-sort">
+             <span>${escapeHtml(t('rw_extract_sort_label'))}</span>
+             <select data-rw-extract-sort aria-label="${escapeHtml(t('rw_extract_sort_label'))}">
+               <option value="relevance"${extractSort === 'relevance' ? ' selected' : ''}>${escapeHtml(t('rw_extract_sort_relevance'))}</option>
+               <option value="appearance"${extractSort === 'appearance' ? ' selected' : ''}>${escapeHtml(t('rw_extract_sort_appearance'))}</option>
+               <option value="count"${extractSort === 'count' ? ' selected' : ''}>${escapeHtml(t('rw_extract_sort_count'))}</option>
+             </select>
+           </label>`
         : '';
     const selection = selectedCount
         ? `<div class="rw-extract-actions">
@@ -1207,7 +1345,8 @@ function findSectionHtml() {
       <section class="rw-extract">
         <div class="rw-extract-meta">
           ${hiddenCount ? `<button type="button" class="rw-text-btn" data-rw-body="find-show-hidden">${escapeHtml(extractShowHidden ? t('rw_extract_show_candidates') : tp('rw_extract_show_hidden', hiddenCount))}</button>` : ''}
-          ${(findCandidates.length || extractShowHidden) ? `<p class="rw-count">${escapeHtml(countLabel)}${!extractShowHidden && targetLabel ? ` · ${escapeHtml(targetLabel)}` : ''}</p>` : ''}
+          ${(findCandidates.length || extractShowHidden) ? `<p class="rw-count">${escapeHtml(countLabel)}${targetSummary}</p>` : ''}
+          ${sortPick}
           ${selection}
         </div>
         ${empty}
@@ -1219,6 +1358,7 @@ function findSectionHtml() {
                 <th>${escapeHtml(t('rw_extract_col_term'))}</th>
                 <th class="rw-num">${escapeHtml(t('rw_extract_col_count'))}</th>
                 <th>${escapeHtml(t('rw_col_target'))}</th>
+                <th>${escapeHtml(t('rw_col_def'))}</th>
                 <th>${escapeHtml(t('rw_extract_example'))}</th>
                 <th></th>
               </tr></thead>
@@ -1812,6 +1952,7 @@ async function onToolbar(action) {
     }
     if (action === 'extract') {
         if (step === 'find') {
+            abortExtractAiDraft();
             step = 'table';
             say('');
             ensureToolbar();
@@ -1821,6 +1962,7 @@ async function onToolbar(action) {
         step = 'find';
         extractSource = 'file';
         extractChecked = new Set();
+        extractAiDraftedKeys = new Set();
         findCandidates = [];
         findNote = '';
         creating = false;
@@ -1874,7 +2016,10 @@ async function addExtractedTerms(indexes) {
         const target = document.querySelector(`[data-find-target="${index}"]`)?.value.trim()
             ?? candidate.suggestedTarget
             ?? '';
-        rows.push({ term: candidate.term, target });
+        const definition = document.querySelector(`[data-find-def="${index}"]`)?.value.trim()
+            ?? candidate.definition
+            ?? '';
+        rows.push({ term: candidate.term, target, definition });
         extractChecked.delete(index);
     });
     if (!rows.length) {
@@ -1887,7 +2032,7 @@ async function addExtractedTerms(indexes) {
         term: row.term,
         target: row.target,
         pos: '',
-        definition: '',
+        definition: row.definition || '',
         notes: '',
         langPair,
         origin: 'Main',
@@ -2015,7 +2160,14 @@ async function onBodyClick(event) {
         return;
     }
     if (action === 'find-ai') {
+        if (actionBtn.getAttribute('aria-disabled') === 'true') return;
         await suggestExtractTargets();
+        return;
+    }
+    if (action === 'find-ai-cancel') {
+        abortExtractAiDraft();
+        say('');
+        await paintBody();
         return;
     }
     if (action === 'find-add-one') {
@@ -2344,7 +2496,20 @@ function bindOnce() {
     body?.addEventListener('input', (event) => {
         if (event.target?.matches?.('[data-find-target]')) {
             const index = Number(event.target.getAttribute('data-find-target'));
-            if (findCandidates[index]) findCandidates[index].suggestedTarget = event.target.value;
+            if (findCandidates[index]) {
+                findCandidates[index].suggestedTarget = event.target.value;
+                const key = String(findCandidates[index].term || '').trim().toLowerCase();
+                if (extractAiDraftedKeys.delete(key)) {
+                    event.target.closest('td')?.querySelector('.rw-extract-ai-hint')?.remove();
+                }
+            }
+            return;
+        }
+        if (event.target?.matches?.('[data-find-def]')) {
+            const index = Number(event.target.getAttribute('data-find-def'));
+            if (findCandidates[index]) {
+                findCandidates[index].definition = event.target.value;
+            }
             return;
         }
         if (event.target?.id === 'rw-extract-paste') {
@@ -2374,6 +2539,12 @@ function bindOnce() {
         }
     });
     body?.addEventListener('change', (event) => {
+        const extractSortPick = event.target?.closest?.('[data-rw-extract-sort]');
+        if (extractSortPick) {
+            extractSort = extractSortPick.value;
+            void paintBody();
+            return;
+        }
         const sortPick = event.target?.closest?.('[data-rw-sort]');
         if (sortPick) {
             const key = sortPick.value;
@@ -2480,6 +2651,23 @@ function bindOnce() {
         publishResourceChange('memory');
         if (kind !== 'memory' || formDirty || editing || creating) return;
         void paintBody();
+    });
+
+    document.addEventListener('algoloc:ai-connected-change', () => {
+        if (!isLocalAiAvailableForExtract() && extractAiBusy) {
+            abortExtractAiDraft();
+        }
+        if (kind === 'glossary' && step === 'find') {
+            void paintBody();
+        }
+    });
+    document.addEventListener('algoloc:view-ai-change', () => {
+        if (!isLocalAiAvailableForExtract() && extractAiBusy) {
+            abortExtractAiDraft();
+        }
+        if (kind === 'glossary' && step === 'find') {
+            void paintBody();
+        }
     });
 
     if (typeof BroadcastChannel !== 'undefined') {

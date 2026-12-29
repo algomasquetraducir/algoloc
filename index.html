@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "2.3.1",
+      "softwareVersion": "2.4.0",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
       "inLanguage": ["en", "es"],
@@ -159,7 +159,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.3.1</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.4.0</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -366,8 +366,8 @@
                     <div class="preview-bar" id="preview-bar">
                         <div class="preview-bar-group">
                             <div class="preview-mode-group" role="group" data-i18n-aria-label="preview_mode_aria" aria-label="Preview display mode">
-                                <button type="button" class="preview-mode-btn is-active" data-preview-mode="target" aria-pressed="true" data-i18n="preview_mode_target">Target</button>
                                 <button type="button" class="preview-mode-btn" data-preview-mode="source" aria-pressed="false" data-i18n="preview_mode_source">Source</button>
+                                <button type="button" class="preview-mode-btn is-active" data-preview-mode="target" aria-pressed="true" data-i18n="preview_mode_target">Target</button>
                                 <button type="button" class="preview-mode-btn" data-preview-mode="both" aria-pressed="false" data-i18n="preview_mode_both">Both</button>
                             </div>
                         </div>
@@ -375,13 +375,17 @@
                             <select class="preview-section-select" id="preview-section-select" data-i18n-aria-label="preview_section_aria" aria-label="Document section"></select>
                         </div>
                         <div class="preview-bar-group preview-bar-actions">
-                            <button type="button" class="preview-action-btn" id="preview-detach-btn">
-                                <span data-i18n="preview_detach_btn">Open in a separate window</span>
-                                <span class="preview-btn-arrow" aria-hidden="true">↗</span>
+                            <button type="button" class="preview-action-btn preview-icon-btn" id="preview-detach-btn" data-i18n-tooltip="preview_detach_btn" data-i18n-aria-label="preview_detach_btn" aria-label="Open in a separate window">
+                                <svg class="preview-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                    <polyline points="15 3 21 3 21 9"></polyline>
+                                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                                </svg>
                             </button>
-                            <button type="button" class="preview-action-btn preview-hide-btn" id="preview-collapse-btn">
-                                <span class="preview-btn-arrow" aria-hidden="true">⌄</span>
-                                <span data-i18n="preview_hide_btn">Hide preview</span>
+                            <button type="button" class="preview-action-btn preview-icon-btn preview-hide-btn" id="preview-collapse-btn" data-i18n-tooltip="preview_hide_btn" data-i18n-aria-label="preview_hide_btn" aria-label="Hide preview">
+                                <svg class="preview-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
                             </button>
                         </div>
                     </div>
@@ -400,7 +404,10 @@
                 </div>
 
                 <button type="button" class="preview-collapsed-handle is-hidden" id="preview-collapsed-handle" aria-expanded="false" aria-controls="preview-drawer" data-i18n-tooltip="preview_handle_tooltip">
-                    <span class="preview-handle-chevron" aria-hidden="true">⌃</span>
+                    <svg class="preview-handle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
                     <span data-i18n="preview_handle_label">Preview</span>
                 </button>
             </div>

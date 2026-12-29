@@ -158,14 +158,23 @@ export const AI_VOICE_CLEAN_DICTATION_PROTOCOL = Object.freeze([
 
 /**
  * Formats matched glossary entries compactly: `term→target; term2→target2`.
- * @param {Array<{ term: string, target: string }>} [hits]
+ * When an entry has a short definition or note, appends it in parentheses.
+ * @param {Array<{ term: string, target: string, definition?: string, notes?: string }>} [hits]
  * @returns {string}
  */
 export function formatCompactGlossary(hits) {
     if (!Array.isArray(hits) || !hits.length) return '';
     return hits
         .filter((g) => g && String(g.term || '').trim())
-        .map((g) => `${g.term}→${g.target ?? ''}`)
+        .map((g) => {
+            const rawHint = String(g.definition || g.notes || '')
+                .replace(/[\r\n\t]+/g, ' ')
+                .replace(/[;()]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            const hint = rawHint.length > 60 ? rawHint.slice(0, 60).trim() : rawHint;
+            return hint ? `${g.term}→${g.target ?? ''} (${hint})` : `${g.term}→${g.target ?? ''}`;
+        })
         .join('; ');
 }
 

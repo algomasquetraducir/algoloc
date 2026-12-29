@@ -1,7 +1,7 @@
 // src/core/feedbackDiff.js
 // Tag-safe previous→current diff HTML for Review Feedback.
 
-import { diffArrays, diffChars } from 'diff';
+import { diffArrays, diffChars, diffWordsWithSpace } from 'diff';
 
 /**
  * @param {string} text
@@ -119,6 +119,45 @@ function partsToHtml(parts) {
             return escaped;
         })
         .join('');
+}
+
+/**
+ * Builds HTML highlighting word-level changes from previous -> current while
+ * keeping inline tags/placeholders atomic (used by the AI comparison drawer).
+ * @param {string} previous
+ * @param {string} current
+ * @returns {string}
+ */
+export function buildWordDiffHtml(previous, current) {
+    const prev = String(previous ?? '');
+    const next = String(current ?? '');
+
+    if (prev === next) {
+        return escapeHtml(next);
+    }
+
+    if (textHasInlineMarkup(prev) || textHasInlineMarkup(next)) {
+        const parts = diffArrays(tokenizeForReviewDiff(prev), tokenizeForReviewDiff(next));
+        const refined = [];
+        for (let i = 0; i < parts.length; i += 1) {
+            const currentPart = parts[i];
+            const nextPart = parts[i + 1];
+            if (
+                currentPart?.removed &&
+                nextPart?.added &&
+                partIsPlainTextOnly(currentPart) &&
+                partIsPlainTextOnly(nextPart)
+            ) {
+                refined.push(...diffWordsWithSpace(partValue(currentPart), partValue(nextPart)));
+                i += 1;
+                continue;
+            }
+            refined.push(currentPart);
+        }
+        return partsToHtml(refined);
+    }
+
+    return partsToHtml(diffWordsWithSpace(prev, next));
 }
 
 /**

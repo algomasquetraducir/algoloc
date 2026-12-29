@@ -155,13 +155,13 @@ export const TOUR_HTML = `<!DOCTYPE html>
     <p>Whenever a saved glossary term appears in the source text, AlgoLoc highlights it automatically so you can check the suggested translation and decide whether it fits the context.</p>
     <p>A placeholder like {shortcut} represents text or numbers that a game, software, or website adds automatically (for example, a player name), so leave the tag as it is and move it where it sounds natural in your language.</p>
     <p>Keyboard shortcuts speed up everyday work (from confirming segments to inserting translation memory matches and glossary terms), and you can view or customize them under <b>Settings</b> and <b>Keyboard shortcuts</b>.</p>
-    <p>Open the <b>QA</b> tab and run checks before exporting your final file to catch missing tags, extra spaces, mismatched numbers, or skipped glossary terms.</p>
+    <p>Open <b>Preview</b> at the bottom to check your layout live, and run checks in the <b>QA</b> tab before exporting your final file to catch missing tags, extra spaces, mismatched numbers, or skipped glossary terms.</p>
     <p>Turn on <b>Review</b> in the <b>View</b> menu when proofreading to track edits, leave feedback by category and severity, and export a clean HTML review report.</p>
-    <p>Open the <b>Local AI</b> tab whenever you want optional AI suggestions, rewrites, or pre-translation under your review, or hide it anytime from the <b>View</b> menu.</p>
+    <p>Open the <b>Local AI</b> tab whenever you want optional AI suggestions, rewrites, or pre-translation under your review, click any <b>AI</b> badge to compare your edits with the original suggestion, or hide Local AI anytime from the <b>View</b> menu.</p>
     <p>Everything stays 100% on your computer with no account or API key, whether you use built-in browser AI (Google's Gemma 4) or connect a local AI app such as LM Studio, Jan, or Ollama.</p>
     <p>Click the microphone icon (or press <b>Shift</b> twice) to dictate straight into a segment, or speak post-editing changes when AI is connected, with all speech recognition running locally and privately in your browser.</p>
     <p>Export your finished file anytime from the <b>File</b> menu using <b>Export final file</b>, or choose <b>Save AlgoLoc project</b> in the same menu to keep an <b>.algoloc</b> bundle with your file, translation memory, and glossary.</p>
-    <p>To reuse your translation memory or glossary outside AlgoLoc, click <b>Manage</b> in the Translation memory or Glossary panel on the right to edit entries or export standalone <b>TMX</b> and <b>TBX</b> files for other projects or CAT tools.</p>
+    <p>To reuse your translation memory or glossary outside AlgoLoc, click <b>Manage</b> in the Translation memory or Glossary panel on the right to edit entries, extract repeated terms, or export standalone <b>TMX</b> and <b>TBX</b> files for other projects or CAT tools.</p>
     <p>When you are ready to explore more, click <b>AlgoLoc</b> in the top-left corner and confirm to return to the start screen (your tour stays in Recent projects), then try the other chips under <b>Supported files</b> for Word, XLIFF, software .po, InDesign, memories, glossaries, and screenshot review for visual LQA.</p>
     <p class="tour-footer">Well, mission complete! If you enjoyed this quest, discover more localization tips, guides, and tools at <a href="https://algomasquetraducir.substack.com" target="_blank" rel="noopener noreferrer">Algo más que traducir</a>.</p>
   </main>
@@ -447,8 +447,8 @@ const TUTORIAL_TMX_UNITS = [
         target: 'Exporta el archivo terminado cuando quieras desde el menú <b>Archivo</b> con <b>Exportar archivo final</b>, o elige <b>Guardar proyecto AlgoLoc</b> en el mismo menú para conservar un paquete <b>.algoloc</b> con tu archivo, tu memoria de traducción y tu glosario.'
     },
     {
-        source: 'To reuse your translation memory or glossary outside AlgoLoc, click <b>Manage</b> in the Translation memory or Glossary panel on the right to edit entries or export standalone <b>TMX</b> and <b>TBX</b> files for other projects or CAT tools.',
-        target: 'Para reutilizar tu memoria de traducción o glosario fuera de AlgoLoc, haz clic en <b>Gestionar</b> en el panel Memoria de traducción o Glosario a la derecha para editar entradas o exportar archivos <b>TMX</b> y <b>TBX</b> independientes para otros proyectos o herramientas TAO.'
+        source: 'To reuse your translation memory or glossary outside AlgoLoc, click <b>Manage</b> in the Translation memory or Glossary panel on the right to edit entries, extract repeated terms, or export standalone <b>TMX</b> and <b>TBX</b> files for other projects or CAT tools.',
+        target: 'Para reutilizar tu memoria de traducción o glosario fuera de AlgoLoc, haz clic en <b>Gestionar</b> en el panel Memoria de traducción o Glosario a la derecha para editar entradas, extraer términos repetidos o exportar archivos <b>TMX</b> y <b>TBX</b> independientes para otros proyectos o herramientas TAO.'
     },
     {
         source: 'Quick guide to localizing a document',

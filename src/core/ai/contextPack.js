@@ -15,7 +15,7 @@ export function estimateTokenCount(text) {
 
 /**
  * @typedef {{ id?: string, source: string, target: string, score?: number }} ContextTmMatch
- * @typedef {{ term: string, target: string }} ContextGlossaryHit
+ * @typedef {{ term: string, target: string, definition?: string, notes?: string }} ContextGlossaryHit
  * @typedef {{ role: 'prev'|'next', distance?: number, source: string, target?: string }} ContextNeighbor
  */
 
@@ -69,10 +69,16 @@ export function buildContextPack(input) {
 
     const glossaryHits = (input.glossaryHits || [])
         .filter((g) => g && String(g.term || '').trim())
-        .map((g) => ({
-            term: String(g.term),
-            target: String(g.target ?? '')
-        }));
+        .map((g) => {
+            const definition = sanitizeHint(g.definition, 60);
+            const notes = sanitizeHint(g.notes, 60);
+            return {
+                term: String(g.term),
+                target: String(g.target ?? ''),
+                ...(definition ? { definition } : {}),
+                ...(notes ? { notes } : {})
+            };
+        });
 
     let tmMatches = (input.tmMatches || [])
         .filter((m) => m && String(m.source || '').trim())
@@ -162,7 +168,8 @@ function measurePack(parts) {
     total += estimateTokenCount(parts.projectInstructions);
     total += estimateTokenCount(parts.presetInstruction);
     for (const g of parts.glossaryHits || []) {
-        total += estimateTokenCount(`${g.term}\0${g.target}`);
+        const hint = g.definition || g.notes || '';
+        total += estimateTokenCount(`${g.term}\0${g.target}${hint ? `\0${hint}` : ''}`);
     }
     for (const m of parts.tmMatches || []) {
         total += estimateTokenCount(`${m.source}\0${m.target}`);
@@ -171,6 +178,22 @@ function measurePack(parts) {
         total += estimateTokenCount(`${n.source}\0${n.target || ''}`);
     }
     return total;
+}
+
+/**
+ * Normalizes and clamps a short glossary definition/note hint.
+ * @param {unknown} value
+ * @param {number} maxChars
+ * @returns {string}
+ */
+function sanitizeHint(value, maxChars) {
+    const cleaned = String(value ?? '')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/[;()]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!cleaned) return '';
+    return clampText(cleaned, maxChars);
 }
 
 /**

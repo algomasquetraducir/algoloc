@@ -2,6 +2,7 @@
 // Client-side search/replace and view filtering for prototype segment rows.
 
 import { getState, pushToUndoStack } from '../core/state.js';
+import { getDb } from '../core/db.js';
 import { captureSegmentUndoSnap, rememberChangedRows } from './editorBatchUndo.js';
 import { t, tp } from '../core/i18n.js';
 import { writeTargetToDocumentBlocks, updateSegmentTarget } from '../core/projectStore.js';
@@ -13,14 +14,18 @@ import {
 import { getTargetEditorRenderOptions } from './tagEditor.js';
 import { updateStatsDisplay } from './stats.js';
 import { showAutosaveSaving, showAutosaveSaved } from './autosave.js';
-import { maybeUnvalidateOnEdit } from './segmentInsert.js';
+import { applyAiDraftDatasets, maybeUnvalidateOnEdit, refreshAiDraftBadge } from './segmentInsert.js';
 import { setInlineNotice } from './inlineNotice.js';
+import { syncAiMetaUserEdited, normalizeAiMeta } from '../core/ai/aiProvenance.js';
 import {
     REPETITIONS_VIEW_FILTER,
     QA_ISSUES_VIEW_FILTER,
     AI_DRAFTS_VIEW_FILTER,
+    AI_UNTOUCHED_VIEW_FILTER,
+    AI_EDITED_VIEW_FILTER,
     textContains,
     replaceAllInText,
+    replaceAllOutsideTags,
     segmentMatchesFilters
 } from '../core/editorFilterUtils.js';
 import { getSegmentIdsWithQaIssues } from '../core/qaState.js';
@@ -30,7 +35,15 @@ import {
     setListPickerOptions
 } from './listPicker.js';
 
-export { textContains, replaceAllInText, segmentMatchesFilters, AI_DRAFTS_VIEW_FILTER } from '../core/editorFilterUtils.js';
+export {
+    textContains,
+    replaceAllInText,
+    replaceAllOutsideTags,
+    segmentMatchesFilters,
+    AI_DRAFTS_VIEW_FILTER,
+    AI_UNTOUCHED_VIEW_FILTER,
+    AI_EDITED_VIEW_FILTER
+} from '../core/editorFilterUtils.js';
 
 function labeledViewOption(value, labelKey) {
     return { value, labelKey, label: t(labelKey) };
@@ -40,8 +53,24 @@ let viewFilterHasRepetitions = false;
 let viewFilterHasQaIssues = false;
 let qaIssueCount = 0;
 let viewFilterHasAiDrafts = false;
+let aiUntouchedCount = 0;
+let aiEditedCount = 0;
 /** @type {Set<number>} */
 let reviewCommentSegmentIds = new Set();
+
+/**
+ * True when an AI-assisted row's target has diverged from `aiMeta.generatedTarget`.
+ * @param {HTMLElement} row
+ * @returns {boolean}
+ */
+export function isRowAiEdited(row) {
+    if (row?.dataset?.aiDraft !== 'true') return false;
+    if (row.dataset.aiUserEdited === 'true') return true;
+    if (row.dataset.aiGeneratedTarget !== undefined) {
+        return (row.dataset.targetPlain || '') !== (row.dataset.aiGeneratedTarget || '');
+    }
+    return false;
+}
 
 /**
  * Segments that have a review comment. "With comments" uses this in review mode.
@@ -70,6 +99,20 @@ function buildViewFilterOptions() {
     ];
     if (viewFilterHasAiDrafts) {
         options.push(labeledViewOption(AI_DRAFTS_VIEW_FILTER, 'editor_view_ai_drafts'));
+        if (aiUntouchedCount > 0) {
+            options.push({
+                value: AI_UNTOUCHED_VIEW_FILTER,
+                labelKey: 'editor_view_ai_untouched_count',
+                label: tp('editor_view_ai_untouched_count', aiUntouchedCount)
+            });
+        }
+        if (aiEditedCount > 0) {
+            options.push({
+                value: AI_EDITED_VIEW_FILTER,
+                labelKey: 'editor_view_ai_edited_count',
+                label: tp('editor_view_ai_edited_count', aiEditedCount)
+            });
+        }
     }
     if (viewFilterHasRepetitions) {
         options.push(labeledViewOption(REPETITIONS_VIEW_FILTER, 'editor_view_repetitions'));
@@ -140,7 +183,8 @@ function rowMatchesFilters(row, filters) {
         note: row.querySelector('[data-note-input]')?.value || row.dataset.savedNote || '',
         repeatCount: Number(row.dataset.repeatCount) || 0,
         segmentId: Number.isFinite(Number(row.dataset.segmentId)) ? Number(row.dataset.segmentId) : undefined,
-        aiDraft: row.dataset.aiDraft === 'true'
+        aiDraft: row.dataset.aiDraft === 'true',
+        aiUserEdited: isRowAiEdited(row)
     }, filters);
 }
 
@@ -243,9 +287,15 @@ export function applyEditorFilters() {
     };
     const rows = container.querySelectorAll('.segment-row');
     let hasAiDrafts = false;
+    let nextUntouched = 0;
+    let nextEdited = 0;
 
     rows.forEach((row) => {
-        if (row.dataset.aiDraft === 'true') hasAiDrafts = true;
+        if (row.dataset.aiDraft === 'true') {
+            hasAiDrafts = true;
+            if (isRowAiEdited(row)) nextEdited += 1;
+            else nextUntouched += 1;
+        }
         const wrap = row.closest('.segment-row-wrap');
         // A non-match stays only while the caret is in that row (Empty/Draft
         // would otherwise hide the segment mid-edit). Search and view filters
@@ -278,9 +328,15 @@ export function applyEditorFilters() {
         header.classList.toggle('is-filter-hidden', !hasVisible);
     });
 
-    if (hasAiDrafts !== viewFilterHasAiDrafts && syncAiDraftsViewFilterOption(hasAiDrafts)) {
-        applyEditorFilters();
-        return;
+    if (
+        hasAiDrafts !== viewFilterHasAiDrafts ||
+        nextUntouched !== aiUntouchedCount ||
+        nextEdited !== aiEditedCount
+    ) {
+        if (syncAiViewFilterOptions({ hasAiDrafts, untouchedCount: nextUntouched, editedCount: nextEdited })) {
+            applyEditorFilters();
+            return;
+        }
     }
 
     updateVisibleCount();
@@ -306,22 +362,45 @@ export function syncRepetitionsViewFilterOption(hasRepetitions) {
 }
 
 /**
+ * Shows or hides AI triage view-filter options and updates their plural counts.
+ * @param {{ hasAiDrafts: boolean, untouchedCount?: number, editedCount?: number }} counts
+ * @returns {boolean} True when the picker was reset to All and filters should re-apply.
+ */
+export function syncAiViewFilterOptions({ hasAiDrafts, untouchedCount = 0, editedCount = 0 }) {
+    viewFilterHasAiDrafts = Boolean(hasAiDrafts);
+    aiUntouchedCount = viewFilterHasAiDrafts ? Math.max(0, Number(untouchedCount) || 0) : 0;
+    aiEditedCount = viewFilterHasAiDrafts ? Math.max(0, Number(editedCount) || 0) : 0;
+    const picker = getViewFilterPicker();
+    if (!picker) return false;
+
+    const current = picker.value;
+    const invalidAll = !viewFilterHasAiDrafts && (
+        current === AI_DRAFTS_VIEW_FILTER ||
+        current === AI_UNTOUCHED_VIEW_FILTER ||
+        current === AI_EDITED_VIEW_FILTER
+    );
+    const invalidUntouched = current === AI_UNTOUCHED_VIEW_FILTER && aiUntouchedCount === 0;
+    const invalidEdited = current === AI_EDITED_VIEW_FILTER && aiEditedCount === 0;
+
+    refreshViewFilterOptions();
+    if (invalidAll || invalidUntouched || invalidEdited) {
+        picker.value = 'all';
+        return true;
+    }
+    return false;
+}
+
+/**
  * Shows or hides the AI drafts view-filter option when any draft exists.
  * @param {boolean} hasAiDrafts
  * @returns {boolean} True when the picker was reset to All and filters should re-apply.
  */
 export function syncAiDraftsViewFilterOption(hasAiDrafts) {
-    viewFilterHasAiDrafts = hasAiDrafts;
-    const picker = getViewFilterPicker();
-    if (!picker) return false;
-
-    const wasAiDrafts = picker.value === AI_DRAFTS_VIEW_FILTER;
-    refreshViewFilterOptions();
-    if (!hasAiDrafts && wasAiDrafts) {
-        picker.value = 'all';
-        return true;
-    }
-    return false;
+    return syncAiViewFilterOptions({
+        hasAiDrafts,
+        untouchedCount: hasAiDrafts ? aiUntouchedCount : 0,
+        editedCount: hasAiDrafts ? aiEditedCount : 0
+    });
 }
 
 /**
@@ -355,7 +434,42 @@ export function syncRowFilterData(row) {
     row.dataset.targetPlain = plain;
 }
 
-/** Replaces all matches in visible segment target fields. */
+/**
+ * Computes AI provenance updates when Find & Replace modifies an AI-assisted row.
+ * @param {HTMLElement} row
+ * @param {string} nextPlain
+ * @returns {Promise<{ aiDraft?: boolean, aiMeta?: object|null }>}
+ */
+async function buildReplaceAiOptions(row, nextPlain) {
+    if (row.dataset.aiDraft !== 'true') return {};
+    if (!String(nextPlain ?? '').trim()) {
+        return { aiDraft: false, aiMeta: null };
+    }
+    const segmentId = Number(row.dataset.segmentId);
+    if (!segmentId) return {};
+    try {
+        const segment = await getDb().segments.get(segmentId);
+        if (!segment?.aiDraft) return {};
+        const synced = syncAiMetaUserEdited(segment.aiMeta, nextPlain);
+        if (!synced) return { aiDraft: true };
+        return { aiDraft: true, aiMeta: synced };
+    } catch {
+        const generated = row.dataset.aiGeneratedTarget;
+        if (generated === undefined) return { aiDraft: true };
+        const userEdited = nextPlain !== generated;
+        return {
+            aiDraft: true,
+            aiMeta: normalizeAiMeta({
+                runId: row.dataset.aiRunId,
+                generatedTarget: generated,
+                priorTarget: row.dataset.aiPriorTarget ?? '',
+                userEdited
+            })
+        };
+    }
+}
+
+/** Replaces all matches outside inline tags in visible segment target fields. */
 async function runReplaceInView() {
     const replaceInput = document.getElementById('editor-replace-input');
     const filters = readFilterControls();
@@ -373,9 +487,9 @@ async function runReplaceInView() {
 
     if (rows.length === 0) return;
 
-    pushToUndoStack();
-    showAutosaveSaving();
-
+    const profile = getEditorTagProfile();
+    const targetRenderOptions = getTargetEditorRenderOptions();
+    let pushedUndo = false;
     let replacedCount = 0;
     /** @type {{ row: HTMLElement, before: ReturnType<typeof captureSegmentUndoSnap> }[]} */
     const undoPairs = [];
@@ -387,31 +501,44 @@ async function runReplaceInView() {
         const targetBox = row.querySelector('.text-box.target-editor');
         if (!targetBox) continue;
 
-        const plain = extractPlainTextFromElement(targetBox, getEditorTagProfile());
+        const plain = extractPlainTextFromElement(targetBox, profile);
         if (!textContains(plain, query, filters.caseSensitive)) continue;
-        undoPairs.push({ row, before: captureSegmentUndoSnap(row) });
 
-        const newText = replaceAllInText(plain, query, replacement, filters.caseSensitive);
+        const newText = replaceAllOutsideTags(plain, query, replacement, filters.caseSensitive, profile);
         if (newText === plain) continue;
 
-        targetBox.innerHTML = renderInlineTokens(newText, getEditorTagProfile(), getTargetEditorRenderOptions());
+        if (!pushedUndo) {
+            pushToUndoStack();
+            showAutosaveSaving();
+            pushedUndo = true;
+        }
+
+        undoPairs.push({ row, before: captureSegmentUndoSnap(row) });
+
+        targetBox.innerHTML = renderInlineTokens(newText, profile, targetRenderOptions);
         row.dataset.targetPlain = newText;
 
         maybeUnvalidateOnEdit(row);
+        const aiOptions = await buildReplaceAiOptions(row, newText);
+        if (aiOptions.aiMeta !== undefined || aiOptions.aiDraft === false) {
+            applyAiDraftDatasets(row, Boolean(aiOptions.aiDraft ?? row.dataset.aiDraft === 'true'), aiOptions.aiMeta);
+            refreshAiDraftBadge(row);
+        }
 
         const validated = row.dataset.validated === 'true';
-        await updateSegmentTarget(segmentId, newText, { validated });
+        await updateSegmentTarget(segmentId, newText, { validated, ...aiOptions });
         writeTargetToDocumentBlocks(getState('documentBlocks'), blockId, sentenceIndex, newText, { validated });
         refreshRowCharCount(row);
         replacedCount++;
     }
 
-    rememberChangedRows(undoPairs);
-
-    updateStatsDisplay();
-    applyEditorFilters();
-    showAutosaveSaved();
-    import('./previewPanel.js').then((mod) => mod.refreshPreviewBulkTargets()).catch(() => {});
+    if (replacedCount > 0) {
+        rememberChangedRows(undoPairs);
+        updateStatsDisplay();
+        applyEditorFilters();
+        showAutosaveSaved();
+        import('./previewPanel.js').then((mod) => mod.refreshPreviewBulkTargets()).catch(() => {});
+    }
 
     const replaceHost = document.getElementById('sr-widget');
     if (replacedCount === 0) {

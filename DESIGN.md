@@ -41,6 +41,7 @@ Compact visual and interaction guide for AlgoLoc. Key invariants are also summar
 - **Standard panel toolbar button** (`+ Reference`, `Manage`, Preview bar buttons, section `<select>`): `height: 28px`, `padding: 0 10px`, `font-size: var(--text-size-sm)`, `font-weight: 500`, `border: 1px solid var(--bg-tertiary)`, `border-radius: 6px`, `background: var(--bg-secondary)`, `white-space: nowrap`. Hover shifts border to `var(--accent)` with `rgba(var(--accent-rgb), 0.06)` fill.
 - **Modal actions:** Primary commit button uses `.btn-modal-primary` (Ciruela); secondary/cancel uses `.btn-modal-neutral`; close uses `.btn-modal-close` (`×`).
 - **Split resizers:** Stored and clamped as percentages (`#resizer-v`: `22%` to `50%`, double-click reset `30%`; `#resizer-preview-h`: `24%` to `62%`, double-click reset `42%`). Suppress iframe pointer events during drag.
+- **Loading and spinners:** Async inline operations use the shared `.inline-spinner` (`14px` circle, `2px` border at `rgba(var(--accent-rgb), 0.25)` with `var(--accent)` top arc, `0.8s linear infinite` using `@keyframes spin`, static under `prefers-reduced-motion: reduce`), paired with an `aria-live="polite"` status label and a `Cancel` action when cancellable.
 
 ## 5. Layout and mobile rules
 

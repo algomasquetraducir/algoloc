@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.4.0 · Smarter term extraction, AI edit comparison, and Preview polish · December 29, 2026
+
+- **Better term extraction under Manage:** Find repeated and tagged terms right from the Glossary empty state with much cleaner ranking, English singular and plural grouping, sorting by relevance, order in file, or count, and an optional definition column. When `View > Local AI` is enabled, you can also draft target translations for the list or selected rows and review everything before adding.
+- **Filter and compare AI-assisted edits:** The `Segments` menu now filters `AI untouched` and `AI edited` rows with live counts. Edited `AI ▾` badges open a quiet word-level comparison against the original suggestion, while untouched `AI` badges stay calm and non-clickable.
+- **Stronger glossary and custom tag context for Local AI:** Matched glossary definitions and notes now help Local AI pick the right wording, and target-only custom tags requested in `Notes for AI` (such as game gender tags) are allowed safely without loosening checks on normal segments.
+- **Cleaner Live Preview bar:** Reordered modes to `Source | Target | Both` (`Target` default) with compact icon buttons for separate window and hide, and a clearer `Preview` toggle handle.
+- **Fixes and polish:** Clicking `AlgoLoc` from `Manage` now returns cleanly to the start screen, find and replace protects inline tags, concordance search handles tag words safely, multi-image previews preserve separate alt texts, the narrow-laptop header stays clear in Spanish, and the guided tour covers Preview, AI comparisons, and term extraction.
+
 ## v2.3.1 · Stronger local AI safeguards and SalamandraTA support · December 27, 2026
 
 - **Stronger draft safeguards:** Local AI validation now catches stray placeholder half-brackets, echoed prompt labels (such as `LOCALE:` or `FIX:`), and runaway character repetition loops before a broken draft can reach your segment.
