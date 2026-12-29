@@ -4,7 +4,7 @@
 /**
  * Short disclosure chips for a context pack (UI).
  * @param {import('./contextPack.js').ContextPack} pack
- * @returns {{ glossaryCount: number, tmBestScore: number|null, neighborCount: number, dropped: string[] }}
+ * @returns {{ glossaryCount: number, tmBestScore: number|null, neighborCount: number, hasMeta: boolean, dropped: string[] }}
  */
 export function summarizeContextPack(pack) {
     const glossaryCount = pack?.glossaryHits?.length || 0;
@@ -15,6 +15,7 @@ export function summarizeContextPack(pack) {
         glossaryCount,
         tmBestScore,
         neighborCount,
+        hasMeta: Boolean(pack?.segmentMeta),
         dropped: Array.isArray(pack?.dropped) ? pack.dropped.slice() : []
     };
 }

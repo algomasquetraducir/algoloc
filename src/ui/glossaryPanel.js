@@ -126,6 +126,8 @@ function buildGlossaryWorkingEmpty() {
     cta.className = 'btn-secondary btn-panel-action glossary-empty-extract-btn';
     cta.setAttribute('data-action', 'open-term-extract');
     cta.setAttribute('data-i18n', 'glossary_empty_extract_cta');
+    cta.setAttribute('data-i18n-tooltip', 'glossary_empty_extract_tooltip');
+    cta.setAttribute('data-tooltip', t('glossary_empty_extract_tooltip'));
     cta.textContent = t('glossary_empty_extract_cta');
     const dropCard = empty.querySelector('.resource-empty-drop');
     (dropCard || empty).appendChild(cta);

@@ -1,6 +1,7 @@
 // Pure pre-translate planning: scope, auto-copy, TM stage, ETA helpers.
 
 import { hashForAiMeta } from './segmentTranslate.js';
+import { evaluateTmContextMatch } from '../tmContext.js';
 
 const URL_RE = /^(https?:\/\/\S+|www\.\S+)$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -40,10 +41,14 @@ export function tryAutoCopySource(source) {
 
 /**
  * Stage from exact Main TM when all 100% candidates agree (or single 101%).
- * @param {Array<{ source: string, target: string, score: number, origin?: string }>} matches
+ * When `activeContext` is provided, refuses to auto-stage any 100% match whose
+ * stored key or surrounding context differs from the active segment so Local AI
+ * can translate it with `META:` instead.
+ * @param {Array<{ source: string, target: string, score: number, origin?: string, prevSource?: string, nextSource?: string, contextKey?: string }>} matches
+ * @param {{ prevSource?: string, nextSource?: string, contextKey?: string } | null} [activeContext=null]
  * @returns {{ target: string, origin: 'tm' }|null}
  */
-export function pickConsensusTmTarget(matches) {
+export function pickConsensusTmTarget(matches, activeContext = null) {
     if (!Array.isArray(matches) || !matches.length) return null;
 
     const contextHits = matches.filter((m) => Number(m.score) >= 101);
@@ -53,6 +58,10 @@ export function pickConsensusTmTarget(matches) {
 
     const exact = matches.filter((m) => Number(m.score) >= 100 && Number(m.score) < 101);
     if (!exact.length) return null;
+
+    if (activeContext && exact.some((m) => evaluateTmContextMatch(m, activeContext, m.score).caution)) {
+        return null;
+    }
 
     const targets = exact.map((m) => String(m.target ?? ''));
     const first = targets[0];

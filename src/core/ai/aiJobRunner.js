@@ -23,8 +23,9 @@ import {
 } from './segmentTranslate.js';
 import { listExactInlineTokens } from './exactInlineTokens.js';
 import { getEditorTagProfile } from '../inlineTokens.js';
+import { extractAiSegmentMeta } from '../contextLabel.js';
 import { fetchAllTmEntries, rankTmMatches } from '../tmStore.js';
-import { buildSegmentNeighbors, buildAiNeighborContext } from '../tmContext.js';
+import { buildSegmentNeighbors, buildAiNeighborContext, evaluateTmContextMatch } from '../tmContext.js';
 import {
     fetchAllGlossaryEntries,
     findTermsInSource,
@@ -32,6 +33,7 @@ import {
 } from '../glossaryStore.js';
 import {
     fetchProjectSegments,
+    getEntryIndexForBlockId,
     getProjectAiPreferences
 } from '../projectStore.js';
 import { t } from '../i18n.js';
@@ -645,7 +647,14 @@ async function stageNonAiItems(jobId) {
     if (!job) return;
 
     const projectId = job.projectId;
-    const segments = await fetchProjectSegments(projectId);
+    const [segments, project] = await Promise.all([
+        fetchProjectSegments(projectId),
+        getDb().projects.get(projectId)
+    ]);
+    const liveBlocks = getState('documentBlocks');
+    const blocks = Array.isArray(liveBlocks) && liveBlocks.length
+        ? liveBlocks
+        : project?.documentBlocks;
     const byId = new Map(segments.map((s) => [s.id, s]));
     const pending = await listAiJobItemsByStatus(jobId, 'pending');
     const profile = getEditorTagProfile();
@@ -666,7 +675,7 @@ async function stageNonAiItems(jobId) {
         }
 
         const source = String(seg.source ?? '');
-        const neighbors = buildSegmentNeighbors(segments, seg.blockId, seg.sentenceIndex);
+        const neighbors = buildSegmentNeighbors(segments, seg.blockId, seg.sentenceIndex, blocks);
         const tokenSignature = listExactInlineTokens(source, profile).join('\0');
         const dedupeKey = buildDedupeKey({
             source,
@@ -707,7 +716,7 @@ async function stageNonAiItems(jobId) {
             { sourceLang: job.sourceLang, targetLang: job.targetLang },
             { tagProfile: profile, context: neighbors }
         );
-        const consensus = pickConsensusTmTarget(matches);
+        const consensus = pickConsensusTmTarget(matches, neighbors);
         if (consensus) {
             await updateAiJobItem(item.id, {
                 status: 'staged',
@@ -773,11 +782,16 @@ async function processAiBatch(jobId, batchItems, signal) {
     if (!job || batchItems.length < 2) return { stagedCount: 0 };
 
     const profile = getEditorTagProfile();
-    const [segments, tmEntries, glossaryEntries] = await Promise.all([
+    const [segments, tmEntries, glossaryEntries, project] = await Promise.all([
         fetchProjectSegments(job.projectId),
         fetchAllTmEntries(),
-        fetchAllGlossaryEntries()
+        fetchAllGlossaryEntries(),
+        getDb().projects.get(job.projectId)
     ]);
+    const liveBlocks = getState('documentBlocks');
+    const blocks = Array.isArray(liveBlocks) && liveBlocks.length
+        ? liveBlocks
+        : project?.documentBlocks;
     const glossaryFiltered = filterGlossaryEntriesByLangPair(glossaryEntries, {
         sourceLang: job.sourceLang,
         targetLang: job.targetLang
@@ -791,8 +805,11 @@ async function processAiBatch(jobId, batchItems, signal) {
         const seg = await getDb().segments.get(item.segmentId);
         if (!seg) continue;
         const source = String(seg.source ?? '');
-        const neighborsCtx = buildSegmentNeighbors(segments, seg.blockId, seg.sentenceIndex);
-        entries.push({ item, seg, source, neighborsCtx });
+        const neighborsCtx = buildSegmentNeighbors(segments, seg.blockId, seg.sentenceIndex, blocks);
+        const entryIndex = Array.isArray(blocks) ? getEntryIndexForBlockId(blocks, seg.blockId) : -1;
+        const block = entryIndex >= 0 ? blocks[entryIndex] : null;
+        const meta = extractAiSegmentMeta(block, seg.contextLabel || '');
+        entries.push({ item, seg, source, neighborsCtx, meta });
 
         const { found } = findTermsInSource(glossaryFiltered, source, {
             sourceLang: job.sourceLang
@@ -812,7 +829,9 @@ async function processAiBatch(jobId, batchItems, signal) {
             source,
             { sourceLang: job.sourceLang, targetLang: job.targetLang },
             { tagProfile: profile, context: neighborsCtx }
-        ).slice(0, 2);
+        )
+            .filter((m) => !evaluateTmContextMatch(m, neighborsCtx, m.score).caution)
+            .slice(0, 2);
         for (const m of ranked) {
             if (!tmMap.has(m.source)) {
                 tmMap.set(m.source, { source: m.source, target: m.target, score: m.score });
@@ -829,7 +848,7 @@ async function processAiBatch(jobId, batchItems, signal) {
     const snap = job.settingsSnapshot || {};
     const preset = getInstructionPreset(snap.stylePreset);
     const built = buildBatchTranslationPrompt({
-        items: entries.map((e) => ({ id: String(e.item.id), source: e.source })),
+        items: entries.map((e) => ({ id: String(e.item.id), source: e.source, meta: e.meta })),
         sourceLang: job.sourceLang,
         targetLang: job.targetLang,
         profile,
@@ -966,7 +985,11 @@ async function processAiItem(jobId, item, signal) {
     const source = String(seg.source ?? '');
     const profile = getEditorTagProfile();
     const segments = await fetchProjectSegments(job.projectId);
-    const neighborsCtx = buildSegmentNeighbors(segments, seg.blockId, seg.sentenceIndex);
+    const liveBlocks = getState('documentBlocks');
+    const blocks = Array.isArray(liveBlocks) && liveBlocks.length
+        ? liveBlocks
+        : (await getDb().projects.get(job.projectId))?.documentBlocks;
+    const neighborsCtx = buildSegmentNeighbors(segments, seg.blockId, seg.sentenceIndex, blocks);
     const neighbors = buildAiNeighborContext(segments, seg.blockId, seg.sentenceIndex, 2);
 
     const [tmEntries, glossaryEntries] = await Promise.all([
@@ -979,6 +1002,7 @@ async function processAiItem(jobId, item, signal) {
         { sourceLang: job.sourceLang, targetLang: job.targetLang },
         { tagProfile: profile, context: neighborsCtx }
     )
+        .filter((m) => !evaluateTmContextMatch(m, neighborsCtx, m.score).caution)
         .slice(0, 3)
         .map((m) => ({ source: m.source, target: m.target, score: m.score }));
 
@@ -998,9 +1022,14 @@ async function processAiItem(jobId, item, signal) {
 
     const snap = job.settingsSnapshot || {};
     const preset = getInstructionPreset(snap.stylePreset);
+    const entryIndex = Array.isArray(blocks) ? getEntryIndexForBlockId(blocks, seg.blockId) : -1;
+    const block = entryIndex >= 0 ? blocks[entryIndex] : null;
+    const segmentMeta = extractAiSegmentMeta(block, seg.contextLabel || '');
+
     const pack = buildContextPack({
         source,
         segmentId: String(item.segmentId),
+        segmentMeta,
         neighbors,
         tmMatches,
         glossaryHits,

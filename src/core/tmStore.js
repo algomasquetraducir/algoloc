@@ -6,6 +6,7 @@ import { getState } from './state.js';
 import { getDefaultLangPair, DEFAULT_SOURCE_LANG, DEFAULT_TARGET_LANG } from './langDefaults.js';
 import { countWords } from './utils/text.js';
 import { calculateSimilarity } from './tm.js';
+import { normalizeTmContextKey } from './tmContext.js';
 import { extractTags } from './inlineTokens.js';
 import { DEFAULT_TAG_PROFILE } from './tags/tagProfiles.js';
 import {
@@ -131,19 +132,27 @@ export async function resolveTmLangPair(projectId) {
 
 /**
  * @param {Array<object>} entries
- * @param {{ source: string, prevSource?: string, nextSource?: string }} key
+ * @param {{ source: string, prevSource?: string, nextSource?: string, contextKey?: string }} key
  * @returns {object|undefined}
  */
-export function findMainTmEntryByContext(entries, { source, prevSource = '', nextSource = '' }) {
+export function findMainTmEntryByContext(entries, { source, prevSource = '', nextSource = '', contextKey = '' }) {
     const prev = String(prevSource ?? '');
     const next = String(nextSource ?? '');
-    return entries.find(
-        (entry) =>
-            entry.origin === 'Main' &&
-            entry.source === source &&
-            String(entry.prevSource ?? '') === prev &&
-            String(entry.nextSource ?? '') === next
-    );
+    const normKey = normalizeTmContextKey(contextKey);
+    return entries.find((entry) => {
+        if (
+            entry.origin !== 'Main' ||
+            entry.source !== source ||
+            String(entry.prevSource ?? '') !== prev ||
+            String(entry.nextSource ?? '') !== next
+        ) {
+            return false;
+        }
+        if (normKey) {
+            return normalizeTmContextKey(entry.contextKey) === normKey;
+        }
+        return true;
+    });
 }
 
 /**
@@ -185,7 +194,7 @@ export function tagSignaturesMatch(sourceText, entrySource, profile = DEFAULT_TA
  * When base score is 100 and context neighbors match, returns 101 (context match).
  * @param {object} entry
  * @param {string} sourceText
- * @param {{ referencePenalty?: number, tagSignaturePenalty?: number, tagProfile?: import('./tags/tagProfiles.js').TagProfile, context?: { prevSource?: string, nextSource?: string } | null }} [options]
+ * @param {{ referencePenalty?: number, tagSignaturePenalty?: number, tagProfile?: import('./tags/tagProfiles.js').TagProfile, context?: { prevSource?: string, nextSource?: string, contextKey?: string } | null }} [options]
  * @returns {number}
  */
 export function scoreTmMatch(entry, sourceText, {
@@ -208,7 +217,10 @@ export function scoreTmMatch(entry, sourceText, {
         const entryNext = String(entry.nextSource ?? '');
         const ctxPrev = String(context.prevSource ?? '');
         const ctxNext = String(context.nextSource ?? '');
-        if (entryPrev === ctxPrev && entryNext === ctxNext) {
+        const entryKey = normalizeTmContextKey(entry.contextKey);
+        const ctxKey = normalizeTmContextKey(context.contextKey);
+        const keyMismatch = Boolean(entryKey && ctxKey && entryKey !== ctxKey);
+        if (!keyMismatch && entryPrev === ctxPrev && entryNext === ctxNext) {
             return 101;
         }
     }
@@ -374,7 +386,7 @@ export function buildBlockLevelTmRows(documentBlocks, segments, langPair) {
  * @returns {string}
  */
 function tmExportKey(row) {
-    return `${row.source}\0${row.prevSource ?? ''}\0${row.nextSource ?? ''}`;
+    return `${row.source}\0${row.prevSource ?? ''}\0${row.nextSource ?? ''}\0${normalizeTmContextKey(row.contextKey)}`;
 }
 
 /**
@@ -416,15 +428,16 @@ export const canCommitBlockToTm = canCommitToTm;
 
 /**
  * Adds or updates a Main TM unit (CAT confirm behaviour). Reference TMs are never modified.
- * Upsert key: (langPair, source, prevSource, nextSource) for Main origin.
- * @param {{ source: string, target: string, sourceLang: string, targetLang: string, prevSource?: string, nextSource?: string }} params
+ * Upsert key: (langPair, source, prevSource, nextSource, contextKey) for Main origin.
+ * @param {{ source: string, target: string, sourceLang: string, targetLang: string, prevSource?: string, nextSource?: string, contextKey?: string }} params
  * @returns {Promise<boolean>} true when a row was written
  */
-export async function upsertMainTmUnit({ source, target, sourceLang, targetLang, prevSource = '', nextSource = '' }) {
+export async function upsertMainTmUnit({ source, target, sourceLang, targetLang, prevSource = '', nextSource = '', contextKey = '' }) {
     const trimmedSource = String(source ?? '').trim();
     const trimmedTarget = String(target ?? '').trim();
     const ctxPrev = String(prevSource ?? '');
     const ctxNext = String(nextSource ?? '');
+    const ctxKey = normalizeTmContextKey(contextKey);
 
     if (!canCommitToTm(trimmedSource, trimmedTarget)) {
         return false;
@@ -438,7 +451,8 @@ export async function upsertMainTmUnit({ source, target, sourceLang, targetLang,
     const existing = findMainTmEntryByContext(mainEntries, {
         source: trimmedSource,
         prevSource: ctxPrev,
-        nextSource: ctxNext
+        nextSource: ctxNext,
+        contextKey: ctxKey
     });
     const now = Date.now();
 
@@ -448,6 +462,7 @@ export async function upsertMainTmUnit({ source, target, sourceLang, targetLang,
             langPair,
             prevSource: ctxPrev,
             nextSource: ctxNext,
+            ...(ctxKey ? { contextKey: ctxKey } : {}),
             author: TM_AUTHOR,
             updatedAt: now
         });
@@ -458,6 +473,7 @@ export async function upsertMainTmUnit({ source, target, sourceLang, targetLang,
             target: trimmedTarget,
             prevSource: ctxPrev,
             nextSource: ctxNext,
+            ...(ctxKey ? { contextKey: ctxKey } : {}),
             langPair,
             origin: 'Main',
             author: TM_AUTHOR,
@@ -472,7 +488,7 @@ export async function upsertMainTmUnit({ source, target, sourceLang, targetLang,
 
 /**
  * Commits the validated editor row (sub-segment) into Main TM.
- * @param {{ source: string, target: string, sourceLang: string, targetLang: string, prevSource?: string, nextSource?: string }} params
+ * @param {{ source: string, target: string, sourceLang: string, targetLang: string, prevSource?: string, nextSource?: string, contextKey?: string }} params
  * @returns {Promise<boolean>}
  */
 export async function commitSegmentToMainTm(params) {
@@ -619,14 +635,22 @@ const TMX_POST_CONTEXT_TYPES = new Set([
     'post-context'
 ]);
 
+/** TMX prop type aliases for segment context key/id (tolerant import). */
+const TMX_KEY_CONTEXT_TYPES = new Set([
+    'x-context-key',
+    'context-key',
+    'x-context-id'
+]);
+
 /**
- * Reads prev/next context from TMX <tu> <prop> elements.
+ * Reads prev/next/key context from TMX <tu> <prop> elements.
  * @param {Element} tu
- * @returns {{ prevSource: string, nextSource: string }}
+ * @returns {{ prevSource: string, nextSource: string, contextKey: string }}
  */
 function readTuContextProps(tu) {
     let prevSource = '';
     let nextSource = '';
+    let contextKey = '';
     const props = tu.getElementsByTagName('prop');
 
     for (const prop of props) {
@@ -634,9 +658,12 @@ function readTuContextProps(tu) {
         const text = prop.textContent || '';
         if (TMX_PRE_CONTEXT_TYPES.has(type)) prevSource = text;
         if (TMX_POST_CONTEXT_TYPES.has(type)) nextSource = text;
+        if (TMX_KEY_CONTEXT_TYPES.has(type) && !contextKey) {
+            contextKey = normalizeTmContextKey(text);
+        }
     }
 
-    return { prevSource, nextSource };
+    return { prevSource, nextSource, contextKey };
 }
 
 /**
@@ -682,13 +709,14 @@ export function parseTmxToRows(content, { origin = 'Main', fileName = '' } = {})
 
         if (!source.trim()) continue;
 
-        const { prevSource, nextSource } = readTuContextProps(tu);
+        const { prevSource, nextSource, contextKey } = readTuContextProps(tu);
 
         rows.push({
             source,
             target,
             prevSource,
             nextSource,
+            ...(contextKey ? { contextKey } : {}),
             langPair,
             origin: label,
             srcWordCount: countWords(source),
@@ -793,6 +821,10 @@ export function generateTmxXml(entries) {
         }
         if (row.nextSource) {
             lines.push(`      <prop type="x-context-post">${escapeXml(row.nextSource)}</prop>`);
+        }
+        const ctxKey = normalizeTmContextKey(row.contextKey);
+        if (ctxKey) {
+            lines.push(`      <prop type="x-context-key">${escapeXml(ctxKey)}</prop>`);
         }
         lines.push(`      <tuv ${tuvAttrs(pair.sourceLang, row)}><seg>${escapeXml(row.source)}</seg></tuv>`);
         lines.push(`      <tuv ${tuvAttrs(pair.targetLang, row)}><seg>${escapeXml(row.target)}</seg></tuv>`);

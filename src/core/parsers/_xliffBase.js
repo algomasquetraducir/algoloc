@@ -57,6 +57,12 @@ export function parseXliffBase(xliffContent) {
 
     const fileEl = getXliffFileElement(tu, XLIFF_NS);
     const xliffFile = xliffFileLabelFromElement(fileEl);
+    const noteEls = tu.getElementsByTagNameNS(XLIFF_NS, 'note');
+    const comments = [];
+    for (let n = 0; n < noteEls.length; n++) {
+      const noteText = String(noteEls[n]?.textContent || '').trim();
+      if (noteText) comments.push(noteText);
+    }
 
     entries.push({
       msgid: sourceText,
@@ -66,7 +72,7 @@ export function parseXliffBase(xliffContent) {
       xliffSourceTagTable: sourceEl ? buildXliffSourceTagTable(sourceEl, XLIFF_NS) : {},
       isHeader: false,
       importFuzzy: false,
-      comments: [],
+      comments,
       sourceLang,
       targetLang,
       sentenceSegments: [{

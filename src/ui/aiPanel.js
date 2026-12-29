@@ -5,10 +5,13 @@
 // - Connected: live RAM status (when active), project setup, pre-translate
 //   (deep-reasoning toggle hidden on WebGPU), retry failed segments, and Voice card.
 
-import { t } from '../core/i18n.js';
+import { t, tp } from '../core/i18n.js';
 import { getState } from '../core/state.js';
+import { getDb } from '../core/db.js';
+import { getDefaultLangPair } from '../core/langDefaults.js';
 import {
     getAiBaseUrl,
+    getAiCredentials,
     getAiModel,
     getAiProvider,
     getAiBatchDeepReasoning,
@@ -18,6 +21,13 @@ import {
     setAiConnected,
     isAiReady
 } from '../core/aiSettings.js';
+import { sendChat } from '../core/ai/providers/registry.js';
+import {
+    sampleDocumentForContextBrief,
+    buildContextBriefPrompt,
+    cleanContextBriefDraft,
+    mergeContextBriefIntoNotes
+} from '../core/ai/contextBrief.js';
 import { getLocalAiServerLabel } from '../core/ai/providers/lmstudio.js';
 import {
     WEBGPU_DEFAULT_MODEL,
@@ -36,6 +46,7 @@ import {
 } from '../core/localModelStorage.js';
 import { getFriendlyModelLabel, getShortProviderLabel } from '../core/ai/modelCatalog.js';
 import {
+    fetchProjectSegments,
     getProjectAiPreferences,
     patchProjectAiPreferences
 } from '../core/projectStore.js';
@@ -62,7 +73,7 @@ import {
     applyAiCandidateAtIndex as applySuggestionAtIndex
 } from './aiSuggestionBox.js';
 import { openLmStudioModal } from './lmStudioModal.js';
-import { el, createInfoHintButton } from './aiDomHelpers.js';
+import { el, createInfoHintButton, createAiBusySpinner } from './aiDomHelpers.js';
 import { refreshEditorShortcutTooltips } from './shortcutTooltips.js';
 import { isVoiceSupportedOrigin } from '../core/voice/voicePrefs.js';
 import { showToast } from './toast.js';
@@ -113,6 +124,24 @@ let downloadState = {
 let downloadAbort = null;
 let probeGen = 0;
 
+/** @type {{ status: 'idle'|'loading'|'ready'|'error', draft: string, sampleCount: number, error: string }} */
+let briefState = {
+    status: 'idle',
+    draft: '',
+    sampleCount: 0,
+    error: ''
+};
+/** @type {AbortController|null} */
+let briefAbort = null;
+
+function resetBriefState() {
+    if (briefAbort) {
+        briefAbort.abort();
+        briefAbort = null;
+    }
+    briefState = { status: 'idle', draft: '', sampleCount: 0, error: '' };
+}
+
 /**
  * Refreshes the AI tab body from current connection + project state.
  */
@@ -125,6 +154,7 @@ export function refreshAiPanel() {
         preservedProjectInstructions = null;
         prefsCache = {};
         lastProjectId = currentProjectId;
+        resetBriefState();
     } else {
         const existingNotes = document.getElementById('ai-project-instructions');
         if (existingNotes instanceof HTMLTextAreaElement) {
@@ -235,6 +265,28 @@ export function initAiPanel() {
             void handlePretranslateClick();
             return;
         }
+        if (target.closest('[data-ai-action="draft-brief"]')) {
+            void handleDraftContextBrief();
+            return;
+        }
+        if (target.closest('[data-ai-action="brief-cancel"]')) {
+            resetBriefState();
+            renderBriefHost();
+            return;
+        }
+        if (target.closest('[data-ai-action="brief-discard"]')) {
+            resetBriefState();
+            renderBriefHost();
+            return;
+        }
+        if (target.closest('[data-ai-action="brief-apply-replace"]')) {
+            void applyContextBrief('replace');
+            return;
+        }
+        if (target.closest('[data-ai-action="brief-apply-append"]')) {
+            void applyContextBrief('append');
+            return;
+        }
         if (target.closest('[data-ai-action="job-pause"]')) {
             pausePretranslateJob();
             void refreshJobBlock();
@@ -272,6 +324,13 @@ export function initAiPanel() {
                 const input = card.querySelector('input[type="radio"]');
                 card.classList.toggle('is-selected', Boolean(input instanceof HTMLInputElement && input.checked));
             });
+        }
+    });
+
+    panel?.addEventListener('input', (event) => {
+        const target = event.target;
+        if (target instanceof HTMLTextAreaElement && target.id === 'ai-brief-preview') {
+            briefState.draft = target.value;
         }
     });
 
@@ -718,6 +777,7 @@ async function handleUnloadWebGpu() {
 async function handleDisconnectAi() {
     if (!isAiReady()) return;
 
+    resetBriefState();
     await unloadWebGpuEngine();
     setAiConnected(false);
     closeSuggestionBox();
@@ -883,11 +943,17 @@ async function refreshJobBlock() {
     host.replaceChildren();
 
     const snap = await getPretranslateProgressSnapshot();
+    const locked = isCurrentAiJobLocked();
     const preBtn = document.getElementById('ai-pretranslate-btn');
     if (preBtn instanceof HTMLButtonElement) {
-        const locked = isCurrentAiJobLocked();
         preBtn.disabled = locked;
         preBtn.toggleAttribute('aria-disabled', locked);
+    }
+    const briefBtn = document.getElementById('ai-draft-brief-btn');
+    if (briefBtn instanceof HTMLButtonElement) {
+        const disableBrief = locked || briefState.status === 'loading';
+        briefBtn.disabled = disableBrief;
+        briefBtn.toggleAttribute('aria-disabled', disableBrief);
     }
 
     if (isCurrentAiJobLocked()) return;
@@ -925,9 +991,25 @@ function jobBtn(action, label, className) {
 function buildInstructionsBlock() {
     const wrap = el('section', 'ai-project-setup');
 
+    const header = el('div', 'ai-project-notes-header');
     const instrLabel = el('label', 'ai-project-notes-label', t('ai_project_notes_label'));
     instrLabel.setAttribute('for', 'ai-project-instructions');
-    wrap.appendChild(instrLabel);
+    header.appendChild(instrLabel);
+
+    const briefBtn = document.createElement('button');
+    briefBtn.type = 'button';
+    briefBtn.id = 'ai-draft-brief-btn';
+    briefBtn.className = 'ai-brief-trigger';
+    briefBtn.dataset.aiAction = 'draft-brief';
+    briefBtn.textContent = t('ai_brief_draft_btn');
+    const briefTip = t('ai_brief_draft_tooltip');
+    briefBtn.setAttribute('data-tooltip', briefTip);
+    const disableBrief = isCurrentAiJobLocked() || briefState.status === 'loading';
+    briefBtn.disabled = disableBrief;
+    if (disableBrief) briefBtn.setAttribute('aria-disabled', 'true');
+    header.appendChild(briefBtn);
+
+    wrap.appendChild(header);
 
     const textarea = document.createElement('textarea');
     textarea.id = 'ai-project-instructions';
@@ -937,7 +1019,257 @@ function buildInstructionsBlock() {
     textarea.placeholder = t('ai_project_instructions_placeholder');
     wrap.appendChild(textarea);
 
+    const briefHost = el('div', 'ai-brief-host');
+    briefHost.id = 'ai-brief-host';
+    wrap.appendChild(briefHost);
+    queueMicrotask(() => renderBriefHost());
+
     return wrap;
+}
+
+function renderBriefHost() {
+    const host = document.getElementById('ai-brief-host');
+    if (!host) return;
+    host.replaceChildren();
+
+    const briefBtn = document.getElementById('ai-draft-brief-btn');
+    if (briefBtn instanceof HTMLButtonElement) {
+        const disableBrief = isCurrentAiJobLocked() || briefState.status === 'loading';
+        briefBtn.disabled = disableBrief;
+        briefBtn.toggleAttribute('aria-disabled', disableBrief);
+    }
+
+    if (briefState.status === 'idle') {
+        host.hidden = true;
+        return;
+    }
+    host.hidden = false;
+
+    if (briefState.status === 'loading') {
+        const card = el('div', 'ai-brief-card is-loading');
+        const statusRow = el('div', 'ai-brief-status-row');
+        statusRow.appendChild(createAiBusySpinner());
+        const statusText = el('span', 'ai-brief-status-text', t('ai_brief_loading'));
+        statusText.setAttribute('role', 'status');
+        statusText.setAttribute('aria-live', 'polite');
+        statusRow.appendChild(statusText);
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'ai-brief-action-btn';
+        cancelBtn.dataset.aiAction = 'brief-cancel';
+        cancelBtn.textContent = t('cancel_button');
+
+        card.append(statusRow, cancelBtn);
+        host.appendChild(card);
+        return;
+    }
+
+    if (briefState.status === 'error') {
+        const card = el('div', 'ai-brief-card is-error');
+        const err = el('p', 'ai-inline-error ai-brief-error-text', briefState.error || t('ai_brief_error_failed'));
+        err.setAttribute('role', 'alert');
+
+        const actions = el('div', 'ai-brief-actions');
+        const retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'ai-brief-action-btn';
+        retryBtn.dataset.aiAction = 'draft-brief';
+        retryBtn.textContent = t('ai_brief_retry_btn');
+
+        const discardBtn = document.createElement('button');
+        discardBtn.type = 'button';
+        discardBtn.className = 'ai-brief-action-btn';
+        discardBtn.dataset.aiAction = 'brief-discard';
+        discardBtn.textContent = t('ai_brief_discard_btn');
+
+        actions.append(retryBtn, discardBtn);
+        card.append(err, actions);
+        host.appendChild(card);
+        return;
+    }
+
+    // status === 'ready'
+    const card = el('div', 'ai-brief-card');
+    const head = el('div', 'ai-brief-card-head');
+    head.appendChild(el('span', 'ai-brief-card-title', t('ai_brief_preview_title')));
+    if (briefState.sampleCount > 0) {
+        head.appendChild(
+            el(
+                'span',
+                'ai-brief-card-meta',
+                tp('ai_brief_sample_count', briefState.sampleCount, { count: briefState.sampleCount })
+            )
+        );
+    }
+
+    const preview = document.createElement('textarea');
+    preview.id = 'ai-brief-preview';
+    preview.className = 'ai-brief-preview-input';
+    preview.rows = 5;
+    preview.value = briefState.draft;
+    preview.setAttribute('aria-label', t('ai_brief_preview_aria'));
+
+    const existingNotes = document.getElementById('ai-project-instructions');
+    const hasExistingNotes = Boolean(
+        existingNotes instanceof HTMLTextAreaElement && existingNotes.value.trim()
+    );
+
+    const actions = el('div', 'ai-brief-actions');
+    if (hasExistingNotes) {
+        const appendBtn = document.createElement('button');
+        appendBtn.type = 'button';
+        appendBtn.className = 'ai-brief-action-btn is-primary';
+        appendBtn.dataset.aiAction = 'brief-apply-append';
+        appendBtn.textContent = t('ai_brief_append_btn');
+
+        const replaceBtn = document.createElement('button');
+        replaceBtn.type = 'button';
+        replaceBtn.className = 'ai-brief-action-btn';
+        replaceBtn.dataset.aiAction = 'brief-apply-replace';
+        replaceBtn.textContent = t('ai_brief_replace_btn');
+
+        actions.append(appendBtn, replaceBtn);
+    } else {
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button';
+        useBtn.className = 'ai-brief-action-btn is-primary';
+        useBtn.dataset.aiAction = 'brief-apply-replace';
+        useBtn.textContent = t('ai_brief_use_btn');
+        actions.appendChild(useBtn);
+    }
+
+    const discardBtn = document.createElement('button');
+    discardBtn.type = 'button';
+    discardBtn.className = 'ai-brief-action-btn';
+    discardBtn.dataset.aiAction = 'brief-discard';
+    discardBtn.textContent = t('ai_brief_discard_btn');
+    actions.appendChild(discardBtn);
+
+    card.append(head, preview, actions);
+    host.appendChild(card);
+}
+
+async function handleDraftContextBrief() {
+    if (!isAiReady() || isCurrentAiJobLocked() || briefState.status === 'loading') return;
+    const projectId = getState('currentProjectId');
+    if (!projectId) return;
+
+    resetBriefState();
+    briefAbort = new AbortController();
+    const signal = briefAbort.signal;
+    briefState = { status: 'loading', draft: '', sampleCount: 0, error: '' };
+    renderBriefHost();
+
+    try {
+        const [project, segments] = await Promise.all([
+            getDb().projects.get(projectId),
+            fetchProjectSegments(projectId)
+        ]);
+        if (signal.aborted || projectId !== getState('currentProjectId')) return;
+
+        const defaults = getDefaultLangPair();
+        const liveBlocks = getState('documentBlocks');
+        const documentBlocks = Array.isArray(liveBlocks) && liveBlocks.length
+            ? liveBlocks
+            : project?.documentBlocks || [];
+
+        const sample = sampleDocumentForContextBrief({
+            fileName: project?.fileName || getState('currentFileName') || '',
+            format: project?.format || getState('currentFileType') || '',
+            sourceLang: project?.sourceLang || defaults.sourceLang,
+            targetLang: project?.targetLang || defaults.targetLang,
+            segments,
+            documentBlocks
+        });
+
+        if (!sample.sampledSegments.length) {
+            briefState = { status: 'error', draft: '', sampleCount: 0, error: t('ai_brief_error_empty_file') };
+            renderBriefHost();
+            return;
+        }
+
+        const providerId = getAiProvider();
+        const creds = getAiCredentials(providerId);
+        const uiLang = document.documentElement.lang || 'en';
+        const prompt = buildContextBriefPrompt({
+            sample,
+            uiLang,
+            model: creds.model
+        });
+
+        const response = await sendChat(providerId, creds, {
+            messages: prompt.messages,
+            model: creds.model,
+            temperature: 0.25,
+            signal
+        });
+        if (signal.aborted || projectId !== getState('currentProjectId')) return;
+
+        const cleaned = cleanContextBriefDraft(String(response?.text ?? ''));
+        if (!cleaned) {
+            briefState = { status: 'error', draft: '', sampleCount: sample.sampledSegments.length, error: t('ai_brief_error_failed') };
+            renderBriefHost();
+            return;
+        }
+
+        briefAbort = null;
+        briefState = {
+            status: 'ready',
+            draft: cleaned,
+            sampleCount: sample.sampledSegments.length,
+            error: ''
+        };
+        renderBriefHost();
+        const preview = document.getElementById('ai-brief-preview');
+        if (preview instanceof HTMLTextAreaElement) {
+            preview.scrollTop = 0;
+            preview.focus({ preventScroll: true });
+            preview.setSelectionRange(0, 0);
+            preview.scrollTop = 0;
+        }
+    } catch (err) {
+        if (signal.aborted || err?.name === 'AbortError' || projectId !== getState('currentProjectId')) {
+            return;
+        }
+        briefAbort = null;
+        briefState = {
+            status: 'error',
+            draft: '',
+            sampleCount: 0,
+            error: t('ai_brief_error_failed')
+        };
+        renderBriefHost();
+    }
+}
+
+async function applyContextBrief(mode) {
+    const preview = document.getElementById('ai-brief-preview');
+    const draft = (preview instanceof HTMLTextAreaElement ? preview.value : briefState.draft).trim();
+    if (!draft) {
+        resetBriefState();
+        renderBriefHost();
+        return;
+    }
+
+    const notes = document.getElementById('ai-project-instructions');
+    const existing = notes instanceof HTMLTextAreaElement
+        ? notes.value
+        : prefsCache.projectInstructions || '';
+    const nextValue = mergeContextBriefIntoNotes(existing, draft, mode);
+
+    if (notes instanceof HTMLTextAreaElement) {
+        notes.value = nextValue;
+    }
+    preservedProjectInstructions = nextValue;
+    await savePrefs({ projectInstructions: nextValue });
+
+    resetBriefState();
+    renderBriefHost();
+    if (notes instanceof HTMLTextAreaElement) {
+        notes.focus();
+    }
+    showToast(t('ai_brief_applied_toast'), { durationMs: 2600 });
 }
 
 async function flushLiveProjectNotes() {
