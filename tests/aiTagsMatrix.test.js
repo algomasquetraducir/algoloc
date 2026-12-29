@@ -368,5 +368,90 @@ console.log('\naiTagsMatrix — placeholder typo normalization & cross-format re
     assert(!loneBracketPo.ok && loneBracketPo.issues.some((i) => i.code === 'placeholder'), 'lone half-bracket inside valid tags is rejected');
 }
 
+console.log('\naiTagsMatrix — target-only custom game tags from Notes for AI');
+{
+    const genderNotes = 'For gendered player nouns in Spanish, use <startGender>@M...@F...@N...<endGender>.';
+    const validGender = validateAiCandidate({
+        source: 'Welcome, warrior!',
+        candidate: '¡Te damos la bienvenida, <startGender>@Mguerrero@Fguerrera@Nguerrere<endGender>!',
+        profile: PO_TAG_PROFILE,
+        projectInstructions: genderNotes
+    });
+    assert(validGender.ok, 'target-only <startGender>...<endGender> passes when explicitly requested in Notes');
+
+    const unrequestedGender = validateAiCandidate({
+        source: 'Welcome, warrior!',
+        candidate: '¡Te damos la bienvenida, <startGender>@Mguerrero@Fguerrera@Nguerrere<endGender>!',
+        profile: PO_TAG_PROFILE
+    });
+    assert(!unrequestedGender.ok, 'unrequested <startGender>...<endGender> is rejected on normal segments');
+
+    const unclosedGender = validateAiCandidate({
+        source: 'Welcome, warrior!',
+        candidate: '¡Bienvenido, <startGender>@Mguerrero@Fguerrera!',
+        profile: PO_TAG_PROFILE,
+        projectInstructions: genderNotes
+    });
+    assert(!unclosedGender.ok && unclosedGender.issues.some((i) => i.code === 'tag_integrity'), 'unclosed <startGender> is rejected');
+
+    const reversedGender = validateAiCandidate({
+        source: 'Welcome, warrior!',
+        candidate: '¡Bienvenido, <endGender>@Mguerrero<startGender>!',
+        profile: PO_TAG_PROFILE,
+        projectInstructions: genderNotes
+    });
+    assert(!reversedGender.ok && reversedGender.issues.some((i) => i.code === 'tag_integrity'), 'reversed <endGender>...<startGender> is rejected');
+
+    const emptyGender = validateAiCandidate({
+        source: 'Welcome, warrior!',
+        candidate: '¡Bienvenido, <startGender><endGender>!',
+        profile: PO_TAG_PROFILE,
+        projectInstructions: genderNotes
+    });
+    assert(!emptyGender.ok && emptyGender.issues.some((i) => i.code === 'empty_tag_pair'), 'empty <startGender><endGender> is rejected');
+
+    const taggedSrcWithGender = validateAiCandidate({
+        source: 'Welcome, <color=gold>{name}</color>!',
+        candidate: '¡Hola, <color=gold>{name}</color> <startGender>@Mamigo@Famiga@Namigue<endGender>!',
+        profile: PO_TAG_PROFILE,
+        projectInstructions: genderNotes
+    });
+    assert(taggedSrcWithGender.ok, 'custom target-only tags coexist with required source tags');
+
+    const droppedSrcWithGender = validateAiCandidate({
+        source: 'Welcome, <color=gold>{name}</color>!',
+        candidate: '¡Hola, <startGender>@Mamigo@Famiga@Namigue<endGender>!',
+        profile: PO_TAG_PROFILE,
+        projectInstructions: genderNotes
+    });
+    assert(!droppedSrcWithGender.ok, 'dropping source tag still fails even when Notes allow custom tags');
+
+    const pairedCustomNotes = 'Wrap gender-neutral labels in <gender>...</gender>.';
+    const validPairedCustom = validateAiCandidate({
+        source: 'Ready!',
+        candidate: '¡<gender>Listo/a</gender>!',
+        profile: PO_TAG_PROFILE,
+        projectInstructions: pairedCustomNotes
+    });
+    assert(validPairedCustom.ok, 'standard paired custom tag <gender>...</gender> from Notes passes');
+
+    const negatedNotes = 'Never use <foo> or <bar>. Use <startGender> and <endGender>.';
+    const rejectedNegated = validateAiCandidate({
+        source: 'Hello',
+        candidate: 'Hola <foo>',
+        profile: PO_TAG_PROFILE,
+        projectInstructions: negatedNotes
+    });
+    assert(!rejectedNegated.ok, 'negated tag in Notes ("Never use <foo>") stays rejected');
+
+    const strayWithNotes = validateAiCandidate({
+        source: 'Hello',
+        candidate: 'Hola <startGender>@Ma@Fa<endGender> \u27E6LVTAG0\u27E7',
+        profile: PO_TAG_PROFILE,
+        projectInstructions: genderNotes
+    });
+    assert(!strayWithNotes.ok && strayWithNotes.issues.some((i) => i.code === 'placeholder'), 'stray LVTAG remains rejected even with Notes custom tags');
+}
+
 console.log(`\n${passed}/${passed + failed} passed${failed ? `, ${failed} failed` : ''}\n`);
 if (failed > 0) process.exit(1);

@@ -79,7 +79,10 @@ import {
     maybeUnvalidateOnEdit,
     captureValidatedTargetPlain,
     applyAiDraftDatasets,
+    buildAiBadgeButtonHtml,
     refreshAiDraftBadge,
+    refreshOpenAiDiffPanel,
+    toggleAiDiffPanel,
     resolveSegmentStatusText,
     syncSegmentStatusA11y
 } from './segmentInsert.js';
@@ -641,17 +644,15 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
         (Boolean(seg.aiMeta?.userEdited) ||
             (seg.aiMeta?.generatedTarget !== undefined &&
                 targetPlain !== String(seg.aiMeta.generatedTarget)));
-    // AI uses the Fuzzy-corner slot in the status column (not target meta).
-    const aiBadgeAria = validated
-        ? (aiEdited ? t('editor_ai_draft_badge_validated_edited_aria') : t('editor_ai_draft_badge_validated_aria'))
-        : (aiEdited ? t('editor_ai_draft_badge_edited_aria') : t('editor_ai_draft_badge_aria'));
-    const aiCornerClasses = [
-        'ai-draft-corner',
-        aiEdited ? 'is-edited' : '',
-        validated ? 'is-validated' : ''
-    ].filter(Boolean).join(' ');
+    const hasAiOriginal = seg.aiMeta?.generatedTarget !== undefined;
     const aiCornerHtml = seg.aiDraft
-        ? `<div class="${aiCornerClasses}" title="${escapeHtml(aiBadgeAria)}" aria-label="${escapeHtml(aiBadgeAria)}">${escapeHtml(t('editor_ai_draft_badge'))}</div>`
+        ? buildAiBadgeButtonHtml({
+            segmentId: seg.id,
+            edited: aiEdited,
+            validated,
+            expanded: false,
+            hasOriginal: hasAiOriginal
+        })
         : '';
     // Only AI in that corner when an AI draft is present (hide import Fuzzy).
     const fuzzyForStatus = seg.aiDraft ? '' : importFuzzyBadge;
@@ -1053,6 +1054,7 @@ async function toggleSegmentValidation(row) {
         checkIcon?.classList.remove('validated');
         validateBtn?.setAttribute('aria-pressed', 'false');
         syncSegmentStatusA11y(row);
+        refreshAiDraftBadge(row);
 
         showAutosaveSaving();
 
@@ -1349,6 +1351,10 @@ export function bindEditorContainerEvents() {
                 targetBox.setAttribute('aria-label', t('editor_target_textbox_aria', { num: displayId }));
             }
             syncSegmentStatusA11y(row);
+            if (row.dataset.aiDraft === 'true') {
+                refreshAiDraftBadge(row);
+                refreshOpenAiDiffPanel(row);
+            }
         });
         rerenderAllSegmentTags();
         void refreshActiveSegmentGlossaryHighlights();
@@ -1626,6 +1632,19 @@ export function bindEditorContainerEvents() {
     });
 
     container.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            const diffPanel = eventTargetElement(event.target)?.closest('[data-ai-diff-panel]');
+            if (diffPanel) {
+                event.preventDefault();
+                event.stopPropagation();
+                const row = diffPanel.closest('.segment-row');
+                if (row) {
+                    toggleAiDiffPanel(row, false);
+                    row.querySelector('[data-action="toggle-ai-diff"]')?.focus();
+                }
+                return;
+            }
+        }
         const noteInput = eventTargetElement(event.target)?.closest('[data-note-input]');
         if (noteInput && event.ctrlKey && event.key === 'Enter') {
             event.preventDefault();
@@ -1646,6 +1665,21 @@ export function bindEditorContainerEvents() {
         if (!row) return;
 
         const action = actionEl.dataset.action;
+
+        if (action === 'toggle-ai-diff') {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleAiDiffPanel(row);
+            return;
+        }
+
+        if (action === 'close-ai-diff') {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleAiDiffPanel(row, false);
+            row.querySelector('[data-action="toggle-ai-diff"]')?.focus();
+            return;
+        }
 
         if (action === 'toggle-validate') {
             event.preventDefault();

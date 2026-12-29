@@ -121,7 +121,9 @@ export async function gatherSegmentAiContext(input) {
     const { found } = findTermsInSource(glossaryFiltered, source, { sourceLang });
     const glossaryHits = found.map((entry) => ({
         term: entry.term,
-        target: entry.target || ''
+        target: entry.target || '',
+        definition: entry.definition || '',
+        notes: entry.notes || ''
     }));
 
     const preset = getInstructionPreset(prefs.stylePreset);
@@ -277,7 +279,8 @@ export async function runSegmentAi(options) {
             source,
             candidate: responseText,
             placeholderMap: promptForAttempt.placeholderMap,
-            profile: gathered.profile
+            profile: gathered.profile,
+            projectInstructions: gathered.pack.projectInstructions
         });
         candidates = [
             {
@@ -459,7 +462,13 @@ export async function runSegmentRewrite(options) {
             return { ok: false, errorKey: 'ai_assist_empty_reply', text: '', issues: [], aiMeta };
         }
 
-        const validated = validatePlainOrMasked(source, responseText, built.placeholderMap, gathered.profile);
+        const validated = validatePlainOrMasked(
+            source,
+            responseText,
+            built.placeholderMap,
+            gathered.profile,
+            gathered.pack.projectInstructions
+        );
         lastValidated = validated;
         if (validated.ok) {
             return {
@@ -628,7 +637,8 @@ export async function runSegmentVoiceEdit(options) {
             currentTarget,
             responseText,
             built.placeholderMap,
-            gathered.profile
+            gathered.profile,
+            gathered.pack.projectInstructions
         );
         lastValidated = validated;
 
@@ -774,11 +784,11 @@ function failResult(errorKey, errorDetail) {
     };
 }
 
-function validatePlainOrMasked(source, candidate, placeholderMap, profile) {
+function validatePlainOrMasked(source, candidate, placeholderMap, profile, projectInstructions = '') {
     if (placeholderMap?.size && /\u27E6LVTAG\d+\u27E7/.test(candidate)) {
-        return validateAiCandidate({ source, candidate, placeholderMap, profile });
+        return validateAiCandidate({ source, candidate, placeholderMap, profile, projectInstructions });
     }
-    return validateAiCandidate({ source, candidate, profile });
+    return validateAiCandidate({ source, candidate, profile, projectInstructions });
 }
 
 export { updateSegmentTarget, writeTargetToDocumentBlocks };

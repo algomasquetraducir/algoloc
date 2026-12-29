@@ -13,7 +13,16 @@ const LISTS = {
         'would', 'could', 'might', 'must', 'shall', 'of', 'as', 'that', 'this', 'these', 'those',
         'it', 'its', 'you', 'your', 'yours', 'he', 'him', 'his', 'she', 'her', 'hers', 'we', 'us',
         'our', 'ours', 'they', 'them', 'their', 'theirs', 'what', 'which', 'who', 'whom', 'whose',
-        'where', 'why', 'how', 'also', 'into', 'onto'
+        'where', 'why', 'how', 'also', 'into', 'onto', 'like', 'whenever', 'wherever', 'whatever',
+        'whoever', 'anytime', 'anywhere', 'anything', 'anyone', 'anybody', 'everything', 'everyone',
+        'everywhere', 'nothing', 'nobody', 'nowhere', 'something', 'someone', 'somewhere',
+        'automatically', 'manually', 'still', 'even', 'ever', 'never', 'always', 'often',
+        'usually', 'already', 'yet', 'without', 'within', 'across', 'around', 'along', 'since',
+        'until', 'while', 'whether', 'though', 'although', 'because', 'instead', 'another',
+        'every', 'either', 'neither', 'much', 'many', 'enough', 'however', 'therefore',
+        'otherwise', 'besides', 'almost', 'really', 'actually', 'simply', 'easily', 'quickly',
+        'directly', 'keep', 'keeps', 'kept', 'stay', 'stays', 'stayed', 'click', 'clicks',
+        'clicking', 'press', 'presses', 'pressing', 'ctrl', 'cmd'
     ],
     es: [
         'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'y', 'o', 'pero', 'si', 'no', 'ni',
@@ -26,7 +35,11 @@ const LISTS = {
         'sus', 'mis', 'tus', 'es', 'son', 'era', 'eran', 'fue', 'fueron', 'ser', 'estar', 'está',
         'están', 'estaba', 'estaban', 'hay', 'haber', 'ha', 'han', 'había', 'más', 'menos', 'muy',
         'también', 'ya', 'aún', 'aun', 'solo', 'sólo', 'todo', 'toda', 'todos', 'todas', 'otro',
-        'otra', 'otros', 'otras', 'mismo', 'misma', 'cada', 'alguno', 'alguna', 'algunos', 'algunas'
+        'otra', 'otros', 'otras', 'mismo', 'misma', 'cada', 'alguno', 'alguna', 'algunos', 'algunas',
+        'siempre', 'nunca', 'casi', 'todavía', 'luego', 'después', 'antes', 'mientras', 'aunque',
+        'porque', 'además', 'entonces', 'ahora', 'aquí', 'allí', 'ahí', 'algo', 'nada', 'nadie',
+        'alguien', 'cualquier', 'cualquiera', 'automáticamente', 'pulsa', 'pulsar', 'haz', 'clic',
+        'ctrl', 'cmd'
     ],
     fr: [
         'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'et', 'ou', 'mais', 'si', 'ne', 'pas',

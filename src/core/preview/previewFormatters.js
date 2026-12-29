@@ -255,8 +255,9 @@ function buildHtmlPreviewFromRaw({
             if (html) {
                 mapItem.node.innerHTML = html;
                 // Re-attach alt metadata on any nested <img> recreated by innerHTML.
-                mapItem.node.querySelectorAll('img').forEach((img) => {
-                    const matched = altLinks.find((item) => item.owner === mapItem.node);
+                const ownerAlts = altLinks.filter((item) => item.owner === mapItem.node);
+                mapItem.node.querySelectorAll('img').forEach((img, imgIdx) => {
+                    const matched = ownerAlts[imgIdx];
                     if (matched) {
                         img.setAttribute('data-al-alt-block', String(matched.entryIdx));
                         img.setAttribute('data-al-alt-text', matched.altText);

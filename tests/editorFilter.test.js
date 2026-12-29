@@ -2,8 +2,12 @@
 import {
     textContains,
     replaceAllInText,
+    replaceAllOutsideTags,
     segmentMatchesFilters,
-    QA_ISSUES_VIEW_FILTER
+    QA_ISSUES_VIEW_FILTER,
+    AI_DRAFTS_VIEW_FILTER,
+    AI_UNTOUCHED_VIEW_FILTER,
+    AI_EDITED_VIEW_FILTER
 } from '../src/core/editorFilterUtils.js';
 
 let passed = 0;
@@ -160,6 +164,52 @@ assertEqual(
     ),
     false,
     'qa_issues hides segment without issue'
+);
+
+console.log('\nsegmentMatchesFilters — AI triage filters');
+const aiUntouched = { ...base, validated: false, aiDraft: true, aiUserEdited: false };
+const aiEdited = { ...base, validated: true, aiDraft: true, aiUserEdited: true };
+assertEqual(
+    segmentMatchesFilters(aiUntouched, { query: '', searchSource: true, searchTarget: true, viewFilter: AI_DRAFTS_VIEW_FILTER, caseSensitive: false }),
+    true,
+    'ai_drafts keeps untouched AI segment'
+);
+assertEqual(
+    segmentMatchesFilters(aiEdited, { query: '', searchSource: true, searchTarget: true, viewFilter: AI_DRAFTS_VIEW_FILTER, caseSensitive: false }),
+    true,
+    'ai_drafts keeps edited confirmed AI segment'
+);
+assertEqual(
+    segmentMatchesFilters(aiUntouched, { query: '', searchSource: true, searchTarget: true, viewFilter: AI_UNTOUCHED_VIEW_FILTER, caseSensitive: false }),
+    true,
+    'ai_untouched keeps untouched AI segment'
+);
+assertEqual(
+    segmentMatchesFilters(aiEdited, { query: '', searchSource: true, searchTarget: true, viewFilter: AI_UNTOUCHED_VIEW_FILTER, caseSensitive: false }),
+    false,
+    'ai_untouched hides edited AI segment'
+);
+assertEqual(
+    segmentMatchesFilters(aiEdited, { query: '', searchSource: true, searchTarget: true, viewFilter: AI_EDITED_VIEW_FILTER, caseSensitive: false }),
+    true,
+    'ai_edited keeps edited confirmed AI segment'
+);
+assertEqual(
+    segmentMatchesFilters(aiUntouched, { query: '', searchSource: true, searchTarget: true, viewFilter: AI_EDITED_VIEW_FILTER, caseSensitive: false }),
+    false,
+    'ai_edited hides untouched AI segment'
+);
+assertEqual(
+    segmentMatchesFilters(base, { query: '', searchSource: true, searchTarget: true, viewFilter: AI_EDITED_VIEW_FILTER, caseSensitive: false }),
+    false,
+    'ai_edited hides human-only segment'
+);
+
+console.log('\nreplaceAllOutsideTags');
+assertEqual(
+    replaceAllOutsideTags('Drink <color=red>red potion</color>', 'red', 'blue', false),
+    'Drink <color=red>blue potion</color>',
+    'replaceAllOutsideTags skips inline tag token text'
 );
 
 console.log(`\n────────────────────────────────────────\nEditor filter tests: ${passed}/${total} passed`);

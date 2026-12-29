@@ -747,8 +747,8 @@ export function openPreviewInSeparateWindow() {
   <div class="preview-bar">
     <div class="preview-bar-group">
       <div class="preview-mode-group" role="group">
-        <button type="button" class="preview-mode-btn" data-preview-mode="target"></button>
         <button type="button" class="preview-mode-btn" data-preview-mode="source"></button>
+        <button type="button" class="preview-mode-btn" data-preview-mode="target"></button>
         <button type="button" class="preview-mode-btn" data-preview-mode="both"></button>
       </div>
     </div>
@@ -942,6 +942,27 @@ export function initPreviewPanel() {
             attributeFilter: ['data-theme']
         });
     }
+
+    document.addEventListener('algoloc-language-changed', () => {
+        if (isDetachedOpen() && detachedWindow?.document) {
+            const pDoc = detachedWindow.document;
+            const btnTarget = pDoc.querySelector('[data-preview-mode="target"]');
+            const btnSource = pDoc.querySelector('[data-preview-mode="source"]');
+            const btnBoth = pDoc.querySelector('[data-preview-mode="both"]');
+            const btnDock = pDoc.getElementById('preview-dock-btn');
+            if (btnTarget) btnTarget.textContent = t('preview_mode_target');
+            if (btnSource) btnSource.textContent = t('preview_mode_source');
+            if (btnBoth) btnBoth.textContent = t('preview_mode_both');
+            if (btnDock) btnDock.textContent = `\u2199 ${t('preview_dock_btn')}`;
+            pDoc.documentElement.lang = document.documentElement.lang || 'en';
+            pDoc.title = t('preview_window_title', {
+                file: getState('currentFileName') || ''
+            });
+        }
+        if (isPreviewRenderingActive()) {
+            void renderPreview();
+        }
+    });
 
     window.addEventListener('beforeunload', () => {
         if (isDetachedOpen()) {

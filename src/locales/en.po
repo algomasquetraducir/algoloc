@@ -123,8 +123,8 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
-msgid "v2.3.1"
-msgstr "v2.3.1"
+msgid "v2.4.0"
+msgstr "v2.4.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -5509,3 +5509,136 @@ msgstr "Export anyway"
 msgctxt "shot_ai_toggle_tooltip"
 msgid "Show or hide local AI checks"
 msgstr "Show or hide local AI checks"
+
+#. Empty glossary card discovery button opening Manage on the Term extraction view.
+msgctxt "glossary_empty_extract_cta"
+msgid "Extract terms from this file"
+msgstr "Extract terms from this file"
+
+#. Optional button inside Manage Term extraction shown when View > Local AI is enabled.
+msgctxt "glossary_extract_ai_draft_btn"
+msgid "Draft targets with Local AI"
+msgstr "Draft targets with Local AI"
+
+#. Button label when specific empty rows are checked in Term extraction. Keep {count}.
+msgctxt "glossary_extract_ai_draft_selected_btn"
+msgid "Draft 1 target with Local AI"
+msgid_plural "Draft {count} targets with Local AI"
+msgstr[0] "Draft 1 target with Local AI"
+msgstr[1] "Draft {count} targets with Local AI"
+
+#. Summary count of editable targets currently filled by Local AI in Term extraction. Keep {count}.
+msgctxt "rw_extract_ai_drafts"
+msgid "1 AI draft"
+msgid_plural "{count} AI drafts"
+msgstr[0] "1 AI draft"
+msgstr[1] "{count} AI drafts"
+
+#. Tooltip explaining why Draft targets with Local AI is disabled when View > Local AI is on but no model is ready.
+msgctxt "glossary_extract_ai_draft_disabled_tip"
+msgid "Enable Local AI in the Local AI tab to draft target terms"
+msgstr "Enable Local AI in the Local AI tab to draft target terms"
+
+#. Progress line while Local AI drafts term extraction targets. Keep {done} and {total}.
+msgctxt "glossary_extract_ai_draft_busy"
+msgid "Drafting targets with Local AI ({done}/{total})…"
+msgstr "Drafting targets with Local AI ({done}/{total})…"
+
+#. Status line shown after Local AI fills editable target term drafts.
+msgctxt "glossary_extract_ai_draft_ready"
+msgid "Drafts filled for review. Nothing is saved until you click Add."
+msgstr "Drafts filled for review. Nothing is saved until you click Add."
+
+#. Status line shown if Local AI fails to draft term extraction targets.
+msgctxt "glossary_extract_ai_draft_failed"
+msgid "Could not draft targets with Local AI."
+msgstr "Could not draft targets with Local AI."
+
+#. Short label under a target input indicating it was drafted by Local AI.
+msgctxt "glossary_extract_ai_draft_hint"
+msgid "AI draft"
+msgstr "AI draft"
+
+#. Placeholder for the optional definition input in Term extraction.
+msgctxt "rw_extract_def_ph"
+msgid "Optional"
+msgstr "Optional"
+
+#. Label for the sort dropdown in Manage > Term extraction.
+msgctxt "rw_extract_sort_label"
+msgid "Sort"
+msgstr "Sort"
+
+#. Sort option in Term extraction: default relevance ranking.
+msgctxt "rw_extract_sort_relevance"
+msgid "Relevance"
+msgstr "Relevance"
+
+#. Sort option in Term extraction: order in which terms first appear in the file.
+msgctxt "rw_extract_sort_appearance"
+msgid "Order in file"
+msgstr "Order in file"
+
+#. Sort option in Term extraction: highest occurrence count first.
+msgctxt "rw_extract_sort_count"
+msgid "Most frequent"
+msgstr "Most frequent"
+
+#. View filter option for AI-assisted segments that still match the original AI suggestion. Keep {count}.
+msgctxt "editor_view_ai_untouched_count"
+msgid "AI untouched ({count})"
+msgid_plural "AI untouched ({count})"
+msgstr[0] "AI untouched ({count})"
+msgstr[1] "AI untouched ({count})"
+
+#. View filter option for AI-assisted segments edited by the translator. Keep {count}.
+msgctxt "editor_view_ai_edited_count"
+msgid "AI edited ({count})"
+msgid_plural "AI edited ({count})"
+msgstr[0] "AI edited ({count})"
+msgstr[1] "AI edited ({count})"
+
+#. Accessible tooltip hint appended to the clickable AI badge in the segment status column.
+msgctxt "editor_ai_badge_compare_hint"
+msgid "Click to compare with the original AI suggestion"
+msgstr "Click to compare with the original AI suggestion"
+
+#. Accessible label for the inline AI diff comparison drawer under a segment.
+msgctxt "editor_ai_diff_region_aria"
+msgid "Comparison with original AI suggestion"
+msgstr "Comparison with original AI suggestion"
+
+#. Header status when the current target differs from the original AI suggestion.
+msgctxt "editor_ai_diff_edited_title"
+msgid "Edited from AI suggestion"
+msgstr "Edited from AI suggestion"
+
+#. Header status when the current target matches the original AI suggestion.
+msgctxt "editor_ai_diff_untouched_title"
+msgid "Matches original AI suggestion"
+msgstr "Matches original AI suggestion"
+
+#. Quiet note shown inside the AI comparison drawer when no edits were made.
+msgctxt "editor_ai_diff_untouched_note"
+msgid "No edits have been made to the original AI suggestion."
+msgstr "No edits have been made to the original AI suggestion."
+
+#. Section label above the highlighted diff inside the AI comparison drawer.
+msgctxt "editor_ai_diff_changes_label"
+msgid "Changes"
+msgstr "Changes"
+
+#. Section label above the unmodified original AI suggestion inside the comparison drawer.
+msgctxt "editor_ai_diff_original_label"
+msgid "Original AI suggestion"
+msgstr "Original AI suggestion"
+
+#. Fallback message when a segment has an AI badge without a stored original suggestion.
+msgctxt "editor_ai_diff_missing_original"
+msgid "Original AI suggestion is not stored for this segment."
+msgstr "Original AI suggestion is not stored for this segment."
+
+#. Accessible label for the close button inside the inline AI comparison drawer.
+msgctxt "editor_ai_diff_close_aria"
+msgid "Close comparison"
+msgstr "Close comparison"

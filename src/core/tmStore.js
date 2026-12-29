@@ -261,6 +261,25 @@ export function stripInlineTags(text, profile = DEFAULT_TAG_PROFILE) {
 }
 
 /**
+ * Replaces recognized inline tags with a single space and collapses runs so
+ * searches like `"Press Continue"` match `Press<br/>Continue`.
+ * @param {string} text
+ * @param {import('./tags/tagProfiles.js').TagProfile} [profile]
+ * @returns {string}
+ */
+function stripInlineTagsSpaced(text, profile = DEFAULT_TAG_PROFILE) {
+    const source = String(text ?? '');
+    const tags = extractTags(source, profile);
+    if (tags.length === 0) return source;
+    let result = source;
+    for (let i = tags.length - 1; i >= 0; i -= 1) {
+        const tag = tags[i];
+        result = `${result.slice(0, tag.index)} ${result.slice(tag.index + tag.token.length)}`;
+    }
+    return result.replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Concordance search: substring in source or target (tags stripped), not segment fuzzy %.
  * @param {Array<object>} entries
  * @param {string} query
@@ -280,10 +299,21 @@ export function searchTmEntries(entries, query, langPair, { tagProfile = DEFAULT
             const targetRaw = String(entry.target || '');
             const sourcePlain = stripInlineTags(sourceRaw, tagProfile);
             const targetPlain = stripInlineTags(targetRaw, tagProfile);
-            const sourceHit = sourcePlain.toLowerCase().includes(lower) || sourceRaw.toLowerCase().includes(lower);
-            const targetHit = targetPlain.toLowerCase().includes(lower) || targetRaw.toLowerCase().includes(lower);
+            const sourceSpaced = stripInlineTagsSpaced(sourceRaw, tagProfile);
+            const targetSpaced = stripInlineTagsSpaced(targetRaw, tagProfile);
+            const sourceHit =
+                sourcePlain.toLowerCase().includes(lower) ||
+                sourceSpaced.toLowerCase().includes(lower) ||
+                sourceRaw.toLowerCase().includes(lower);
+            const targetHit =
+                targetPlain.toLowerCase().includes(lower) ||
+                targetSpaced.toLowerCase().includes(lower) ||
+                targetRaw.toLowerCase().includes(lower);
             if (!sourceHit && !targetHit) return null;
-            const sourceExact = sourcePlain.trim().toLowerCase() === lower || sourceRaw.trim().toLowerCase() === lower;
+            const sourceExact =
+                sourcePlain.trim().toLowerCase() === lower ||
+                sourceSpaced.toLowerCase() === lower ||
+                sourceRaw.trim().toLowerCase() === lower;
             return {
                 entry,
                 rank: sourceExact ? 2 : sourceHit ? 1 : 0

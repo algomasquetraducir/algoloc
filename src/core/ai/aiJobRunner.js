@@ -799,7 +799,12 @@ async function processAiBatch(jobId, batchItems, signal) {
         });
         for (const g of found) {
             if (!glossaryMap.has(g.term)) {
-                glossaryMap.set(g.term, { term: g.term, target: g.target || '' });
+                glossaryMap.set(g.term, {
+                    term: g.term,
+                    target: g.target || '',
+                    definition: g.definition || '',
+                    notes: g.notes || ''
+                });
             }
         }
         const ranked = rankTmMatches(
@@ -896,7 +901,8 @@ async function processAiBatch(jobId, batchItems, signal) {
             source,
             candidate: rawCandidate,
             placeholderMap: itemMap,
-            profile
+            profile,
+            projectInstructions: snap.projectInstructions || ''
         });
         if (!validated.ok) {
             const hint = buildValidationRetryHint(itemMap, validated.issues);
@@ -983,7 +989,12 @@ async function processAiItem(jobId, item, signal) {
     const { found } = findTermsInSource(glossaryFiltered, source, {
         sourceLang: job.sourceLang
     });
-    const glossaryHits = found.map((e) => ({ term: e.term, target: e.target || '' }));
+    const glossaryHits = found.map((e) => ({
+        term: e.term,
+        target: e.target || '',
+        definition: e.definition || '',
+        notes: e.notes || ''
+    }));
 
     const snap = job.settingsSnapshot || {};
     const preset = getInstructionPreset(snap.stylePreset);
@@ -1055,7 +1066,8 @@ async function processAiItem(jobId, item, signal) {
         source,
         candidate: responseText,
         placeholderMap: built.placeholderMap,
-        profile
+        profile,
+        projectInstructions: snap.projectInstructions || ''
     });
 
     if (!validated.ok) {

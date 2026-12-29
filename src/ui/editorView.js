@@ -235,6 +235,7 @@ export function hideEditorWorkspace() {
     document.getElementById('top-stats-area')?.classList.add('is-hidden');
     setRightPaneVisible(false);
     import('./resourceSearch.js').then((mod) => mod.closeResourceSearch()).catch(() => {});
+    import('./resourceWindow.js').then((mod) => mod.closeResourceWindow()).catch(() => {});
     import('./previewPanel.js').then((mod) => mod.teardownPreviewForWorkspaceExit()).catch(() => {});
     syncDropZoneCharacters(true);
     import('./projectRecents.js').then((mod) => mod.renderProjectRecents()).catch(() => {});

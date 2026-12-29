@@ -202,29 +202,51 @@ function groupByOrigin(entries) {
 }
 
 /**
- * Wraps case-insensitive query hits for concordance cards.
+ * Wraps case-insensitive query hits for concordance cards without matching
+ * inside inline tag tokens or placeholder strings.
  * @param {string} text
  * @param {string} query
  * @returns {string}
  */
-function highlightQueryHtml(text, query) {
-    const dict = new Map();
-    const source = maskTags(String(text ?? ''), dict);
+export function highlightQueryHtml(text, query) {
+    const raw = String(text ?? '');
+    const profile = getEditorTagProfile();
+    const tags = extractTags(raw, profile);
     const needle = String(query ?? '').trim();
-    if (!needle) return htmlWithChips(source, dict);
+    const escaped = needle ? needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+    const re = escaped ? new RegExp(escaped, 'gi') : null;
 
-    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(escaped, 'gi');
+    const highlightPlain = (slice) => {
+        if (!slice) return '';
+        if (!re) return escapeHtml(slice);
+        re.lastIndex = 0;
+        let out = '';
+        let last = 0;
+        let match;
+        while ((match = re.exec(slice)) !== null) {
+            out += escapeHtml(slice.slice(last, match.index));
+            out += `<mark class="tm-concordance-hit">${escapeHtml(match[0])}</mark>`;
+            last = match.index + match[0].length;
+            if (match[0].length === 0) re.lastIndex += 1;
+        }
+        return out + escapeHtml(slice.slice(last));
+    };
+
     let html = '';
-    let last = 0;
-    let match = re.exec(source);
-    while (match) {
-        html += htmlWithChips(source.slice(last, match.index), dict);
-        html += `<mark class="tm-concordance-hit">${htmlWithChips(match[0], dict)}</mark>`;
-        last = match.index + match[0].length;
-        match = re.exec(source);
+    let cursor = 0;
+    for (const tag of tags) {
+        if (tag.index > cursor) {
+            html += highlightPlain(raw.slice(cursor, tag.index));
+        }
+        html += renderInlineTokens(tag.token, profile, {
+            showSpaces: false,
+            buildChipAriaLabel: (tok, cls) => describeInlineToken(tok, cls, t)
+        });
+        cursor = tag.index + tag.token.length;
     }
-    html += htmlWithChips(source.slice(last), dict);
+    if (cursor < raw.length) {
+        html += highlightPlain(raw.slice(cursor));
+    }
     return html;
 }
 
