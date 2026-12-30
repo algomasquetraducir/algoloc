@@ -727,11 +727,35 @@ export function initEditorFilterUI() {
     const replaceInput = document.getElementById('editor-replace-input');
     const clearBtn = document.getElementById('editor-search-clear');
 
+    const SEARCH_DEBOUNCE_MS = 120;
+    let searchDebounceTimer = null;
+    const clearSearchDebounce = () => {
+        if (searchDebounceTimer) {
+            clearTimeout(searchDebounceTimer);
+            searchDebounceTimer = null;
+        }
+    };
+
     const onFilterChange = () => {
+        clearSearchDebounce();
         applyEditorFilters();
     };
 
+    const onSearchInput = () => {
+        syncClearFilterButton();
+        clearSearchDebounce();
+        if (!searchInput?.value) {
+            applyEditorFilters();
+            return;
+        }
+        searchDebounceTimer = setTimeout(() => {
+            searchDebounceTimer = null;
+            applyEditorFilters();
+        }, SEARCH_DEBOUNCE_MS);
+    };
+
     const onViewFilterChange = async () => {
+        clearSearchDebounce();
         if (viewFilter?.value === QA_ISSUES_VIEW_FILTER) {
             const countEl = document.getElementById('editor-sr-visible-count');
             if (countEl) {
@@ -744,7 +768,7 @@ export function initEditorFilterUI() {
         applyEditorFilters();
     };
 
-    searchInput?.addEventListener('input', onFilterChange);
+    searchInput?.addEventListener('input', onSearchInput);
     searchSource?.addEventListener('change', onFilterChange);
     searchTarget?.addEventListener('change', onFilterChange);
     searchCase?.addEventListener('change', onFilterChange);
@@ -794,6 +818,7 @@ export function initEditorFilterUI() {
     });
 
     clearBtn?.addEventListener('click', () => {
+        clearSearchDebounce();
         if (searchInput) {
             searchInput.value = '';
             searchInput.focus();

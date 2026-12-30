@@ -8,11 +8,12 @@ export function parseMxliffContent(content) {
   return parseXliffBase(content);
 }
 
-export function reconstructMxliff(entries, sourceLang, targetLang) {
+export function reconstructMxliff(entries, sourceLang, targetLang, originalXml = '') {
   return reconstructXliffBase(
     entries,
     sourceLang,
     targetLang,
-    `xmlns:m="${M_NS}"`
+    `xmlns:m="${M_NS}"`,
+    originalXml
   );
 }

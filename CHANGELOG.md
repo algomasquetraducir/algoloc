@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.7.0 · Ten new formats, safer exports, and faster files · December 29, 2026
+
+- **Ten new formats (38 total):** Added XLIFF 2.0, Android strings.xml, Apple `.xcstrings` and `.strings`, YAML, INI/CFG, game `.lng`, TSV, TOML, and Mozilla Fluent `.ftl`, all with Live Preview and `.algoloc` project bundles.
+- **Stronger round-trips and editable plurals:** Preserved original XML skeletons in place across XLIFF, SDLXLIFF, MXLIFF, MQXLIFF, and MQXLZ, added rich inline formatting in ODT and ODP, kept obsolete `#~` entries in PO exports, made PO and Qt `.ts` plural forms directly editable, and softened `Fuzzy` badges to a calm amber tone.
+- **Smarter tag protection for Local AI:** Protected printf placeholders such as `%1$s`, `%d`, and `%(name)s` across PO and Android files, recognized attributed opening tags in PO and Fluent catalogs, and allowed unchanged literal CLI placeholders such as `<dir>` without false rejections.
+- **Faster large files and tidier headers:** Deferred off-screen segment rendering, streamlined row setup, moved initial QA checks off the loading screen so big catalogs open smoothly, raised `Translation memory` and `Glossary` panel headings to match body text, and gave the autosave badge more breathing room.
+
 ## v2.6.0 · Safer bulk editing, regex, and batch AI rewrite · December 29, 2026
 
 - **Regex and previewed replacements:** Added a `Regex` option to the search bar that filters and replaces text outside inline tags with capture groups and safety checks. Clicking `Replace…` now opens a Before to After checkbox preview so no bulk edit is blind, with one-step `Ctrl+Z` undo.

@@ -1,45 +1,21 @@
 import { countWords } from '../utils/text.js';
-import { applyTargetsToRows, serializeCsvGrid } from '../spreadsheetColumns.js';
-
-function parseCsvLine(line) {
-  const result = [];
-  let current = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && i + 1 < line.length && line[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === ',' && !inQuotes) {
-      result.push(current.trim());
-      current = '';
-    } else {
-      current += ch;
-    }
-  }
-  result.push(current.trim());
-  return result;
-}
+import { joinSegmentTranslationsForExport } from '../segmentation.js';
+import { stripBom } from '../utils/xml.js';
+import { applyTargetsToRows, parseCsvRecords, serializeCsvGrid } from '../spreadsheetColumns.js';
 
 export function parseCsvContent(csvContent) {
-  const lines = csvContent.split(/\r?\n/);
+  const rows = parseCsvRecords(stripBom(csvContent), ',');
   const entries = [];
   let headerParsed = false;
   let keyCol = -1, sourceCol = -1, targetCol = -1;
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
+  for (const cols of rows) {
+    if (cols.length === 0 || (cols.length === 1 && !cols[0].trim())) continue;
 
-    const cols = parseCsvLine(line);
     if (!headerParsed) {
       headerParsed = true;
       cols.forEach((h, i) => {
-        const header = h.toLowerCase();
+        const header = h.trim().toLowerCase();
         if (header === 'key' || header === 'id' || header === 'msgctxt') keyCol = i;
         else if (header === 'source' || header === 'original' || header === 'msgid') sourceCol = i;
         else if (header === 'target' || header === 'translation' || header === 'msgstr') targetCol = i;
@@ -52,7 +28,7 @@ export function parseCsvContent(csvContent) {
     const sourceText = (cols[sourceCol] || '').trim();
     if (!sourceText) continue;
     const targetText = (targetCol >= 0 && targetCol < cols.length ? cols[targetCol] : '').trim();
-    const key = keyCol >= 0 && keyCol < cols.length ? cols[keyCol] : '';
+    const key = keyCol >= 0 && keyCol < cols.length ? cols[keyCol].trim() : '';
 
     entries.push({
       msgid: sourceText,
@@ -95,9 +71,11 @@ export function reconstructCsv(entries, grid = null) {
   entries.forEach(entry => {
     if (entry.isHeader) return;
     const key = entry.msgctxt || '';
-    const source = (entry.sentenceSegments || []).map(s => s.original).join(' ');
-    const target = (entry.sentenceSegments || []).map(s => s.translation).join(' ');
-    csv += `${escapeCsvField(key)},${escapeCsvField(source)},${escapeCsvField(target || '')}\n`;
+    const segs = entry.sentenceSegments || [];
+    const source = segs.map(s => s.original).join(' ');
+    const hasTranslation = segs.some(s => String(s.translation || '').trim() !== '');
+    const target = hasTranslation ? joinSegmentTranslationsForExport(segs) : '';
+    csv += `${escapeCsvField(key)},${escapeCsvField(source)},${escapeCsvField(target)}\n`;
   });
   return csv;
 }

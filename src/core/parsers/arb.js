@@ -1,17 +1,13 @@
 // src/core/parsers/arb.js
 import { countWords } from '../utils/text.js';
+import { joinSegmentTranslationsForExport } from '../segmentation.js';
+import { stripBom } from '../utils/xml.js';
 
 /**
  * Parses the content of an .arb (Flutter Application Resource Bundle) file
  * and converts it into AlgoLoc's internal state array.
- *
- * Each top-level key is either a translatable string (a plain string value)
- * or a metadata block (a key starting with '@'). Metadata blocks are
- * stored as the entry's comments. The special key '@@locale' is stored
- * as a comment too.
- *
- * ICU placeholders (e.g., {name}, {count, plural, ...}) inside the source
- * text are preserved as-is on the round-trip.
+ * Preserves full `@key` metadata blocks (including `placeholders`, `type`,
+ * and `description`) via `_arbMeta`.
  *
  * @param {string} content - The full string content of the .arb file.
  * @returns {Array<Object>} An array of translation entries.
@@ -19,7 +15,7 @@ import { countWords } from '../utils/text.js';
 export function parseArbContent(content) {
   let bundle;
   try {
-    bundle = JSON.parse(content);
+    bundle = JSON.parse(stripBom(content));
   } catch (err) {
     throw new Error(`Invalid ARB JSON: ${err.message}`);
   }
@@ -32,16 +28,13 @@ export function parseArbContent(content) {
   const keys = Object.keys(bundle).sort();
 
   for (const key of keys) {
-    // Skip metadata blocks — they describe a key, they are not translations.
     if (key.startsWith('@')) continue;
-    // The double-@ key is the file-level locale indicator.
     if (key === '@@locale') continue;
 
     const value = bundle[key];
     if (typeof value !== 'string') continue;
     if (!value) continue;
 
-    // Build comments from the matching metadata block + the locale indicator.
     const metaKey = `@${key}`;
     const meta = bundle[metaKey];
     const comments = [];
@@ -59,6 +52,7 @@ export function parseArbContent(content) {
       isHeader: false,
       importFuzzy: false,
       comments,
+      ...(meta && typeof meta === 'object' ? { _arbMeta: JSON.parse(JSON.stringify(meta)) } : {}),
       sentenceSegments: [{
         original: value,
         translation: '',
@@ -73,13 +67,11 @@ export function parseArbContent(content) {
 }
 
 /**
- * Reconstructs the string content of an .arb file from the internal state
- * array. Preserves any metadata blocks (@key) that were present in the
- * original (carried through the entry's comments). The @@locale key is
- * regenerated if any entry's comments contain a @@locale hint.
+ * Reconstructs the string content of an .arb file preserving full `@key`
+ * metadata blocks (placeholders, type, description) and `@@locale`.
  *
- * @param {Array<Object>} entries - The array of translation objects.
- * @returns {string} The fully reconstructed .arb file content.
+ * @param {Array<Object>} entries
+ * @returns {string}
  */
 export function reconstructArb(entries) {
   const bundle = {};
@@ -110,17 +102,20 @@ export function reconstructArb(entries) {
     if (entry.isHeader) continue;
     const key = entry.msgctxt || '';
     if (!key) continue;
-    const translation = (entry.sentenceSegments || []).map(s => s.translation || s.original).join('');
+    const segs = entry.sentenceSegments || [];
+    const hasTranslation = segs.some(s => String(s.translation || '').trim() !== '');
+    const translation = hasTranslation ? joinSegmentTranslationsForExport(segs) : (entry.msgid ?? '');
     bundle[key] = translation;
 
-    if (descriptions[key]) {
+    if (entry._arbMeta && typeof entry._arbMeta === 'object') {
+      bundle[`@${key}`] = JSON.parse(JSON.stringify(entry._arbMeta));
+    } else if (descriptions[key]) {
       bundle[`@${key}`] = {
         description: descriptions[key]
       };
     }
   }
 
-  // Stable, sorted output (with @-metadata right after its key).
   const out = {};
   const keys = Object.keys(bundle).sort();
   for (const k of keys) {

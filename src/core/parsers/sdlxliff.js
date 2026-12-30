@@ -9,11 +9,12 @@ export function parseSdlXliffContent(content) {
   return parseXliffBase(content);
 }
 
-export function reconstructSdlXliff(entries, sourceLang, targetLang) {
+export function reconstructSdlXliff(entries, sourceLang, targetLang, originalXml = '') {
   return reconstructXliffBase(
     entries,
     sourceLang,
     targetLang,
-    `xmlns:sdl="${SDL_NS}"`
+    `xmlns:sdl="${SDL_NS}"`,
+    originalXml
   );
 }

@@ -71,6 +71,11 @@ function parseParagraphs(xmlDoc, entries, nodeMap, source) {
   }
 }
 
+function serializeXmlWithDecl(serializer, doc) {
+  const raw = serializer.serializeToString(doc.documentElement);
+  return `${DECLARATION}\n${raw}`;
+}
+
 function applyTranslations(entries, nodeMap, xmlDoc, source) {
   const paragraphs = xmlDoc.getElementsByTagNameNS(WORD_NS, 'p');
   let entryIdx = 0;
@@ -82,9 +87,12 @@ function applyTranslations(entries, nodeMap, xmlDoc, source) {
     const entry = entries[entryIdx];
     if (!entry) { entryIdx++; continue; }
 
-    const translatedText = joinSegmentTranslationsForExport(entry.sentenceSegments).trim();
-    if (translatedText) {
-      applyCanonicalToDocxParagraph(p, translatedText, WORD_NS, xmlDoc);
+    const hasTranslation = (entry.sentenceSegments || []).some((s) => String(s.translation || '').trim() !== '');
+    if (hasTranslation) {
+      const translatedText = joinSegmentTranslationsForExport(entry.sentenceSegments).trim();
+      if (translatedText) {
+        applyCanonicalToDocxParagraph(p, translatedText, WORD_NS, xmlDoc);
+      }
     }
     entryIdx++;
   }
@@ -117,7 +125,9 @@ export function parseDocxContent(arrayBuffer) {
         const target = rel.getAttribute('Target') || '';
         const isHeader = type.includes('header');
         const isFooter = type.includes('footer');
-        if (!isHeader && !isFooter) continue;
+        const isFootnote = type.includes('footnotes');
+        const isComment = type.includes('comments');
+        if (!isHeader && !isFooter && !isFootnote && !isComment) continue;
 
         const filePath = target.startsWith('/') ? target.slice(1) : 'word/' + target;
         const file = zip.file(filePath);
@@ -152,7 +162,7 @@ export function reconstructDocx(entries, nodeMap, originalXml, zip, headerFooter
     const bodyEntries = entries.filter(e => !e.source || e.source === 'body');
     const xmlDoc = parser.parseFromString(originalXml, 'application/xml');
     applyTranslations(bodyEntries, nodeMap, xmlDoc, 'body');
-    zip.file('word/document.xml', serializer.serializeToString(xmlDoc.documentElement));
+    zip.file('word/document.xml', serializeXmlWithDecl(serializer, xmlDoc));
   }
 
   for (const [filePath, hfData] of Object.entries(headerFooterData)) {
@@ -163,7 +173,7 @@ export function reconstructDocx(entries, nodeMap, originalXml, zip, headerFooter
 
     const hfDoc = parser.parseFromString(hfXml, 'application/xml');
     applyTranslations(hfEntries, hfNodeMap, hfDoc, filePath);
-    zip.file(filePath, serializer.serializeToString(hfDoc.documentElement));
+    zip.file(filePath, serializeXmlWithDecl(serializer, hfDoc));
   }
 
   return zip.generateAsync({ type: 'blob' });

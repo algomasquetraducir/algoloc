@@ -12,6 +12,15 @@ import {
 
 const SS_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 
+function sortSheetPaths(paths) {
+  return paths.sort((a, b) => {
+    const na = Number(a.match(/sheet(\d+)\.xml$/)?.[1] || 0);
+    const nb = Number(b.match(/sheet(\d+)\.xml$/)?.[1] || 0);
+    if (na !== nb) return na - nb;
+    return a.localeCompare(b);
+  });
+}
+
 function makeEntry(text, source, cellRef) {
   return {
     msgid: text,
@@ -57,7 +66,7 @@ export function parseXlsxContent(arrayBuffer) {
         sheetFiles.push(path);
       }
     });
-    sheetFiles.sort();
+    sortSheetPaths(sheetFiles);
 
     for (const sheetPath of sheetFiles) {
       const sheetXml = await zip.file(sheetPath).async('string');
@@ -250,7 +259,7 @@ async function readXlsxSheets(zip, parser, shared) {
   zip.forEach((path, entry) => {
     if (!entry.dir && /^xl\/worksheets\/sheet\d+\.xml$/.test(path)) paths.push(path);
   });
-  paths.sort();
+  sortSheetPaths(paths);
   const sheets = [];
   for (let i = 0; i < paths.length; i++) {
     const path = paths[i];
@@ -322,7 +331,7 @@ async function readSheetNames(zip, parser) {
   zip.forEach((path, entry) => {
     if (!entry.dir && /^xl\/worksheets\/sheet\d+\.xml$/.test(path)) paths.push(path);
   });
-  paths.sort();
+  sortSheetPaths(paths);
   return paths.map((path, index) => {
     const file = path.replace(/^xl\//, '');
     const match = ordered.find((sheet) => sheet.target.endsWith(file));
@@ -350,7 +359,9 @@ async function reconstructXlsxColumns(entries, zip) {
     if (!file) continue;
     const doc = parser.parseFromString(await file.async('string'), 'application/xml');
     sheetEntries.forEach((entry) => {
-      const text = joinSegmentTranslations(entry.sentenceSegments);
+      const hasTranslation = (entry.sentenceSegments || []).some((s) => String(s.translation || '').trim() !== '');
+      if (!hasTranslation) return;
+      const text = joinSegmentTranslationsForExport(entry.sentenceSegments);
       writeXlsxCellText(doc, entry.targetCellRef, text);
     });
     zip.file(sheetPath, serializer.serializeToString(doc.documentElement));

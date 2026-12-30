@@ -251,26 +251,31 @@ export async function onEditorProjectReady() {
         await ensureEmptyTmGlossary();
         const { renderSegments } = await import('./editor.js');
         await renderSegments();
-        const { runQaChecksFull } = await import('./qaPanel.js');
-        await runQaChecksFull();
         const { updateStatsDisplay } = await import('./stats.js');
         updateStatsDisplay();
         const { refreshStatLangPairChip } = await import('./projectLangPairUi.js');
-        await refreshStatLangPairChip();
+        const { renderTmPanel } = await import('./tmPanel.js');
+        const { renderGlossaryPanel } = await import('./glossaryPanel.js');
+        await Promise.all([
+            refreshStatLangPairChip(),
+            renderTmPanel(),
+            renderGlossaryPanel()
+        ]);
         const { refreshAiPanel } = await import('./aiPanel.js');
         refreshAiPanel();
         const { refreshFeedbackPanel } = await import('./feedbackPanel.js');
         await refreshFeedbackPanel();
-        const { renderTmPanel } = await import('./tmPanel.js');
-        const { renderGlossaryPanel } = await import('./glossaryPanel.js');
-        await renderTmPanel();
-        await renderGlossaryPanel();
         const { applyViewChrome } = await import('./viewMenu.js');
         applyViewChrome();
         const { refreshPreviewForProject } = await import('./previewPanel.js');
         refreshPreviewForProject();
         const { syncDocumentTitle } = await import('./pageTitle.js');
         syncDocumentTitle();
+        setTimeout(() => {
+            void import('./qaPanel.js')
+                .then(({ runQaChecksFull }) => runQaChecksFull())
+                .catch(() => {});
+        }, 0);
     }, ErrorContext.RENDER);
 }
 

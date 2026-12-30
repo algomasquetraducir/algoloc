@@ -2,6 +2,7 @@
 // XLIFF 1.2 inline element ↔ canonical string round-trip (Phase B).
 
 import { compileTokenPattern, XLIFF_TAG_PROFILE } from './tagProfiles.js';
+import { escapeXmlAttr, escapeXmlText } from '../utils/xml.js';
 
 /** OASIS XLIFF 1.2 namespace (duplicated here to avoid circular import with _xliffBase). */
 export const XLIFF_NS = 'urn:oasis:names:tc:xliff:document:1.2';
@@ -21,6 +22,7 @@ export const XLIFF_INLINE_TAG_NAMES = Object.freeze([
 
 const PAIRED_INLINE_TAGS = new Set(['g', 'mrk']);
 const SELF_CLOSING_INLINE_TAGS = new Set(['x', 'ph', 'bx', 'ex', 'it', 'bpt', 'ept']);
+const ATOMIC_WITH_BODY_TAGS = new Set(['ph', 'bpt', 'ept', 'it']);
 
 /**
  * @param {Element} node
@@ -42,9 +44,27 @@ function serializeAttributes(el) {
     const parts = [];
     for (let i = 0; i < el.attributes.length; i++) {
         const attr = el.attributes[i];
-        parts.push(`${attr.name}="${attr.value}"`);
+        parts.push(`${attr.name}="${escapeXmlAttr(attr.value)}"`);
     }
     return parts.length ? ` ${parts.join(' ')}` : '';
+}
+
+/**
+ * Serializes an atomic inline element (`<ph>`, `<bpt>`, `<ept>`, `<it>`, `<x>`, `<bx>`, `<ex>`).
+ * Preserves inner content when present (e.g. `<ph id="1">{0}</ph>`); emits self-closing when empty.
+ * @param {Element} el
+ * @returns {string}
+ */
+function serializeAtomicInlineElement(el) {
+    const name = el.localName || el.tagName;
+    const attrs = serializeAttributes(el);
+    if (ATOMIC_WITH_BODY_TAGS.has(name)) {
+        const inner = el.textContent ?? '';
+        if (inner.length > 0) {
+            return `<${name}${attrs}>${escapeXmlText(inner)}</${name}>`;
+        }
+    }
+    return `<${name}${attrs}/>`;
 }
 
 /**
@@ -81,7 +101,7 @@ export function serializeXliffInlineContent(containerEl, xliffNs = XLIFF_NS) {
                 output += serializeXliffInlineContent(node, xliffNs);
                 output += `</${name}>`;
             } else if (SELF_CLOSING_INLINE_TAGS.has(name)) {
-                output += serializeTagLiteral(node, true);
+                output += serializeAtomicInlineElement(node);
             } else {
                 output += node.textContent ?? '';
             }
@@ -119,7 +139,7 @@ export function buildXliffSourceTagTable(containerEl, xliffNs = XLIFF_NS) {
                     };
                 } else if (SELF_CLOSING_INLINE_TAGS.has(name)) {
                     table[tagId] = {
-                        selfClosing: serializeTagLiteral(node, true)
+                        selfClosing: serializeAtomicInlineElement(node)
                     };
                 }
             }
@@ -138,6 +158,25 @@ export function buildXliffSourceTagTable(containerEl, xliffNs = XLIFF_NS) {
  * @returns {{ name: string, attrs: Record<string, string>, selfClosing: boolean }|null}
  */
 function parseTagLiteral(token) {
+    const atomicBodyMatch = token.match(/^<(ph|bpt|ept|it)([^>]*?)>([\s\S]*?)<\/\1>$/);
+    if (atomicBodyMatch) {
+        const name = atomicBodyMatch[1];
+        const attrPart = atomicBodyMatch[2].trim();
+        /** @type {Record<string, string>} */
+        const attrs = {};
+        if (attrPart) {
+            const attrPattern = /([\w:-]+)="([^"]*)"/g;
+            let attrMatch;
+            while ((attrMatch = attrPattern.exec(attrPart)) !== null) {
+                attrs[attrMatch[1]] = attrMatch[2]
+                    .replace(/&quot;/g, '"')
+                    .replace(/&lt;/g, '<')
+                    .replace(/&gt;/g, '>')
+                    .replace(/&amp;/g, '&');
+            }
+        }
+        return { name, attrs, selfClosing: true, body: atomicBodyMatch[3] };
+    }
     const selfClosing = /\/>\s*$/.test(token);
     const match = token.match(/^<([a-zA-Z][\w-]*)([^>]*?)(\/?)>$/);
     if (!match) return null;
@@ -151,7 +190,11 @@ function parseTagLiteral(token) {
         const attrPattern = /([\w:-]+)="([^"]*)"/g;
         let attrMatch;
         while ((attrMatch = attrPattern.exec(attrPart)) !== null) {
-            attrs[attrMatch[1]] = attrMatch[2];
+            attrs[attrMatch[1]] = attrMatch[2]
+                .replace(/&quot;/g, '"')
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&amp;/g, '&');
         }
     }
 
@@ -189,6 +232,12 @@ function createInlineElementFromSelfClosingToken(doc, xliffNs, token) {
     Object.entries(parsed.attrs).forEach(([key, value]) => {
         el.setAttribute(key, value);
     });
+    if (parsed.body) {
+        el.textContent = parsed.body
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&amp;/g, '&');
+    }
     return el;
 }
 
@@ -220,17 +269,6 @@ export function inlineCanonicalToXml(text) {
     }
 
     return xml;
-}
-
-/**
- * @param {string} s
- * @returns {string}
- */
-function escapeXmlText(s) {
-    return String(s)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
 }
 
 /**

@@ -13,6 +13,8 @@ import { parseHtmlProject } from './parsers/html.js';
 export const FORMAT_STATE_KEYS = [
     'xliffSourceLang',
     'xliffTargetLang',
+    'xliffOriginalXml',
+    'rawSourceContent',
     'currentRawHtml',
     'docxNodeMap',
     'docxOriginalXml',
@@ -146,7 +148,9 @@ export function emptyFormatStatePatch() {
         ditaOriginalContent: '',
         txtOriginalContent: '',
         xliffSourceLang: '',
-        xliffTargetLang: ''
+        xliffTargetLang: '',
+        xliffOriginalXml: '',
+        rawSourceContent: ''
     };
     return patch;
 }

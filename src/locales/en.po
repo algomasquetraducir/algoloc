@@ -124,7 +124,7 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v2.6.0"
+msgstr "v2.7.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -541,18 +541,23 @@ msgstr "Glossaries"
 
 #. Start screen drop zone and supported file formats grid: hover tooltip.
 msgctxt "format_group_documents_tip"
-msgid ".docx, .xlsx, .pptx, .odt, .ods, .odp, .csv, .txt, .md, .epub"
-msgstr ".docx, .xlsx, .pptx, .odt, .ods, .odp, .csv, .txt, .md, .epub"
+msgid ".docx, .xlsx, .pptx, .odt, .ods, .odp, .csv, .tsv, .txt, .md, .epub"
+msgstr ".docx, .xlsx, .pptx, .odt, .ods, .odp, .csv, .tsv, .txt, .md, .epub"
 
 #. Start screen drop zone and supported file formats grid: hover tooltip.
 msgctxt "format_group_cat_tip"
-msgid ".xliff, .sdlxliff, .mxliff, .mqxliff, .mqxlz"
-msgstr ".xliff, .sdlxliff, .mxliff, .mqxliff, .mqxlz"
+msgid ".xlf, .xliff, .sdlxliff, .mxliff, .mqxliff, .mqxlz"
+msgstr ".xlf, .xliff, .sdlxliff, .mxliff, .mqxliff, .mqxlz"
 
 #. Start screen drop zone and supported file formats grid: hover tooltip.
 msgctxt "format_group_apps_tip"
-msgid ".html, .po, .mo, .json, .properties, .resx, .wxl, .arb, .ts, .dita, .ditamap"
-msgstr ".html, .po, .mo, .json, .properties, .resx, .wxl, .arb, .ts, .dita, .ditamap"
+msgid ".html, .po, .mo, .json, .properties, .resx, .wxl, .arb, .ts, .xml, .xcstrings, .strings, .yml, .ini, .lng, .toml, .ftl, .dita, .ditamap"
+msgstr ".html, .po, .mo, .json, .properties, .resx, .wxl, .arb, .ts, .xml, .xcstrings, .strings, .yml, .ini, .lng, .toml, .ftl, .dita, .ditamap"
+
+#. Shown when an .xml file is not an Android strings.xml resource file.
+msgctxt "xml_not_android_resources"
+msgid "This .xml file does not appear to be an Android strings.xml resource file."
+msgstr "This .xml file does not appear to be an Android strings.xml resource file."
 
 #. Start screen drop zone and supported file formats grid: hover tooltip.
 msgctxt "format_group_memories_tip"

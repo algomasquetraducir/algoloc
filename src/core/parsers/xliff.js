@@ -6,6 +6,6 @@ export function parseXliffContent(xliffContent) {
   return parseXliffBase(xliffContent);
 }
 
-export function reconstructXliff(entries, sourceLang, targetLang) {
-  return reconstructXliffBase(entries, sourceLang, targetLang);
+export function reconstructXliff(entries, sourceLang, targetLang, originalXml = '') {
+  return reconstructXliffBase(entries, sourceLang, targetLang, '', originalXml);
 }

@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { joinSegmentTranslationsForExport } from '../segmentation.js';
 import { canonicalToRuns, runsToCanonical } from './_officeRuns.js';
+import { stripIllegalXmlChars } from '../utils/xml.js';
 
 const DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -115,11 +116,12 @@ function createDrawingRun(doc, text, run, templateRPr) {
   const rPr = templateRPr ? templateRPr.cloneNode(true) : doc.createElementNS(A_NS, 'a:rPr');
   writeDrawingRunProperties(rPr, run);
   r.appendChild(rPr);
+  const safeText = stripIllegalXmlChars(text);
   const t = doc.createElementNS(A_NS, 'a:t');
-  if (/^\s|\s$|\s{2,}/.test(text)) {
+  if (/^\s|\s$|\s{2,}/.test(safeText)) {
     t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
   }
-  t.textContent = text;
+  t.textContent = safeText;
   r.appendChild(t);
   return r;
 }

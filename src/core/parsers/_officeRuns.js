@@ -2,6 +2,8 @@
 // Canonical storage uses <b>/<i>/<u>/<sup> tags (Office tag profile).
 // Runs are flat format flags per text segment; canonical may nest tags, then flattens on export.
 
+import { stripIllegalXmlChars } from '../utils/xml.js';
+
 const FORMAT_ORDER = ['b', 'i', 'u', 'sup'];
 const CANONICAL_SPLIT_RE = /(<\/?(?:b|i|u|sup)>)/g;
 
@@ -39,7 +41,7 @@ export function readRunProperties(rPr, ns) {
   const underlineEl = rPr.getElementsByTagNameNS(ns, 'u')[0];
   if (underlineEl) {
     const val = underlineEl.getAttributeNS(ns, 'val') || underlineEl.getAttribute('w:val') || underlineEl.getAttribute('val');
-    formats.underline = Boolean(val && val !== 'none');
+    formats.underline = val == null || val === '' || val !== 'none';
   }
 
   const vertAlignEl = rPr.getElementsByTagNameNS(ns, 'vertAlign')[0];
@@ -238,38 +240,80 @@ function runHasFormatting(run) {
  * @param {'r' | 'w:r'} runTag
  * @returns {Element}
  */
-function createOoxmlRun(doc, text, run, ns, runTag = 'w:r') {
-  const localName = runTag.includes(':') ? runTag.split(':')[1] : runTag;
+function createOoxmlRun(doc, text, run, ns, runTag = 'w:r', templateRPr = null) {
   const r = doc.createElementNS(ns, runTag);
+  const isWord = runTag.startsWith('w:');
 
-  if (runHasFormatting(run)) {
-    const rPr = doc.createElementNS(ns, runTag.startsWith('w:') ? 'w:rPr' : 'rPr');
-    if (run.bold) rPr.appendChild(doc.createElementNS(ns, runTag.startsWith('w:') ? 'w:b' : 'b'));
-    if (run.italic) rPr.appendChild(doc.createElementNS(ns, runTag.startsWith('w:') ? 'w:i' : 'i'));
+  if (runHasFormatting(run) || templateRPr) {
+    const rPr = templateRPr
+      ? templateRPr.cloneNode(true)
+      : doc.createElementNS(ns, isWord ? 'w:rPr' : 'rPr');
+    const clearProp = (local) => {
+      const existing = rPr.getElementsByTagNameNS(ns, local);
+      while (existing.length) rPr.removeChild(existing[0]);
+    };
+    clearProp('b');
+    clearProp('i');
+    clearProp('u');
+    clearProp('vertAlign');
+
+    if (run.bold) rPr.appendChild(doc.createElementNS(ns, isWord ? 'w:b' : 'b'));
+    if (run.italic) rPr.appendChild(doc.createElementNS(ns, isWord ? 'w:i' : 'i'));
     if (run.underline) {
-      const u = doc.createElementNS(ns, runTag.startsWith('w:') ? 'w:u' : 'u');
-      u.setAttributeNS(ns, runTag.startsWith('w:') ? 'w:val' : 'val', 'single');
+      const u = doc.createElementNS(ns, isWord ? 'w:u' : 'u');
+      u.setAttributeNS(ns, isWord ? 'w:val' : 'val', 'single');
       rPr.appendChild(u);
     }
     if (run.superscript) {
-      const vertAlign = doc.createElementNS(ns, runTag.startsWith('w:') ? 'w:vertAlign' : 'vertAlign');
-      vertAlign.setAttributeNS(ns, runTag.startsWith('w:') ? 'w:val' : 'val', 'superscript');
+      const vertAlign = doc.createElementNS(ns, isWord ? 'w:vertAlign' : 'vertAlign');
+      vertAlign.setAttributeNS(ns, isWord ? 'w:val' : 'val', 'superscript');
       rPr.appendChild(vertAlign);
     }
-    r.appendChild(rPr);
+    if (rPr.childNodes.length > 0) {
+      r.appendChild(rPr);
+    }
   }
 
-  const t = doc.createElementNS(ns, runTag.startsWith('w:') ? 'w:t' : 't');
-  if (/^\s|\s$|\s{2,}/.test(text)) {
+  const safeText = stripIllegalXmlChars(text);
+  const t = doc.createElementNS(ns, isWord ? 'w:t' : 't');
+  if (/^\s|\s$|\s{2,}/.test(safeText)) {
     t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
   }
-  t.textContent = text;
+  t.textContent = safeText;
   r.appendChild(t);
   return r;
 }
 
+const DOCX_RUN_CONTAINER_NAMES = new Set(['hyperlink', 'ins', 'smartTag', 'fldSimple']);
+
 /**
- * Extracts direct w:r runs from a DOCX paragraph.
+ * Returns text-bearing `w:r` elements inside a paragraph (including `w:hyperlink` and `w:ins`),
+ * skipping non-text runs such as drawings or footnote references.
+ * @param {Element} container
+ * @param {string} wordNs
+ * @returns {Element[]}
+ */
+function collectDocxTextRunElements(container, wordNs) {
+  const out = [];
+  for (let i = 0; i < container.childNodes.length; i++) {
+    const child = container.childNodes[i];
+    if (child.nodeType !== 1 || child.namespaceURI !== wordNs) continue;
+    if (child.localName === 'r') {
+      if (child.getElementsByTagNameNS(wordNs, 't').length > 0) {
+        out.push(child);
+      }
+    } else if (DOCX_RUN_CONTAINER_NAMES.has(child.localName)) {
+      out.push(...collectDocxTextRunElements(child, wordNs));
+    } else if (child.localName === 'sdt') {
+      const sdtContent = child.getElementsByTagNameNS(wordNs, 'sdtContent')[0];
+      if (sdtContent) out.push(...collectDocxTextRunElements(sdtContent, wordNs));
+    }
+  }
+  return out;
+}
+
+/**
+ * Extracts text-bearing w:r runs from a DOCX paragraph (including hyperlinks/sdt/ins).
  * @param {Element} paragraph
  * @param {string} wordNs
  * @returns {OfficeRun[]}
@@ -277,21 +321,16 @@ function createOoxmlRun(doc, text, run, ns, runTag = 'w:r') {
 export function extractDocxRunsFromParagraph(paragraph, wordNs) {
   /** @type {OfficeRun[]} */
   const runs = [];
+  const rNodes = collectDocxTextRunElements(paragraph, wordNs);
 
-  for (let i = 0; i < paragraph.childNodes.length; i++) {
-    const child = paragraph.childNodes[i];
-    if (child.nodeType !== 1) continue;
-    if (child.namespaceURI !== wordNs || child.localName !== 'r') continue;
-
-    const rPrList = child.getElementsByTagNameNS(wordNs, 'rPr');
+  for (const rNode of rNodes) {
+    const rPrList = rNode.getElementsByTagNameNS(wordNs, 'rPr');
     const formats = readRunProperties(rPrList[0] || null, wordNs);
-
-    const tNodes = child.getElementsByTagNameNS(wordNs, 't');
+    const tNodes = rNode.getElementsByTagNameNS(wordNs, 't');
     let text = '';
     for (let j = 0; j < tNodes.length; j++) {
       text += tNodes[j].textContent;
     }
-
     if (text) {
       runs.push({ text, ...formats });
     }
@@ -301,25 +340,52 @@ export function extractDocxRunsFromParagraph(paragraph, wordNs) {
 }
 
 /**
- * Replaces paragraph runs with runs generated from canonical text.
+ * Replaces paragraph text runs with runs generated from canonical text while
+ * preserving non-text runs (drawings, footnote references, fields) and template rPr.
  * @param {Element} paragraph
  * @param {string} canonical
  * @param {string} wordNs
  * @param {Document} doc
  */
 export function applyCanonicalToDocxParagraph(paragraph, canonical, wordNs, doc) {
-  const children = Array.from(paragraph.childNodes);
-  for (const child of children) {
-    if (child.nodeType === 1 && child.namespaceURI === wordNs && child.localName === 'r') {
-      paragraph.removeChild(child);
-    }
+  const textRuns = collectDocxTextRunElements(paragraph, wordNs);
+  const templateRPr = textRuns[0]?.getElementsByTagNameNS(wordNs, 'rPr')[0] || null;
+  const firstRun = textRuns[0] || null;
+  let insertParent = paragraph;
+  let insertBeforeNode = null;
+
+  if (firstRun) {
+    insertParent = firstRun.parentNode || paragraph;
+    insertBeforeNode = firstRun;
   }
 
+  // Remember insertion anchor outside removed run if firstRun is inside a wrapper
   const flatRuns = canonicalToRuns(canonical);
-  if (!flatRuns.length) return;
-
+  const frag = doc.createDocumentFragment();
   for (const run of flatRuns) {
-    paragraph.appendChild(createOoxmlRun(doc, run.text, run, wordNs, 'w:r'));
+    frag.appendChild(createOoxmlRun(doc, run.text, run, wordNs, 'w:r', templateRPr));
+  }
+
+  if (insertBeforeNode && insertParent === paragraph) {
+    paragraph.insertBefore(frag, insertBeforeNode);
+  } else if (insertBeforeNode && insertParent !== paragraph) {
+    // Insert right before the top-level wrapper holding firstRun so hyperlinks stay valid XML
+    let wrapper = insertParent;
+    while (wrapper.parentNode && wrapper.parentNode !== paragraph) {
+      wrapper = wrapper.parentNode;
+    }
+    if (wrapper.parentNode === paragraph) {
+      paragraph.insertBefore(frag, wrapper);
+    } else {
+      paragraph.appendChild(frag);
+    }
+  } else {
+    paragraph.appendChild(frag);
+  }
+
+  // Remove only the old text-bearing runs (non-text runs like drawings/footnoteRefs remain)
+  for (const oldRun of textRuns) {
+    oldRun.parentNode?.removeChild(oldRun);
   }
 }
 
@@ -374,7 +440,7 @@ export function applyCanonicalToXlsxContainer(container, canonical, ssNs, doc) {
   const allPlain = flatRuns.every((run) => !runHasFormatting(run));
   if (allPlain && flatRuns.length === 1) {
     const t = doc.createElementNS(ssNs, 't');
-    const text = flatRuns[0].text;
+    const text = stripIllegalXmlChars(flatRuns[0].text);
     if (/^\s|\s$|\s{2,}/.test(text)) {
       t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
     }
