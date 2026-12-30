@@ -14,7 +14,15 @@ function collectCellText(cellElement) {
     if (i > 0) text += '\n';
     text += textPs[i].textContent || '';
   }
-  return text.trim();
+  const trimmed = text.trim();
+  if (trimmed) return trimmed;
+  if (!isFormulaCell(cellElement)) {
+    const valType = (cellElement.getAttributeNS(OFFICE_NS, 'value-type') || cellElement.getAttribute('office:value-type') || '').toLowerCase();
+    if (valType === 'float' || valType === 'number') {
+      return String(cellElement.getAttributeNS(OFFICE_NS, 'value') || cellElement.getAttribute('office:value') || '').trim();
+    }
+  }
+  return '';
 }
 
 function makeEntry(text, source, cellRef) {

@@ -6,6 +6,7 @@ import { initAddTermModal } from './addTermModal.js';
 import { initResourceWindows } from './resourceWindow.js';
 import { initScreenshotRoom } from './screenshotRoom.js';
 import { initCharCountDialog } from './charCountDialog.js';
+import { initProjectStatsModal } from './statsModal.js';
 import { initToast } from './toast.js';
 import { initTooltip } from './tooltip.js';
 import { initGlossaryTooltip } from './glossaryTooltip.js';
@@ -220,4 +221,5 @@ export async function initAppUI() {
     initResourceWindows();
     initScreenshotRoom();
     initCharCountDialog();
+    initProjectStatsModal();
 }

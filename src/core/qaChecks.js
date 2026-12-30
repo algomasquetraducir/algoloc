@@ -7,6 +7,7 @@ import { compileTokenPattern } from './tags/tagProfiles.js';
 import { tagSignaturesMatch } from './tmStore.js';
 import { DEFAULT_TAG_PROFILE } from './tags/tagProfiles.js';
 import { isCheckEnabled, QA_CHECK_IDS, loadQaPrefs } from './qaPrefs.js';
+import { evaluateLengthLimit } from './lengthLimits.js';
 
 /**
  * @typedef {import('./qaPrefs.js').QaCheckId} QaCheckId
@@ -20,6 +21,7 @@ import { isCheckEnabled, QA_CHECK_IDS, loadQaPrefs } from './qaPrefs.js';
  * @property {string} [source]
  * @property {string} [target]
  * @property {string} [contextLabel]
+ * @property {import('./lengthLimits.js').SegmentLengthLimit|null} [lengthLimit]
  */
 
 /**
@@ -236,6 +238,47 @@ export function runQaOnSegment(segment, context = {}) {
                 messageKey: 'qa_issue_double_space',
                 messageVars: { detail: '' }
             });
+        }
+    }
+
+    if (isCheckEnabled('length_limit', enabled) && segment.lengthLimit && target.trim()) {
+        const evaluation = evaluateLengthLimit(target, segment.lengthLimit, profile);
+        if (evaluation) {
+            if (evaluation.exceedsLineChars && evaluation.limit.maxCharsPerLine) {
+                issues.push({
+                    checkId: 'length_limit',
+                    severity: 'warning',
+                    segmentId,
+                    messageKey: 'qa_issue_length_limit_line_chars',
+                    messageVars: {
+                        count: String(evaluation.longestLine),
+                        max: String(evaluation.limit.maxCharsPerLine)
+                    }
+                });
+            } else if (evaluation.exceedsTotal && evaluation.limit.maxChars) {
+                issues.push({
+                    checkId: 'length_limit',
+                    severity: 'warning',
+                    segmentId,
+                    messageKey: 'qa_issue_length_limit_chars',
+                    messageVars: {
+                        count: String(evaluation.totalChars),
+                        max: String(evaluation.limit.maxChars)
+                    }
+                });
+            }
+            if (evaluation.exceedsLines && evaluation.limit.maxLines) {
+                issues.push({
+                    checkId: 'length_limit',
+                    severity: 'warning',
+                    segmentId,
+                    messageKey: 'qa_issue_length_limit_lines',
+                    messageVars: {
+                        count: String(evaluation.lineCount),
+                        max: String(evaluation.limit.maxLines)
+                    }
+                });
+            }
         }
     }
 

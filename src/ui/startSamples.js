@@ -7,7 +7,8 @@ import {
     buildTutorialPo,
     buildTutorialTbx,
     buildTutorialTmx,
-    buildTutorialXliff
+    buildTutorialXliff,
+    buildTutorialXlsxBytes
 } from '../core/startSampleContent.js';
 import { loadFile } from '../core/fileManager.js';
 import { openDroppedResource } from './openResourceFile.js';
@@ -17,6 +18,14 @@ async function openDocx() {
     const bytes = await buildTutorialDocxBytes();
     const file = new File([bytes], 'localization-guide.docx', {
         type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    });
+    await loadFile(file);
+}
+
+async function openXlsx() {
+    const bytes = await buildTutorialXlsxBytes();
+    const file = new File([bytes], 'sunstone-quest.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     });
     await loadFile(file);
 }
@@ -54,6 +63,7 @@ async function openAlgoloc() {
 /** @type {Record<string, () => Promise<void>>} */
 export const START_SAMPLES = {
     documents: openDocx,
+    spreadsheet: openXlsx,
     cat: openXliff,
     apps: openPo,
     dtp: openIdml,

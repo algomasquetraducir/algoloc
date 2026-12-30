@@ -97,6 +97,12 @@ import {
     isCompositionInputEvent,
     isWhitespaceAutocorrectEvent
 } from '../core/editorInputGuard.js';
+import {
+    buildLimitTooltipText,
+    evaluateLengthLimit,
+    formatCharCountReadout,
+    normalizeLengthLimit
+} from '../core/lengthLimits.js';
 
 const SILENT_SAVE_MS = 500;
 const WHITESPACE_DECORATE_MS = 100;
@@ -135,14 +141,56 @@ const VOICE_ICON_SVG =
 const CHECK_ICON_SVG = '<svg class="status-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
 /**
+ * Parses a row's serialized length limit from `row.dataset.lengthLimit`.
+ * @param {HTMLElement} row
+ * @returns {import('../core/lengthLimits.js').SegmentLengthLimit | null}
+ */
+function readRowLengthLimit(row) {
+    const raw = row?.dataset?.lengthLimit;
+    if (!raw) return null;
+    try {
+        return normalizeLengthLimit(JSON.parse(raw));
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Updates `.char-count` readout, tooltip, and amber state on a segment row.
+ * @param {HTMLElement} row
+ * @param {string} plain
+ */
+function applyRowCharCount(row, plain) {
+    const countEl = row.querySelector('.segment-meta-target .char-count');
+    if (!countEl) return;
+    const limit = readRowLengthLimit(row);
+    if (!limit) {
+        countEl.textContent = String(String(plain ?? '').length);
+        countEl.classList.remove('is-limit-active', 'is-limit-exceeded');
+        countEl.removeAttribute('data-tooltip');
+        return;
+    }
+    const evaluation = evaluateLengthLimit(plain, limit, getEditorTagProfile());
+    if (!evaluation) {
+        countEl.textContent = String(String(plain ?? '').length);
+        countEl.classList.remove('is-limit-active', 'is-limit-exceeded');
+        countEl.removeAttribute('data-tooltip');
+        return;
+    }
+    countEl.textContent = formatCharCountReadout(evaluation);
+    countEl.classList.add('is-limit-active');
+    countEl.classList.toggle('is-limit-exceeded', evaluation.exceeded);
+    countEl.setAttribute('data-tooltip', buildLimitTooltipText(evaluation, t));
+}
+
+/**
  * Updates the target character count label on a segment row.
  * @param {HTMLElement} row
  */
 export function refreshRowCharCount(row) {
     const targetBox = row.querySelector('.text-box.target-editor');
-    const countEl = row.querySelector('.segment-meta-target .char-count');
-    if (targetBox && countEl) {
-        countEl.textContent = String(extractPlainTextFromElement(targetBox, getEditorTagProfile()).length);
+    if (targetBox) {
+        applyRowCharCount(row, extractPlainTextFromElement(targetBox, getEditorTagProfile()));
     }
 }
 
@@ -619,6 +667,10 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
     row.dataset.savedNote = savedNote;
     row.dataset.hasComment = hasNote ? 'true' : 'false';
     row.dataset.aiDraft = seg.aiDraft ? 'true' : 'false';
+    const normalizedLimit = normalizeLengthLimit(seg.lengthLimit);
+    if (normalizedLimit) {
+        row.dataset.lengthLimit = JSON.stringify(normalizedLimit);
+    }
     applyAiDraftDatasets(row, Boolean(seg.aiDraft), normalizeAiMeta(seg.aiMeta));
 
     const fuzzyLabel = renderCtx ? renderCtx.fuzzyLabel : t('editor_import_fuzzy');
@@ -717,6 +769,10 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
     if (seg.aiDraft) {
         row.classList.add('is-ai-draft', 'has-ai-draft-corner');
         if (aiEdited) row.classList.add('is-ai-draft-edited');
+    }
+
+    if (normalizedLimit) {
+        applyRowCharCount(row, targetPlain);
     }
 
     const wrap = document.createElement('div');

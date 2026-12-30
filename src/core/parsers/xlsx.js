@@ -245,6 +245,10 @@ function xlsxCellText(cell, shared) {
     const inline = cell.getElementsByTagNameNS(SS_NS, 'is')[0];
     return inline ? xlsxContainerToCanonical(inline, SS_NS).trim() : '';
   }
+  if (type === '' || type === 'n') {
+    const valueEl = cell.getElementsByTagNameNS(SS_NS, 'v')[0];
+    if (valueEl) return String(valueEl.textContent || '').trim();
+  }
   return '';
 }
 

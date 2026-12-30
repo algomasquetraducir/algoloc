@@ -4,7 +4,7 @@
 const QA_PREFS_KEY = 'algoloc_qa_prefs';
 const QA_PREFS_VERSION = 2;
 
-/** @typedef {'empty_target'|'tag_mismatch'|'glossary_target'|'number_mismatch'|'whitespace_edge'|'double_space'} QaCheckId */
+/** @typedef {'empty_target'|'tag_mismatch'|'glossary_target'|'number_mismatch'|'whitespace_edge'|'double_space'|'length_limit'} QaCheckId */
 
 /** @type {readonly QaCheckId[]} */
 export const QA_CHECK_IDS = [
@@ -13,7 +13,8 @@ export const QA_CHECK_IDS = [
     'glossary_target',
     'number_mismatch',
     'whitespace_edge',
-    'double_space'
+    'double_space',
+    'length_limit'
 ];
 
 /** @type {Record<QaCheckId, boolean>} */
@@ -23,7 +24,8 @@ export const DEFAULT_QA_ENABLED = {
     glossary_target: true,
     number_mismatch: true,
     whitespace_edge: true,
-    double_space: true
+    double_space: true,
+    length_limit: true
 };
 
 /**

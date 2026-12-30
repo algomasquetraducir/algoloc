@@ -4,6 +4,7 @@ import { countWords } from '../utils/text.js';
 import { escapeXmlAttr, escapeXmlText, stripBom, stripIllegalXmlChars } from '../utils/xml.js';
 import { joinSegmentTranslationsForExport } from '../segmentation.js';
 import { compileTokenPattern, XLIFF_TAG_PROFILE } from '../tags/tagProfiles.js';
+import { parseXliff2LengthLimit } from '../lengthLimits.js';
 
 export const XLIFF2_NS = 'urn:oasis:names:tc:xliff:document:2.0';
 
@@ -169,6 +170,7 @@ export function parseXliff2Content(xliffContent) {
       const importFuzzy = Boolean(
         targetText && (state === 'initial' || /review|fuzzy|draft/.test(subState))
       );
+      const lengthLimit = parseXliff2LengthLimit(unit, seg);
 
       entries.push({
         msgid: sourceText,
@@ -178,6 +180,7 @@ export function parseXliff2Content(xliffContent) {
         isHeader: false,
         importFuzzy,
         comments: comments.slice(),
+        ...(lengthLimit ? { lengthLimit } : {}),
         sourceLang,
         targetLang,
         _xliff2UnitIndex: u,

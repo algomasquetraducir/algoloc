@@ -11,6 +11,7 @@ import {
   deserializeXliffInlineFragment,
   inlineCanonicalToXml
 } from '../tags/xliffInline.js';
+import { parseXliffLengthLimit } from '../lengthLimits.js';
 
 export const XLIFF_NS = 'urn:oasis:names:tc:xliff:document:1.2';
 
@@ -103,6 +104,7 @@ export function parseXliffBase(xliffContent) {
       const noteText = String(noteEls[n]?.textContent || '').trim();
       if (noteText) comments.push(noteText);
     }
+    const lengthLimit = parseXliffLengthLimit(tu);
 
     const segMrks = findSegMrkElements(segSourceEl);
     if (segMrks.length > 0) {
@@ -132,6 +134,7 @@ export function parseXliffBase(xliffContent) {
           isHeader: false,
           importFuzzy,
           comments: comments.slice(),
+          ...(lengthLimit ? { lengthLimit } : {}),
           sourceLang: unitFileEl?.getAttribute('source-language') || sourceLang,
           targetLang: unitFileEl?.getAttribute('target-language') || targetLang,
           _xliffUnitIndex: i,
@@ -167,6 +170,7 @@ export function parseXliffBase(xliffContent) {
       isHeader: false,
       importFuzzy,
       comments,
+      ...(lengthLimit ? { lengthLimit } : {}),
       sourceLang: unitFileEl?.getAttribute('source-language') || sourceLang,
       targetLang: unitFileEl?.getAttribute('target-language') || targetLang,
       _xliffUnitIndex: i,

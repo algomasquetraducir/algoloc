@@ -22,8 +22,12 @@ const {
     buildTutorialPo,
     buildTutorialTbx,
     buildTutorialTmx,
-    buildTutorialXliff
+    buildTutorialXliff,
+    buildTutorialXlsxBytes
 } = await import('../src/core/startSampleContent.js');
+const { resolveBlockLengthLimit } = await import('../src/core/lengthLimits.js');
+const { readXlsxColumnGrid, entriesFromXlsxColumns } = await import('../src/core/parsers/xlsx.js');
+const { guessColumnRoles } = await import('../src/core/spreadsheetColumns.js');
 const { parseHtmlProject, reconstructHtml } = await import('../src/core/parsers/html.js');
 const { parseDocxContent, reconstructDocx } = await import('../src/core/parsers/docx.js');
 const { parseXliffContent, reconstructXliff } = await import('../src/core/parsers/xliff.js');
@@ -196,6 +200,8 @@ assert(parsedTbx.rows.every((row) => row.term.trim() && row.target.trim()), 'eve
     const parsedXliff = parseXliffContent(xliffXml);
     applySentenceSegmentation(parsedXliff.entries, { sourceLang: 'en-US', targetLang: 'es-ES' });
     assert(countSegments(parsedXliff.entries) === 8, `tutorial .xliff has 8 segments (got ${countSegments(parsedXliff.entries)})`);
+    assert(parsedXliff.entries[0]?.lengthLimit?.maxChars === 40, 'tutorial .xliff title has maxwidth=40 char limit');
+    assert(parsedXliff.entries[7]?.lengthLimit?.maxChars === 90, 'tutorial .xliff support has maxwidth=90 char limit');
     assertCleanTutorialBlocks(parsedXliff.entries, 'tutorial .xliff');
     const rebuiltXliff = reconstructXliff(parsedXliff.entries, 'en-US', 'es-ES');
     assert(rebuiltXliff.includes('<ph id="1"/>') && rebuiltXliff.includes('<g id="1">'), 'tutorial .xliff reconstructs with inline tags');
@@ -220,6 +226,30 @@ assert(parsedTbx.rows.every((row) => row.term.trim() && row.target.trim()), 'eve
     }
     const rebuiltPo = reconstructPo(parsedPo);
     assert(rebuiltPo.includes('{count}') && rebuiltPo.includes('{percent}%'), 'tutorial .po reconstructs with {var} placeholders');
+    const poLimits = translatablePo.map((entry) => resolveBlockLengthLimit(entry)).filter(Boolean);
+    assert(poLimits.length === 3, `tutorial .po includes 3 explicit comment limits (got ${poLimits.length})`);
+    assert(poLimits.some((l) => l.maxChars === 20), 'tutorial .po includes max 20 chars limit');
+    assert(poLimits.some((l) => l.maxCharsPerLine === 38 && l.maxLines === 2), 'tutorial .po includes 38 chars/line, 2 lines limit');
+    assert(poLimits.some((l) => l.maxChars === 24), 'tutorial .po includes max 24 chars limit');
+
+    // .xlsx (8 Sunstone Quest game rows, all targets empty, Context/notes, numeric limits, 40x2, comment limit, repetition)
+    const xlsxBytes = await buildTutorialXlsxBytes();
+    const xlsxGrid = await readXlsxColumnGrid(xlsxBytes);
+    assert(xlsxGrid.needsSetup, 'tutorial .xlsx triggers column setup');
+    const xlsxRoles = guessColumnRoles(xlsxGrid.previewRows);
+    assert(xlsxRoles.sourceCol === 2 && xlsxRoles.targetCol === 3, 'tutorial .xlsx guesses Source (C) and Target (D)');
+    assert(xlsxRoles.contextCol === 1, 'tutorial .xlsx guesses Context (B)');
+    assert(xlsxRoles.maxCharsCol === 4 && xlsxRoles.maxLinesCol === 5, 'tutorial .xlsx guesses Max chars (E) and Max lines (F)');
+    const xlsxEntries = entriesFromXlsxColumns(xlsxGrid.sheets, xlsxRoles);
+    assert(xlsxEntries.length === 8, `tutorial .xlsx has 8 translatable rows (got ${xlsxEntries.length})`);
+    assert(xlsxEntries.every((e) => e.msgstr === '' && !e.sentenceSegments[0].isTranslated), 'tutorial .xlsx starts with all target cells empty');
+    assertCleanTutorialBlocks(xlsxEntries, 'tutorial .xlsx');
+    assert(xlsxEntries[0]?.lengthLimit?.maxChars === 16, 'tutorial .xlsx row 1 reads numeric Max chars=16');
+    assert(xlsxEntries[1]?.lengthLimit?.maxCharsPerLine === 40 && xlsxEntries[1]?.lengthLimit?.maxLines === 2, 'tutorial .xlsx row 2 parses 40x2');
+    assert(xlsxEntries[2]?.lengthLimit?.maxChars === 60 && xlsxEntries[2]?.lengthLimit?.maxLines === 2, 'tutorial .xlsx row 3 combines numeric Max chars and Max lines');
+    assert(resolveBlockLengthLimit(xlsxEntries[5])?.maxChars === 48, 'tutorial .xlsx row 6 extracts comment limit from Context column');
+    assert(xlsxEntries[6]?.msgid === 'Rest at camp', 'tutorial .xlsx row 7 repeats Rest at camp for statistics');
+    assert(!resolveBlockLengthLimit(xlsxEntries[7]), 'tutorial .xlsx last row has no limit');
 
     // .idml (8 segments, event flyer)
     const idmlXml = buildTutorialIdml();
