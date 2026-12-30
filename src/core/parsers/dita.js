@@ -1,77 +1,200 @@
 // src/core/parsers/dita.js
-// DITA (Darwin Information Typing Architecture) topic parser.
-//
-// A .dita file is an XML topic (concept, task, reference, or generic
-// topic) under the OASIS DITA namespace. Translatable text lives in
-// <title>, <shortdesc>, <p>, <li>, <note>, <desc>, <cmd> and similar
-// inline elements. The most common translatable attribute is @alt
-// (used in <image> elements).
-//
-// We do a translation-only pass: walk the translatable elements, store
-// each as an entry with its byte offsets, and on save substitute the
-// translation back at the same offsets (descending order to avoid
-// shifting later offsets).
-//
-// .ditamap files are a separate format: they are maps of <topicref>
-// elements pointing to .dita topics. We extract the @navtitle and
-// @title attributes as translatable entries, leaving the rest alone.
+// DITA (Darwin Information Typing Architecture) topic and map parser.
+// Uses sequential order-based scanning so duplicate elements/attributes and
+// nested containers map cleanly to exact source byte offsets without drift.
 import { countWords } from '../utils/text.js';
+import { joinSegmentTranslationsForExport } from '../segmentation.js';
+import { escapeXmlAttr, escapeXmlText, stripBom } from '../utils/xml.js';
 
 const DITA_NS = 'http://dita.oasis-open.org/architecture/2005/';
 
+const TOPIC_TRANSLATABLE_ELEMENTS = new Set([
+  'title', 'shortdesc', 'p', 'li', 'note', 'desc', 'cmd', 'step',
+  'result', 'pre', 'abstract', 'sectiontitle', 'section', 'q', 'term'
+]);
+const TOPIC_TRANSLATABLE_ATTRS = new Set(['alt']);
+const MAP_TRANSLATABLE_ELEMENTS = new Set(['title', 'shortdesc', 'desc']);
+const MAP_TRANSLATABLE_ATTRS = ['navtitle', 'title'];
+
 /**
- * Parses the content of a .dita file and returns AlgoLoc's internal
- * state array.
- *
- * @param {string} content - The full DITA XML text.
+ * Checks whether an element has any descendant whose localName is in `tagSet`.
+ * @param {Element} el
+ * @param {Set<string>} tagSet
+ * @returns {boolean}
+ */
+function hasTranslatableDescendant(el, tagSet) {
+  for (let i = 0; i < el.childNodes.length; i++) {
+    const child = el.childNodes[i];
+    if (child.nodeType !== 1) continue;
+    const name = child.localName || child.tagName;
+    if (tagSet.has(name) && (child.textContent || '').trim()) return true;
+    if (hasTranslatableDescendant(child, tagSet)) return true;
+  }
+  return false;
+}
+
+/**
+ * Scans XML source sequentially to locate every non-self-closing opening tag
+ * (plus its inner range and attributes) in document order, skipping comments,
+ * processing instructions, and CDATA sections.
+ * @param {string} xml
+ * @returns {Array<{ name: string, tagStart: number, tagEnd: number, innerStart: number, innerEnd: number, selfClosing: boolean, attrs: Array<{ name: string, valueStart: number, valueEnd: number }> }>}
+ */
+function scanXmlElements(xml) {
+  const results = [];
+  const stack = [];
+  const len = xml.length;
+  let i = 0;
+
+  while (i < len) {
+    const lt = xml.indexOf('<', i);
+    if (lt === -1) break;
+
+    if (xml.startsWith('<!--', lt)) {
+      const end = xml.indexOf('-->', lt + 4);
+      i = end === -1 ? len : end + 3;
+      continue;
+    }
+    if (xml.startsWith('<![CDATA[', lt)) {
+      const end = xml.indexOf(']]>', lt + 9);
+      i = end === -1 ? len : end + 3;
+      continue;
+    }
+    if (xml.startsWith('<?', lt)) {
+      const end = xml.indexOf('?>', lt + 2);
+      i = end === -1 ? len : end + 2;
+      continue;
+    }
+    if (xml.startsWith('<!', lt)) {
+      // Skip DOCTYPE / declarations (respecting brackets)
+      let j = lt + 2;
+      let bracketDepth = 0;
+      while (j < len) {
+        const ch = xml[j];
+        if (ch === '[') bracketDepth++;
+        else if (ch === ']') bracketDepth = Math.max(0, bracketDepth - 1);
+        else if (ch === '>' && bracketDepth === 0) { j++; break; }
+        j++;
+      }
+      i = j;
+      continue;
+    }
+
+    // Closing tag
+    if (xml[lt + 1] === '/') {
+      const gt = xml.indexOf('>', lt + 2);
+      if (gt === -1) break;
+      const closeName = xml.slice(lt + 2, gt).trim();
+      const closeLocal = closeName.includes(':') ? closeName.split(':')[1] : closeName;
+      for (let s = stack.length - 1; s >= 0; s--) {
+        if (stack[s].localName === closeLocal) {
+          stack[s].innerEnd = lt;
+          stack.splice(s);
+          break;
+        }
+      }
+      i = gt + 1;
+      continue;
+    }
+
+    // Opening tag
+    let j = lt + 1;
+    while (j < len && !/[\s/>]/.test(xml[j])) j++;
+    const rawName = xml.slice(lt + 1, j);
+    const localName = rawName.includes(':') ? rawName.split(':')[1] : rawName;
+
+    const attrs = [];
+    let selfClosing = false;
+    while (j < len) {
+      while (j < len && /\s/.test(xml[j])) j++;
+      if (j >= len) break;
+      if (xml[j] === '/' && xml[j + 1] === '>') {
+        selfClosing = true;
+        j += 2;
+        break;
+      }
+      if (xml[j] === '>') {
+        j += 1;
+        break;
+      }
+      // Attribute name
+      const attrNameStart = j;
+      while (j < len && !/[\s=/>]/.test(xml[j])) j++;
+      const attrName = xml.slice(attrNameStart, j);
+      while (j < len && /\s/.test(xml[j])) j++;
+      if (xml[j] !== '=') continue;
+      j++;
+      while (j < len && /\s/.test(xml[j])) j++;
+      const quote = xml[j];
+      if (quote === '"' || quote === "'") {
+        const valueStart = j + 1;
+        const valueEnd = xml.indexOf(quote, valueStart);
+        if (valueEnd === -1) { j = len; break; }
+        attrs.push({ name: attrName, valueStart, valueEnd });
+        j = valueEnd + 1;
+      } else {
+        const valueStart = j;
+        while (j < len && !/[\s/>]/.test(xml[j])) j++;
+        attrs.push({ name: attrName, valueStart, valueEnd: j });
+      }
+    }
+
+    const rec = {
+      name: rawName,
+      localName,
+      tagStart: lt,
+      tagEnd: j,
+      innerStart: j,
+      innerEnd: -1,
+      selfClosing,
+      attrs
+    };
+    results.push(rec);
+    if (!selfClosing) stack.push(rec);
+    i = j;
+  }
+
+  return results;
+}
+
+/**
+ * Shared DITA topic / map extractor using order-aligned DOM + source scan.
+ * @param {string} rawContent
+ * @param {{ elements: Set<string>, attrs: string[] }} spec
  * @returns {Array<Object>}
  */
-export function parseDitaContent(content) {
+function parseDitaCommon(rawContent, spec) {
+  const content = stripBom(rawContent);
   const parser = new DOMParser();
   const xmlDoc = parser.parseFromString(content, 'application/xml');
-  const entries = [];
+  if (!xmlDoc.documentElement) return [];
 
-  // Translatable element local names.
-  const TRANSLATABLE_ELEMENTS = new Set([
-    'title', 'shortdesc', 'p', 'li', 'note', 'desc', 'cmd', 'step',
-    'result', 'pre', 'abstract', 'sectiontitle', 'section', 'q', 'term'
-  ]);
-  // Translatable attribute local names.
-  const TRANSLATABLE_ATTRS = new Set(['alt']);
-
-  // Walk all elements; the default namespace (xmlns="...") puts every
-  // element in the DITA namespace, so we filter by namespace URI.
-  // We use a manual tree walk instead of getElementsByTagNameNS('*', '*')
-  // for compatibility with jsdom and older DOM implementations where
-  // the wildcard can return an empty NodeList.
-  const candidates = [];
+  const scanned = scanXmlElements(content);
+  const domElements = [];
   const walk = (node) => {
     if (node.nodeType === 1) {
-      const localName = node.localName || node.tagName;
-      // Accept any element in the DITA namespace, OR any element whose
-      // local name matches a translatable element name (covers cases where
-      // the parser didn't attach the namespace URI).
-      if (node.namespaceURI === DITA_NS || !node.namespaceURI) {
-        candidates.push(node);
-      }
+      domElements.push(node);
     }
     for (let i = 0; i < node.childNodes.length; i++) walk(node.childNodes[i]);
   };
-  if (xmlDoc.documentElement) walk(xmlDoc.documentElement);
+  walk(xmlDoc.documentElement);
 
-  for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i];
+  const entries = [];
+  const pairCount = Math.min(domElements.length, scanned.length);
+
+  for (let i = 0; i < pairCount; i++) {
+    const el = domElements[i];
+    const loc = scanned[i];
+    const inNs = el.namespaceURI === DITA_NS || !el.namespaceURI;
+    if (!inNs) continue;
     const localName = el.localName || el.tagName;
-    if (!TRANSLATABLE_ELEMENTS.has(localName)) continue;
+    if (!spec.elements.has(localName)) continue;
+    if (loc.selfClosing || loc.innerEnd < loc.innerStart) continue;
+    // Skip container elements (e.g. <section>, <step>) when children already hold translatable text.
+    if (hasTranslatableDescendant(el, spec.elements)) continue;
 
     const text = (el.textContent || '').trim();
     if (!text) continue;
-
-    // Compute the position of the element's inner text in the source.
-    // We use a per-element offset tag so the reconstructor can find it.
-    const start = findElementInnerTextStart(content, el);
-    if (start === -1) continue;
-    const end = findElementInnerTextEnd(content, el);
 
     entries.push({
       msgid: text,
@@ -80,8 +203,8 @@ export function parseDitaContent(content) {
       isHeader: false,
       importFuzzy: false,
       comments: [],
-      _ditaStart: start,
-      _ditaEnd: end,
+      _ditaStart: loc.innerStart,
+      _ditaEnd: loc.innerEnd,
       _ditaKind: 'element',
       _ditaLocalName: localName,
       sentenceSegments: [{
@@ -94,111 +217,18 @@ export function parseDitaContent(content) {
     });
   }
 
-  // Walk all elements for translatable attributes.
-  for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i];
-    for (const attr of TRANSLATABLE_ATTRS) {
+  for (let i = 0; i < pairCount; i++) {
+    const el = domElements[i];
+    const loc = scanned[i];
+    const inNs = el.namespaceURI === DITA_NS || !el.namespaceURI;
+    if (!inNs) continue;
+    for (const attr of spec.attrs) {
       if (!el.hasAttribute(attr)) continue;
-      const attrVal = el.getAttribute(attr).trim();
+      const attrVal = (el.getAttribute(attr) || '').trim();
       if (!attrVal) continue;
-      const attrStart = findAttributeStart(content, el, attr);
-      const attrEnd = attrStart + attrVal.length;
-      entries.push({
-        msgid: attrVal,
-        msgstr: '',
-        msgctxt: `${el.localName}_attr_${attr}_${i}`,
-        isHeader: false,
-        importFuzzy: false,
-        comments: [],
-        _ditaStart: attrStart,
-        _ditaEnd: attrEnd,
-        _ditaKind: 'attribute',
-        _ditaLocalName: el.localName,
-        _ditaAttr: attr,
-        sentenceSegments: [{
-          original: attrVal,
-          translation: '',
-          wordCountOriginal: countWords(attrVal),
-          wordCountTranslation: 0,
-          isTranslated: false
-        }]
-      });
-    }
-  }
+      const attrLoc = loc.attrs.find((a) => a.name === attr);
+      if (!attrLoc) continue;
 
-  return entries;
-}
-
-/**
- * Parses a DITA map (.ditamap) file. Extracts @navtitle and @title
- * attributes from <topicref> and <map> elements as translatable.
- *
- * @param {string} content
- * @returns {Array<Object>}
- */
-export function parseDitamapContent(content) {
-  const parser = new DOMParser();
-  const xmlDoc = parser.parseFromString(content, 'application/xml');
-  const entries = [];
-
-  // DITA maps share the DITA namespace with topics. We extract both
-  // translatable element text (e.g. <title> inside <map>) AND
-  // translatable attributes (navtitle, title on <topicref>).
-  const candidates = [];
-  const walk = (node) => {
-    if (node.nodeType === 1) {
-      if (node.namespaceURI === DITA_NS || !node.namespaceURI) {
-        candidates.push(node);
-      }
-    }
-    for (let i = 0; i < node.childNodes.length; i++) walk(node.childNodes[i]);
-  };
-  if (xmlDoc.documentElement) walk(xmlDoc.documentElement);
-
-  const ELEMENT_TRANSLATABLE = new Set(['title', 'shortdesc', 'desc']);
-
-  for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i];
-    const localName = el.localName || el.tagName;
-
-    // Element text (e.g. <title>My Map</title>).
-    if (ELEMENT_TRANSLATABLE.has(localName)) {
-      const text = (el.textContent || '').trim();
-      if (text) {
-        const start = findElementInnerTextStart(content, el);
-        if (start !== -1) {
-          const end = findElementInnerTextEnd(content, el);
-          entries.push({
-            msgid: text,
-            msgstr: '',
-            msgctxt: `${localName}_${i}`,
-            isHeader: false,
-            importFuzzy: false,
-            comments: [],
-            _ditaStart: start,
-            _ditaEnd: end,
-            _ditaKind: 'element',
-            _ditaLocalName: localName,
-            sentenceSegments: [{
-              original: text,
-              translation: '',
-              wordCountOriginal: countWords(text),
-              wordCountTranslation: 0,
-              isTranslated: false
-            }]
-          });
-        }
-      }
-    }
-
-    // Attributes (e.g. navtitle="Chapter 1" on a topicref).
-    for (const attr of ['navtitle', 'title']) {
-      if (!el.hasAttribute(attr)) continue;
-      const attrVal = el.getAttribute(attr).trim();
-      if (!attrVal) continue;
-      const attrStart = findAttributeStart(content, el, attr);
-      if (attrStart === -1) continue;
-      const attrEnd = attrStart + attrVal.length;
       entries.push({
         msgid: attrVal,
         msgstr: '',
@@ -206,8 +236,8 @@ export function parseDitamapContent(content) {
         isHeader: false,
         importFuzzy: false,
         comments: [],
-        _ditaStart: attrStart,
-        _ditaEnd: attrEnd,
+        _ditaStart: attrLoc.valueStart,
+        _ditaEnd: attrLoc.valueEnd,
         _ditaKind: 'attribute',
         _ditaLocalName: el.localName,
         _ditaAttr: attr,
@@ -221,13 +251,38 @@ export function parseDitamapContent(content) {
       });
     }
   }
+
   return entries;
 }
 
 /**
+ * Parses the content of a .dita file and returns AlgoLoc's internal state array.
+ * @param {string} content - The full DITA XML text.
+ * @returns {Array<Object>}
+ */
+export function parseDitaContent(content) {
+  return parseDitaCommon(content, {
+    elements: TOPIC_TRANSLATABLE_ELEMENTS,
+    attrs: [...TOPIC_TRANSLATABLE_ATTRS]
+  });
+}
+
+/**
+ * Parses a DITA map (.ditamap) file. Extracts translatable elements plus
+ * @navtitle and @title attributes on <topicref> and <map> elements.
+ * @param {string} content
+ * @returns {Array<Object>}
+ */
+export function parseDitamapContent(content) {
+  return parseDitaCommon(content, {
+    elements: MAP_TRANSLATABLE_ELEMENTS,
+    attrs: MAP_TRANSLATABLE_ATTRS
+  });
+}
+
+/**
  * Reconstructs the DITA / ditamap string from the internal state array.
- * Substitutes translations back at the recorded byte offsets.
- *
+ * Substitutes translations back at the recorded byte offsets (descending order).
  * @param {Array<Object>} entries
  * @param {string} originalContent
  * @returns {string}
@@ -236,81 +291,24 @@ export function reconstructDita(entries, originalContent) {
   if (!originalContent) return originalContent || '';
   if (entries.length === 0) return originalContent;
 
+  const hasBom = originalContent.charCodeAt(0) === 0xFEFF;
+  let result = stripBom(originalContent);
+
   // Sort entries by start descending so substitutions don't shift later offsets.
   const sorted = entries
     .filter(e => !e.isHeader && typeof e._ditaStart === 'number' && typeof e._ditaEnd === 'number')
     .slice()
     .sort((a, b) => b._ditaStart - a._ditaStart);
 
-  let result = originalContent;
   for (const entry of sorted) {
-    const translation = (entry.sentenceSegments || []).map(s => s.translation || '').join('').trim();
+    const hasTranslation = (entry.sentenceSegments || []).some((s) => String(s.translation || '').trim() !== '');
+    if (!hasTranslation) continue;
+    const translation = joinSegmentTranslationsForExport(entry.sentenceSegments || []).trim();
     if (!translation) continue;
-    const escaped = escapeXmlText(translation);
+    const escaped = entry._ditaKind === 'attribute'
+      ? escapeXmlAttr(translation)
+      : escapeXmlText(translation);
     result = result.substring(0, entry._ditaStart) + escaped + result.substring(entry._ditaEnd);
   }
-  return result;
-}
-
-/**
- * Finds the absolute byte offset of the start of an element's inner
- * text in the source XML string. Walks the source text looking for the
- * element's opening tag (with attributes) and returns the position
- * just after the closing '>'.
- */
-function findElementInnerTextStart(xml, el) {
-  // Build the open tag manually from the element's actual attributes,
-  // excluding any namespace declarations (xmlns*). The XMLSerializer
-  // re-emits xmlns on every element, which doesn't match the source XML
-  // (where xmlns is only on the root).
-  const attrs = [];
-  for (const attr of el.attributes) {
-    if (attr.name === 'xmlns' || attr.name.startsWith('xmlns:')) continue;
-    attrs.push(`${attr.name}="${attr.value}"`);
-  }
-  const openTagText = `<${el.localName}${attrs.length ? ' ' + attrs.join(' ') : ''}>`;
-  const idx = xml.indexOf(openTagText);
-  if (idx === -1) return -1;
-  return idx + openTagText.length;
-}
-
-function findElementInnerTextEnd(xml, el) {
-  const start = findElementInnerTextStart(xml, el);
-  if (start === -1) return -1;
-  // Find the matching closing tag.
-  const closeRegex = new RegExp(`</${el.localName}\\s*>`);
-  const m = xml.substring(start).match(closeRegex);
-  if (!m) return -1;
-  return start + m.index;
-}
-
-function findAttributeStart(xml, el, attr) {
-  // Build the open tag manually so we can search the source XML for it
-  // without xmlns pollution.
-  const attrs = [];
-  for (const a of el.attributes) {
-    if (a.name === 'xmlns' || a.name.startsWith('xmlns:')) continue;
-    attrs.push({ name: a.name, value: a.value });
-  }
-  const openTag = `<${el.localName}`;
-  const idx = xml.indexOf(openTag);
-  if (idx === -1) return -1;
-  // Find the closing '>' of the open tag.
-  const tagEnd = xml.indexOf('>', idx);
-  if (tagEnd === -1) return -1;
-  const tagText = xml.substring(idx, tagEnd + 1);
-  // Look for the attribute value.
-  const attrRegex = new RegExp(`\\b${attr}\\s*=\\s*"([^"]*)"`);
-  const m = tagText.match(attrRegex);
-  if (!m) return -1;
-  // The value starts at the position of the value inside the source.
-  const valuePosInTag = m.index + m[0].indexOf(m[1]);
-  return idx + valuePosInTag;
-}
-
-function escapeXmlText(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return hasBom ? '\uFEFF' + result : result;
 }

@@ -8,11 +8,12 @@ export function parseMqxlfContent(content) {
   return parseXliffBase(content);
 }
 
-export function reconstructMqxlf(entries, sourceLang, targetLang) {
+export function reconstructMqxlf(entries, sourceLang, targetLang, originalXml = '') {
   return reconstructXliffBase(
     entries,
     sourceLang,
     targetLang,
-    `xmlns:mq="${MQ_NS}"`
+    `xmlns:mq="${MQ_NS}"`,
+    originalXml
   );
 }

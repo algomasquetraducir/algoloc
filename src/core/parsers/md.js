@@ -10,6 +10,10 @@
 // 'originalContent' parameter) and substitutes translations back in at
 // the recorded byte offsets, leaving all surrounding markup byte-identical.
 import { countWords } from '../utils/text.js';
+import { joinSegmentTranslationsForExport } from '../segmentation.js';
+
+const MD_HR_RE = /^\s{0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/;
+const MD_TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/;
 
 /**
  * Parses a Markdown document and returns the list of translatable spans
@@ -20,7 +24,8 @@ import { countWords } from '../utils/text.js';
  */
 export function extractMdSpans(content) {
   const spans = [];
-  const lines = content.split('\n');
+  const rawContent = String(content ?? '');
+  const lines = rawContent.split('\n');
   let pos = 0;
 
   let inFenced = false;
@@ -29,13 +34,18 @@ export function extractMdSpans(content) {
   let inIndentedCode = false;
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const rawLine = lines[i];
     const lineStart = pos;
-    const lineEnd = pos + line.length;
-    pos = lineEnd + 1; // +1 for the '\n'
+    const hasCr = rawLine.endsWith('\r');
+    const line = hasCr ? rawLine.slice(0, -1) : rawLine;
+    pos = lineStart + rawLine.length + 1; // +1 for '\n'
+
+    // Skip leading UTF-8 BOM on line 0 without shifting character offsets
+    const effectiveStart = i === 0 && line.charCodeAt(0) === 0xFEFF ? lineStart + 1 : lineStart;
+    const effectiveLine = i === 0 && line.charCodeAt(0) === 0xFEFF ? line.slice(1) : line;
 
     // --- Fenced code blocks ---
-    const fenceMatch = line.match(/^(\s{0,3})(```+|~~~+)/);
+    const fenceMatch = effectiveLine.match(/^(\s{0,3})(```+|~~~+)/);
     if (fenceMatch) {
       if (!inFenced) {
         inFenced = true;
@@ -51,28 +61,33 @@ export function extractMdSpans(content) {
 
     // --- Indented code blocks (4+ spaces, or tab) ---
     if (inIndentedCode) {
-      if (line === '' || line.startsWith('    ') || line.startsWith('\t')) {
+      if (effectiveLine === '' || effectiveLine.startsWith('    ') || effectiveLine.startsWith('\t')) {
         continue;
       }
       inIndentedCode = false;
     }
-    if (/^(    |\t)/.test(line)) {
+    if (/^(    |\t)/.test(effectiveLine)) {
       inIndentedCode = true;
       continue;
     }
 
     // --- HTML blocks (very simple: a '<' at the start of the line) ---
-    if (/^\s{0,3}</.test(line)) {
+    if (/^\s{0,3}</.test(effectiveLine)) {
       inHtmlBlock = true;
       continue;
     }
     if (inHtmlBlock) {
-      if (line.trim() === '') inHtmlBlock = false;
+      if (effectiveLine.trim() === '') inHtmlBlock = false;
+      continue;
+    }
+
+    // --- Skip horizontal rules and GFM table separator rows ---
+    if (MD_HR_RE.test(effectiveLine) || MD_TABLE_SEP_RE.test(effectiveLine)) {
       continue;
     }
 
     // --- Extract translatable content from this line ---
-    extractInline(line, lineStart, spans);
+    extractInline(effectiveLine, effectiveStart, spans);
   }
 
   // Filter empty / whitespace-only spans and sort by start.
@@ -322,7 +337,10 @@ export function reconstructMd(entries, originalContent) {
   for (const entry of sorted) {
     // Preserve leading/trailing spaces in translations — spans abutting
     // inline `code` often need them (e.g. "Inline " + "`code`" + " and …").
-    const translation = (entry.sentenceSegments || []).map((s) => s.translation || '').join('');
+    const segs = entry.sentenceSegments || [];
+    const hasTranslation = segs.some((s) => String(s.translation || '').trim() !== '');
+    if (!hasTranslation) continue;
+    const translation = joinSegmentTranslationsForExport(segs);
     if (translation.trim() === '') continue; // leave truly empty / whitespace-only as source
     result = result.substring(0, entry._mdStart) + translation + result.substring(entry._mdEnd);
   }

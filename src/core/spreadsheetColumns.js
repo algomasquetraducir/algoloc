@@ -2,7 +2,8 @@
 // One source column, one translation column. Other cells stay in the file.
 
 import { countWords } from './utils/text.js';
-import { joinSegmentTranslations } from './segmentation.js';
+import { joinSegmentTranslations, joinSegmentTranslationsForExport } from './segmentation.js';
+import { stripBom } from './utils/xml.js';
 
 const SOURCE_HEADERS = /^(source|original|msgid|english|source text)\b/;
 const TARGET_HEADERS = /^(target|translation|msgstr|spanish|traducción|traduccion|traducciones)\b/;
@@ -125,14 +126,70 @@ export function parseDelimitedLine(line, delimiter) {
 }
 
 /**
+ * RFC 4180 streaming CSV parser handling quoted commas, doubled quotes, and
+ * quoted embedded CR/LF newlines.
+ * @param {string} text
+ * @param {string} [delimiter=',']
+ * @returns {string[][]}
+ */
+export function parseCsvRecords(text, delimiter = ',') {
+    const input = stripBom(text);
+    if (!input) return [];
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < input.length; i++) {
+        const ch = input[i];
+        if (inQuotes) {
+            if (ch === '"') {
+                if (input[i + 1] === '"') {
+                    field += '"';
+                    i += 1;
+                } else {
+                    inQuotes = false;
+                }
+            } else {
+                field += ch;
+            }
+            continue;
+        }
+        if (ch === '"') {
+            inQuotes = true;
+        } else if (ch === delimiter) {
+            row.push(field.trim());
+            field = '';
+        } else if (ch === '\r') {
+            if (input[i + 1] === '\n') i += 1;
+            row.push(field.trim());
+            rows.push(row);
+            row = [];
+            field = '';
+        } else if (ch === '\n') {
+            row.push(field.trim());
+            rows.push(row);
+            row = [];
+            field = '';
+        } else {
+            field += ch;
+        }
+    }
+    if (field.length > 0 || row.length > 0) {
+        row.push(field.trim());
+        rows.push(row);
+    }
+    return rows;
+}
+
+/**
  * @param {string} text
  * @returns {{ rows: string[][], delimiter: ','|';' }}
  */
 export function parseCsvGrid(text) {
-    const delimiter = detectCsvDelimiter(text);
-    const lines = String(text || '').split(/\r?\n/);
-    if (lines.length && lines[lines.length - 1] === '') lines.pop();
-    const rows = lines.map((line) => (line.trim() ? parseDelimitedLine(line, delimiter) : []));
+    const clean = stripBom(text);
+    const delimiter = detectCsvDelimiter(clean);
+    const rows = parseCsvRecords(clean, delimiter);
     return { rows, delimiter };
 }
 
@@ -325,7 +382,10 @@ export function applyTargetsToRows(rows, entries, mapping) {
     const next = (rows || []).map((row) => (row || []).slice());
     (entries || []).forEach((entry) => {
         if (!entry || entry.isHeader || !Number.isInteger(entry.sheetRow)) return;
-        const text = joinSegmentTranslations(entry.sentenceSegments);
+        const segs = entry.sentenceSegments || [];
+        const hasTranslation = segs.some((s) => String(s.translation || '').trim() !== '');
+        if (!hasTranslation) return;
+        const text = joinSegmentTranslationsForExport(segs);
         writeGridCell(next, entry.sheetRow, mapping.targetCol, text);
     });
     return next;

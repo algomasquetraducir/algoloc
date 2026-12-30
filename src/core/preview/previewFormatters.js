@@ -28,9 +28,10 @@ const XLINK_NS = 'http://www.w3.org/1999/xlink';
 const HTML_FORMATS = new Set([
     'html', 'epub',
     'po', 'mo', 'json', 'arb', 'properties', 'resx', 'wxl', 'ts',
-    'xliff', 'sdlxliff', 'mxliff', 'mqxliff', 'mqxlz'
+    'android_xml', 'xcstrings', 'strings', 'yaml', 'ini', 'lng', 'toml', 'ftl',
+    'xliff', 'xliff2', 'sdlxliff', 'mxliff', 'mqxliff', 'mqxlz'
 ]);
-const OFFICE_TAG_FORMATS = new Set(['docx', 'pptx', 'xlsx']);
+const OFFICE_TAG_FORMATS = new Set(['docx', 'pptx', 'xlsx', 'odt', 'odp']);
 
 const MIME_BY_EXT = {
     png: 'image/png',
@@ -290,7 +291,7 @@ function buildHtmlPreviewFromRaw({
     const bodyInner = doc.body ? doc.body.innerHTML : '';
     const hasAuthorStyles = styleBlocks.length > 0;
     const wrappedBody = hasAuthorStyles
-        ? bodyInner
+        ? `<div class="al-html-body">${bodyInner}</div>`
         : `<div class="al-doc-sheet">${bodyInner}</div>`;
 
     return wrapPreviewIframeDocument({
@@ -479,7 +480,9 @@ async function buildDocxPreview({ documentBlocks, state, binaryZip, mode, theme,
     const footerBlocks = [];
     const hfData = state.docxHeaderFooterData || {};
     for (const filePath of Object.keys(hfData)) {
-        const targetList = filePath.toLowerCase().includes('footer') ? footerBlocks : headerBlocks;
+        const lower = filePath.toLowerCase();
+        if (lower.includes('footnote') || lower.includes('comment')) continue;
+        const targetList = lower.includes('footer') ? footerBlocks : headerBlocks;
         documentBlocks.forEach((entry, idx) => {
             if (entry?.source === filePath) {
                 targetList.push(renderEntrySpans(entry, idx, mode, 'docx'));
@@ -568,13 +571,23 @@ async function buildOdtPreview({ documentBlocks, state, binaryZip, mode, theme, 
                 if (url) parts.push(`<p><img src="${escapeHtml(url)}" alt=""></p>`);
             }
         } else if (child.namespaceURI === ODF_TEXT_NS && child.localName === 'list') {
-            const items = Array.from(child.getElementsByTagNameNS(ODF_TEXT_NS, 'list-item'))
-                .map((li) => `<li>${escapeHtml((li.textContent || '').trim())}</li>`);
+            const items = Array.from(child.getElementsByTagNameNS(ODF_TEXT_NS, 'list-item')).map((li) => {
+                const ps = Array.from(li.getElementsByTagNameNS(ODF_TEXT_NS, 'p')).filter((p) => (p.textContent || '').trim());
+                if (ps.length) {
+                    return `<li>${ps.map((p) => renderOdtTextNode(p)).join('')}</li>`;
+                }
+                return `<li>${escapeHtml((li.textContent || '').trim())}</li>`;
+            });
             if (items.length) parts.push(`<ul>${items.join('')}</ul>`);
         } else if (child.namespaceURI === ODF_TABLE_NS && child.localName === 'table') {
             const rows = Array.from(child.getElementsByTagNameNS(ODF_TABLE_NS, 'table-row')).map((tr) => {
-                const cells = Array.from(tr.getElementsByTagNameNS(ODF_TABLE_NS, 'table-cell'))
-                    .map((tc) => `<td>${escapeHtml((tc.textContent || '').trim())}</td>`);
+                const cells = Array.from(tr.getElementsByTagNameNS(ODF_TABLE_NS, 'table-cell')).map((tc) => {
+                    const ps = Array.from(tc.getElementsByTagNameNS(ODF_TEXT_NS, 'p')).filter((p) => (p.textContent || '').trim());
+                    if (ps.length) {
+                        return `<td>${ps.map((p) => renderOdtTextNode(p)).join('')}</td>`;
+                    }
+                    return `<td>${escapeHtml((tc.textContent || '').trim())}</td>`;
+                });
                 return `<tr>${cells.join('')}</tr>`;
             });
             if (rows.length) parts.push(`<table><tbody>${rows.join('')}</tbody></table>`);
@@ -786,8 +799,8 @@ function renderSheetGridTable(rows) {
 async function buildSpreadsheetPreview({ fileType, documentBlocks, state, binaryZip, mode, sectionId, theme, lang, dir, labels }) {
     const sectionForBlock = new Map();
 
-    // CSV grid mode or default CSV table
-    if (fileType === 'csv') {
+    // CSV / TSV grid mode or default table
+    if (fileType === 'csv' || fileType === 'tsv') {
         const grid = state.spreadsheetGrid;
         if (grid?.rows?.length) {
             const entryByRow = new Map();
@@ -1476,7 +1489,7 @@ export async function buildPreviewDocument(params) {
         });
     }
 
-    if (fileType === 'xlsx' || fileType === 'ods' || fileType === 'csv') {
+    if (fileType === 'xlsx' || fileType === 'ods' || fileType === 'csv' || fileType === 'tsv') {
         return buildSpreadsheetPreview({
             fileType,
             documentBlocks,

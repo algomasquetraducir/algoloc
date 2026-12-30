@@ -577,9 +577,10 @@ function escapeHtml(text) {
  * @param {number} [repeatCount=0]
  * @param {Set<string>} [linkedSourceKeys]
  * @param {Set<string>} [syncedSources]
+ * @param {object|null} [renderCtx=null]
  * @returns {HTMLElement}
  */
-function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0, linkedSourceKeys = null, syncedSources = null) {
+function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0, linkedSourceKeys = null, syncedSources = null, renderCtx = null) {
     const row = document.createElement('div');
     const validated = Boolean(seg.validated);
     const savedNote = seg.note || '';
@@ -620,8 +621,9 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
     row.dataset.aiDraft = seg.aiDraft ? 'true' : 'false';
     applyAiDraftDatasets(row, Boolean(seg.aiDraft), normalizeAiMeta(seg.aiMeta));
 
+    const fuzzyLabel = renderCtx ? renderCtx.fuzzyLabel : t('editor_import_fuzzy');
     const importFuzzyBadge = seg.importFuzzy
-        ? `<div class="import-fuzzy-corner import-fuzzy-75">${t('editor_import_fuzzy')}</div>`
+        ? `<div class="import-fuzzy-corner import-fuzzy-75">${fuzzyLabel}</div>`
         : '';
 
     const statusCorner = buildStatusCornerHtml({
@@ -635,9 +637,11 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
 
     const noteIconClass = hasNote ? 'btn-icon active-comment' : 'btn-icon';
 
-    const profile = getEditorTagProfile();
-    const renderOptions = getEditorRenderOptions();
-    const targetRenderOptions = getTargetEditorRenderOptions();
+    const profile = renderCtx ? renderCtx.profile : getEditorTagProfile();
+    const renderOptions = renderCtx ? renderCtx.renderOptions : getEditorRenderOptions();
+    const sourceRenderOptions = renderCtx ? renderCtx.sourceRenderOptions : getSourceEditorRenderOptions();
+    const targetRenderOptions = renderCtx ? renderCtx.targetRenderOptions : getTargetEditorRenderOptions();
+    const formatToolbarHtml = renderCtx ? renderCtx.formatToolbarHtml : buildFormatToolbarHtml();
 
     const aiEdited =
         Boolean(seg.aiDraft) &&
@@ -665,7 +669,7 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
       <div class="segment-main-wrapper">
         <div class="segment-content">
           <div class="segment-col segment-source">
-            <div class="text-box source-readonly" id="seg-src-${seg.id}">${renderInlineTokens(sourcePlain, profile, getSourceEditorRenderOptions())}</div>
+            <div class="text-box source-readonly" id="seg-src-${seg.id}">${renderInlineTokens(sourcePlain, profile, sourceRenderOptions)}</div>
             <div class="segment-meta segment-meta-source">
               <div class="char-count">${sourcePlain.length}</div>
             </div>
@@ -677,7 +681,7 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
             </div>
             <div class="segment-meta segment-meta-target">
               <div class="action-icons-group">
-                ${buildFormatToolbarHtml()}
+                ${formatToolbarHtml}
                 <button type="button" class="${noteIconClass}" data-action="toggle-note" data-segment-id="${seg.id}" aria-expanded="${hasNote ? 'true' : 'false'}" data-i18n-tooltip="editor_tooltip_segment_comment">
                   ${NOTE_ICON_SVG}
                 </button>
@@ -716,7 +720,7 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
     }
 
     const wrap = document.createElement('div');
-    wrap.className = 'segment-row-wrap';
+    wrap.className = displayId > 25 ? 'segment-row-wrap is-deferred-row' : 'segment-row-wrap';
     wrap.appendChild(row);
     return wrap;
 }
@@ -802,6 +806,14 @@ export async function renderSegments() {
         const linkedSourceKeys = buildLinkedFamilySourceKeys(segments);
         const syncedSources = buildSyncedRepeatSources(segments);
         syncRepetitionsViewFilterOption([...repeatCounts.values()].some((count) => count >= 2));
+        const renderCtx = {
+            profile: getEditorTagProfile(),
+            renderOptions: getEditorRenderOptions(),
+            sourceRenderOptions: getSourceEditorRenderOptions(),
+            targetRenderOptions: getTargetEditorRenderOptions(),
+            formatToolbarHtml: buildFormatToolbarHtml(),
+            fuzzyLabel: t('editor_import_fuzzy')
+        };
         let previousBlockId = null;
 
         segments.forEach((seg, index) => {
@@ -822,7 +834,7 @@ export async function renderSegments() {
             displaySegmentCounter += 1;
             const repeatCount = repeatCounts.get(seg.source || '') || 0;
             fragment.appendChild(
-                buildSegmentRow(seg, displaySegmentCounter, isLastInBlock, repeatCount, linkedSourceKeys, syncedSources)
+                buildSegmentRow(seg, displaySegmentCounter, isLastInBlock, repeatCount, linkedSourceKeys, syncedSources, renderCtx)
             );
         });
 

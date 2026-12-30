@@ -1,6 +1,7 @@
 // src/core/parsers/html.js
 import { countWords } from '../utils/text.js';
 import { buildHtmlTagPath } from '../utils/entryMeta.js';
+import { stripBom } from '../utils/xml.js';
 import { joinSegmentTranslations, joinSegmentTranslationsForExport, joinSegmentOriginals } from '../segmentation.js';
 
 /** Attributes extracted as their own segments — stripped from parent innerHTML content rows. */
@@ -44,7 +45,7 @@ export function normalizeInnerHtmlForContentEntry(innerHtml, doc) {
  */
 export function parseHtmlProject(htmlContent) {
     const parser = new DOMParser();
-    const doc = parser.parseFromString(htmlContent, 'text/html');
+    const doc = parser.parseFromString(stripBom(htmlContent), 'text/html');
     const entries = [];
     const htmlNodeMap = []; 
     let nodeCounter = 0;
@@ -100,6 +101,7 @@ export function parseHtmlProject(htmlContent) {
             const translatableAttrs = [];
             if (node.tagName === 'A') {
                 if (node.hasAttribute('href')) translatableAttrs.push('href');
+                if (node.hasAttribute('title')) translatableAttrs.push('title');
                 if (node.hasAttribute('aria-label')) translatableAttrs.push('aria-label');
             } else {
                 translatableAttrs.push('alt', 'title', 'placeholder', 'aria-label', 'meta[content]');
@@ -119,6 +121,12 @@ export function parseHtmlProject(htmlContent) {
 
                 if (attrVal && attrVal.trim()) {
                     nodeCounter++;
+                    const owner = suppressContentEntries ? contentOwner : null;
+                    let ownerTagIndex = -1;
+                    if (owner) {
+                        const sameTagNodes = Array.from(owner.querySelectorAll(node.tagName.toLowerCase()));
+                        ownerTagIndex = sameTagNodes.indexOf(node);
+                    }
                     const entry = {
                         msgctxt: `${node.tagName.toLowerCase()}_attr_${attrName}_${nodeCounter}`,
                         msgid: attrVal,
@@ -136,7 +144,8 @@ export function parseHtmlProject(htmlContent) {
                         type: 'attribute',
                         node,
                         attr: attrName,
-                        contentOwner: suppressContentEntries ? contentOwner : null
+                        contentOwner: owner,
+                        ownerTagIndex
                     });
                     entries.push(entry);
                 }
@@ -198,15 +207,19 @@ function resolveAttributeTargetNode(mapItem) {
         return null;
     }
 
-    if (mapItem.attr === 'href' || mapItem.attr === 'aria-label') {
-        return owner.querySelector('a');
+    const candidates = owner.querySelectorAll(tag);
+    if (Number.isInteger(mapItem.ownerTagIndex) && mapItem.ownerTagIndex >= 0 && candidates[mapItem.ownerTagIndex]) {
+        return candidates[mapItem.ownerTagIndex];
+    }
+
+    if (mapItem.attr === 'href' || mapItem.attr === 'aria-label' || mapItem.attr === 'title') {
+        return owner.querySelector(tag) || owner.querySelector('a');
     }
 
     if (mapItem.attr === 'alt') {
         return owner.querySelector('img');
     }
 
-    const candidates = owner.querySelectorAll(tag);
     return candidates[0] ?? null;
 }
 
@@ -236,9 +249,12 @@ export function reconstructHtml(entries, htmlNodeMap, doc) {
 
     const pairs = entries.map((entry, index) => ({ entry, mapItem: htmlNodeMap[index] }));
 
-    // Pass 1: content rows (innerHTML / title text). Skip empty targets so DOM stays intact.
+    // Pass 1: content rows (innerHTML / title text). Skip untranslated entries so DOM stays intact.
     pairs.forEach(({ entry, mapItem }) => {
         if (!mapItem || mapItem.type === 'attribute') return;
+
+        const hasTranslation = (entry.sentenceSegments || []).some((s) => String(s.translation || '').trim() !== '');
+        if (!hasTranslation) return;
 
         const translatedText = resolveEntryExportText(entry, {
             trim: mapItem.type === 'element_text',
@@ -253,7 +269,7 @@ export function reconstructHtml(entries, htmlNodeMap, doc) {
         }
     });
 
-    // Pass 2: attributes after innerHTML so href/alt/aria-label survive content export.
+    // Pass 2: attributes after innerHTML so href/alt/title/aria-label survive content export.
     pairs.forEach(({ entry, mapItem }) => {
         if (!mapItem || mapItem.type !== 'attribute') return;
 

@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
-import { joinSegmentTranslations } from '../segmentation.js';
-import { buildColumnEntries, needsColumnSetup } from '../spreadsheetColumns.js';
+import { joinSegmentTranslations, joinSegmentTranslationsForExport } from '../segmentation.js';
+import { buildColumnEntries, columnLetter, needsColumnSetup } from '../spreadsheetColumns.js';
+import { stripIllegalXmlChars } from '../utils/xml.js';
 
 const TABLE_NS = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
 const TEXT_NS = 'urn:oasis:names:tc:opendocument:xmlns:text:1.0';
@@ -35,8 +36,15 @@ function makeEntry(text, source, cellRef) {
   };
 }
 
+function isFormulaCell(cellElement) {
+  return Boolean(cellElement?.getAttributeNS(TABLE_NS, 'formula') || cellElement?.getAttribute('table:formula'));
+}
+
 function applyToCell(cellElement, entry) {
-  const translatedText = entry.sentenceSegments.map(s => s.translation).join('').trim();
+  if (isFormulaCell(cellElement)) return;
+  const hasTranslation = (entry.sentenceSegments || []).some((s) => String(s.translation || '').trim() !== '');
+  if (!hasTranslation) return;
+  const translatedText = stripIllegalXmlChars(joinSegmentTranslationsForExport(entry.sentenceSegments)).trim();
   if (!translatedText) return;
   const textPs = cellElement.getElementsByTagNameNS(TEXT_NS, 'p');
   if (textPs.length > 0) {
@@ -72,15 +80,20 @@ export function parseOdsContent(arrayBuffer) {
       const rows = table.getElementsByTagNameNS(TABLE_NS, 'table-row');
       for (let r = 0; r < rows.length; r++) {
         const row = rows[r];
-        const cells = row.getElementsByTagNameNS(TABLE_NS, 'table-cell');
-        for (let c = 0; c < cells.length; c++) {
-          const cell = cells[c];
-          const text = collectCellText(cell);
-          if (!text) continue;
-          const col = String.fromCharCode(65 + c);
-          const ref = `${col}${r + 1}`;
-          entries.push(makeEntry(text, `sheet${t + 1}`, ref));
-          cellRefs.push({ sheetIndex: t, rowIndex: r, cellIndex: c, ref });
+        const rowCells = odsRowCells(row);
+        let visualCol = 0;
+        for (let c = 0; c < rowCells.length; c++) {
+          const cell = rowCells[c];
+          const repeat = odsRepeat(cell);
+          if (cell.localName === 'table-cell' && !isFormulaCell(cell)) {
+            const text = collectCellText(cell);
+            if (text) {
+              const ref = `${columnLetter(visualCol)}${r + 1}`;
+              entries.push(makeEntry(text, `sheet${t + 1}`, ref));
+              cellRefs.push({ sheetIndex: t, rowIndex: r, cellIndex: visualCol, ref });
+            }
+          }
+          visualCol += repeat;
         }
       }
     }
@@ -177,6 +190,7 @@ export function reconstructOds(entries, originalXml, zip) {
       const cells = row.getElementsByTagNameNS(TABLE_NS, 'table-cell');
       for (let c = 0; c < cells.length; c++) {
         const cell = cells[c];
+        if (isFormulaCell(cell)) continue;
         const text = collectCellText(cell);
         if (!text) continue;
         const entry = sheetEntries[sheetEntryIdx];
@@ -199,7 +213,7 @@ function readOdsRowTexts(row) {
   const texts = [];
   for (const cell of odsRowCells(row)) {
     const repeat = odsRepeat(cell);
-    const text = cell.localName === 'table-cell' ? collectCellText(cell) : '';
+    const text = cell.localName === 'table-cell' && !isFormulaCell(cell) ? collectCellText(cell) : '';
     for (let i = 0; i < repeat; i++) texts.push(text);
   }
   return texts;
@@ -240,13 +254,15 @@ function reconstructOdsColumns(entries, originalXml, zip) {
 
   entries.forEach((entry) => {
     if (!Number.isInteger(entry?.odsTable) || !Number.isInteger(entry?.odsRow) || !Number.isInteger(entry?.odsCol)) return;
+    const hasTranslation = (entry.sentenceSegments || []).some((s) => String(s.translation || '').trim() !== '');
+    if (!hasTranslation) return;
     const table = tables[entry.odsTable];
     if (!table) return;
     const row = table.getElementsByTagNameNS(TABLE_NS, 'table-row')[entry.odsRow];
     if (!row) return;
     const cell = isolateOdsCell(row, entry.odsCol, xmlDoc);
-    if (!cell) return;
-    setOdsCellText(cell, joinSegmentTranslations(entry.sentenceSegments), xmlDoc);
+    if (!cell || isFormulaCell(cell)) return;
+    setOdsCellText(cell, stripIllegalXmlChars(joinSegmentTranslationsForExport(entry.sentenceSegments)), xmlDoc);
   });
 
   zip.file('content.xml', serializer.serializeToString(xmlDoc.documentElement));

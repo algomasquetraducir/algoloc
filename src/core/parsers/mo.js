@@ -8,10 +8,9 @@ const MAGIC_BE = 0xde120495;
  * Parses a gettext .mo (Machine Object) binary file and converts it
  * into AlgoLoc's internal state array.
  *
- * Supports both little-endian and big-endian MO files. The empty
- * msgid is treated as the header and excluded from the entries.
- * Plural forms (NUL-separated msgid + msgid_plural) become a single
- * entry whose msgstr is the NUL-joined translations.
+ * Supports both little-endian and big-endian MO files. Uses exact table byte
+ * lengths so NUL-separated plural forms (msgid\0msgid_plural and
+ * msgstr[0]\0msgstr[1]) survive intact.
  *
  * @param {ArrayBuffer} arrayBuffer - The raw bytes of the .mo file.
  * @returns {Array<Object>} An array of translation entries.
@@ -37,15 +36,14 @@ export function parseMoContent(arrayBuffer) {
   const stringCount = get32(8);
   const origTableOffset = get32(12);
   const transTableOffset = get32(16);
-  // const hashSize = get32(20);  // unused; we don't read the hash table
 
-  const getCString = (off) => {
-    let end = off;
-    const bytes = new Uint8Array(arrayBuffer);
-    while (end < bytes.length && bytes[end] !== 0) end++;
-    // Decode as UTF-8 (gettext convention); fall back gracefully on bad bytes.
+  const bytes = new Uint8Array(arrayBuffer);
+  const decoder = new TextDecoder('utf-8', { fatal: false });
+  const decodeSlice = (off, len) => {
+    const start = Math.max(0, Math.min(off, bytes.length));
+    const end = Math.max(start, Math.min(off + len, bytes.length));
     try {
-      return new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(off, end));
+      return decoder.decode(bytes.subarray(start, end));
     } catch {
       return '';
     }
@@ -61,8 +59,8 @@ export function parseMoContent(arrayBuffer) {
     const transLen = get32(transEntryOff);
     const transOff = get32(transEntryOff + 4);
 
-    const origStr = getCString(origOff);
-    const transStr = getCString(transOff);
+    const origStr = decodeSlice(origOff, origLen);
+    const transStr = decodeSlice(transOff, transLen);
 
     // Empty msgid = header (Content-Type, etc.) — skip.
     if (origStr === '') continue;
@@ -76,22 +74,19 @@ export function parseMoContent(arrayBuffer) {
       realOrig = origStr.substring(sepIdx + 1);
     }
 
-    // Plural form: msgid + NUL + msgid_plural. We join them as "\u0000".
-    // The translation is the NUL-joined plural forms.
     const isPlural = realOrig.indexOf('\u0000') !== -1;
-    const msgidForEntry = isPlural ? realOrig : realOrig;
 
     entries.push({
-      msgid: msgidForEntry,
+      msgid: realOrig,
       msgstr: transStr,
       msgctxt,
       isHeader: false,
       importFuzzy: false,
       comments: [],
       sentenceSegments: [{
-        original: msgidForEntry,
+        original: realOrig,
         translation: transStr,
-        wordCountOriginal: countWords(msgidForEntry),
+        wordCountOriginal: countWords(realOrig),
         wordCountTranslation: countWords(transStr),
         isTranslated: transStr !== '',
         plural: isPlural

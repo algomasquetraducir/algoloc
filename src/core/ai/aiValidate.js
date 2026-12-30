@@ -161,7 +161,39 @@ function stripStandaloneMarkers(text, standaloneMarkers) {
 }
 
 /**
- * Checks tag integrity + empty pairs, accounting for optional standalone custom markers.
+ * Counts tag integrity issue signatures (`kind:tagName`) so source-inherent literal
+ * pseudo-tags (e.g. CLI `<dir>`, `<filename>`) do not trigger false rejections when unchanged.
+ * @param {Array<{ kind: string, tagName?: string }>} issues
+ * @returns {Map<string, number>}
+ */
+function countTagIssueSignature(issues) {
+    /** @type {Map<string, number>} */
+    const counts = new Map();
+    for (const issue of issues || []) {
+        const key = `${issue.kind}:${String(issue.tagName || '').toLowerCase()}`;
+        counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return counts;
+}
+
+/**
+ * Checks whether candidate tag integrity issues exceed those already present in source.
+ * @param {Array<{ kind: string, tagName?: string }>} sourceIssues
+ * @param {Array<{ kind: string, tagName?: string }>} candidateIssues
+ * @returns {boolean}
+ */
+function hasNewTagIntegrityIssues(sourceIssues, candidateIssues) {
+    const srcCounts = countTagIssueSignature(sourceIssues);
+    const candCounts = countTagIssueSignature(candidateIssues);
+    for (const [key, count] of candCounts.entries()) {
+        if (count > (srcCounts.get(key) || 0)) return true;
+    }
+    return false;
+}
+
+/**
+ * Checks tag integrity + empty pairs, accounting for optional standalone custom markers
+ * and ignoring identical tag-balance errors already present verbatim in the source string.
  * @param {string} source
  * @param {string} text
  * @param {import('../tags/tagProfiles.js').TagProfile} profile
@@ -178,11 +210,14 @@ function checkTagIntegrityWithCustom(source, text, profile, standaloneMarkers) {
         : text;
     const integrity = validateTagIntegrity(candidateForCheck, profile);
     if (!integrity.valid) {
-        return {
-            code: 'tag_integrity',
-            severity: 'error',
-            detail: integrity.issues.map((i) => i.kind).join(',')
-        };
+        const sourceIntegrity = validateTagIntegrity(source, profile);
+        if (sourceIntegrity.valid || hasNewTagIntegrityIssues(sourceIntegrity.issues, integrity.issues)) {
+            return {
+                code: 'tag_integrity',
+                severity: 'error',
+                detail: integrity.issues.map((i) => i.kind).join(',')
+            };
+        }
     }
     if (countEmptyPairedTags(candidateForCheck, profile) > countEmptyPairedTags(source, profile)) {
         return {

@@ -12,7 +12,9 @@ import { parseTxtContent, reconstructTxt } from './parsers/txt.js';
 import { parseOdpContent, reconstructOdp } from './parsers/odp.js';
 import { parsePptxContent, reconstructPptx } from './parsers/pptx.js';
 import { parseXliffContent, reconstructXliff } from './parsers/xliff.js';
+import { isXliff2Content, parseXliff2Content, reconstructXliff2 } from './parsers/xliff2.js';
 import { parseCsvContent, reconstructCsv } from './parsers/csv.js';
+import { parseTsvContent, parseTsvGrid, reconstructTsv } from './parsers/tsv.js';
 import { parseCsvGrid, needsColumnSetup, buildColumnEntries } from './spreadsheetColumns.js';
 import { askSpreadsheetColumns } from '../ui/spreadsheetColumnDialog.js';
 import { parsePropertiesContent, reconstructProperties } from './parsers/properties.js';
@@ -20,13 +22,21 @@ import { parseResxContent, reconstructResx } from './parsers/resx.js';
 import { parseWxlContent, reconstructWxl } from './parsers/wxl.js';
 import { parseArbContent, reconstructArb } from './parsers/arb.js';
 import { parseQtTsContent, reconstructQtTs, isQtTranslationSource } from './parsers/qtts.js';
+import { isAndroidResourcesXml, parseAndroidXmlContent, reconstructAndroidXml } from './parsers/androidXml.js';
+import { parseXcstringsContent, reconstructXcstrings } from './parsers/xcstrings.js';
+import { parseAppleStringsContent, reconstructAppleStrings } from './parsers/appleStrings.js';
+import { parseYamlContent, reconstructYaml } from './parsers/yaml.js';
+import { parseIniContent, reconstructIni } from './parsers/ini.js';
+import { parseLngContent, reconstructLng } from './parsers/lng.js';
+import { parseTomlContent, reconstructToml } from './parsers/toml.js';
+import { parseFtlContent, reconstructFtl } from './parsers/ftl.js';
 import { parseMoContent } from './parsers/mo.js';
 import { parseSdlXliffContent, reconstructSdlXliff } from './parsers/sdlxliff.js';
 import { parseMxliffContent, reconstructMxliff } from './parsers/mxliff.js';
 import { parseMqxlfContent, reconstructMqxlf } from './parsers/mqxliff.js';
 import { parseMqxlfzContent, reconstructMqxlfz } from './parsers/mqxlz.js';
 import { parseMdContent, reconstructMd } from './parsers/md.js';
-import { parseIdmlContent, reconstructIdml } from './parsers/idml.js';
+import { parseIdmlContent, reconstructIdml, reconstructIdmlZip } from './parsers/idml.js';
 import { parseDitaContent, parseDitamapContent, reconstructDita } from './parsers/dita.js';
 import { parseEpubContent, reconstructEpub } from './parsers/epub.js';
 import { applySentenceSegmentation } from './segmentation.js';
@@ -443,11 +453,20 @@ function detectFileType(filename) {
     if (name.endsWith('.odp')) return 'odp';
     if (name.endsWith('.xlf') || name.endsWith('.xliff')) return 'xliff';
     if (name.endsWith('.csv')) return 'csv';
+    if (name.endsWith('.tsv')) return 'tsv';
     if (name.endsWith('.properties')) return 'properties';
     if (name.endsWith('.resx')) return 'resx';
     if (name.endsWith('.wxl')) return 'wxl';
     if (name.endsWith('.arb')) return 'arb';
     if (name.endsWith('.ts')) return 'ts';
+    if (name.endsWith('.xml')) return 'android_xml';
+    if (name.endsWith('.xcstrings')) return 'xcstrings';
+    if (name.endsWith('.strings')) return 'strings';
+    if (name.endsWith('.yml') || name.endsWith('.yaml')) return 'yaml';
+    if (name.endsWith('.ini') || name.endsWith('.cfg')) return 'ini';
+    if (name.endsWith('.lng')) return 'lng';
+    if (name.endsWith('.toml')) return 'toml';
+    if (name.endsWith('.ftl')) return 'ftl';
     if (name.endsWith('.mo')) return 'mo';
     if (name.endsWith('.sdlxliff')) return 'sdlxliff';
     if (name.endsWith('.mxliff')) return 'mxliff';
@@ -497,22 +516,79 @@ export async function loadFile(file) {
     showLoadingOverlay(t('loading_file'));
     let loadCommitted = false;
     try {
-        if (type === 'po' || type === 'json' || type === 'html' || type === 'xliff' || type === 'csv' || type === 'properties' || type === 'resx' || type === 'wxl' || type === 'arb' || type === 'ts' || type === 'sdlxliff' || type === 'mxliff' || type === 'mqxliff' || type === 'md' || type === 'idml' || type === 'dita' || type === 'ditamap' || type === 'txt') {
+        if (type === 'po' || type === 'json' || type === 'html' || type === 'xliff' || type === 'csv' || type === 'tsv' || type === 'properties' || type === 'resx' || type === 'wxl' || type === 'arb' || type === 'ts' || type === 'android_xml' || type === 'xcstrings' || type === 'strings' || type === 'yaml' || type === 'ini' || type === 'lng' || type === 'toml' || type === 'ftl' || type === 'sdlxliff' || type === 'mxliff' || type === 'mqxliff' || type === 'md' || type === 'idml' || type === 'dita' || type === 'ditamap' || type === 'txt') {
             const content = await file.text();
             if (type === 'po') {
                 const entries = prepareLoadedEntries(parsePoContent(content));
-                setState({ documentBlocks: entries, currentFileType: 'po', currentFileName: file.name, xliffSourceLang: '', xliffTargetLang: '' });
+                setState({ documentBlocks: entries, currentFileType: 'po', currentFileName: file.name, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '', rawSourceContent: '' });
             } else if (type === 'json') {
                 const entries = prepareLoadedEntries(parseJsonProject(content));
-                setState({ documentBlocks: entries, currentFileType: 'json', currentFileName: file.name, xliffSourceLang: '', xliffTargetLang: '' });
+                setState({ documentBlocks: entries, currentFileType: 'json', currentFileName: file.name, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '', rawSourceContent: '' });
             } else if (type === 'html') {
                 const { entries, htmlNodeMap, doc } = parseHtmlProject(content);
                 prepareLoadedEntries(entries);
-                setState({ documentBlocks: entries, currentFileType: 'html', currentFileName: file.name, currentRawHtml: content, htmlNodeMap, htmlDoc: doc, xliffSourceLang: '', xliffTargetLang: '' });
+                setState({ documentBlocks: entries, currentFileType: 'html', currentFileName: file.name, currentRawHtml: content, htmlNodeMap, htmlDoc: doc, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '', rawSourceContent: '' });
             } else if (type === 'xliff') {
-                const result = parseXliffContent(content);
-                prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
-                setState({ documentBlocks: result.entries, currentFileType: 'xliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang });
+                if (isXliff2Content(content)) {
+                    const result = parseXliff2Content(content);
+                    prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
+                    setState({ documentBlocks: result.entries, currentFileType: 'xliff2', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content, rawSourceContent: '' });
+                } else {
+                    const result = parseXliffContent(content);
+                    prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
+                    setState({ documentBlocks: result.entries, currentFileType: 'xliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content, rawSourceContent: '' });
+                }
+            } else if (type === 'tsv') {
+                const grid = parseTsvGrid(content);
+                let entries;
+                /** @type {object|null} */
+                let spreadsheetGrid = null;
+                if (needsColumnSetup(grid.rows)) {
+                    const choice = await chooseSpreadsheetColumns(grid.rows, 1);
+                    if (!choice) {
+                        await recoverFailedFileLoad(priorProjectId);
+                        return;
+                    }
+                    entries = prepareLoadedEntries(buildColumnEntries(grid.rows, choice));
+                    spreadsheetGrid = {
+                        rows: grid.rows,
+                        delimiter: '\t',
+                        sourceCol: choice.sourceCol,
+                        targetCol: choice.targetCol,
+                        headerRow: choice.headerRow
+                    };
+                } else {
+                    entries = prepareLoadedEntries(parseTsvContent(content));
+                }
+                setState({ documentBlocks: entries, currentFileType: 'tsv', currentFileName: file.name, spreadsheetGrid, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '', rawSourceContent: '' });
+            } else if (type === 'android_xml') {
+                if (!isAndroidResourcesXml(content)) {
+                    showMessage(t('xml_not_android_resources'));
+                    return;
+                }
+                const entries = prepareLoadedEntries(parseAndroidXmlContent(content));
+                setState({ documentBlocks: entries, currentFileType: 'android_xml', currentFileName: file.name, rawSourceContent: content, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '' });
+            } else if (type === 'xcstrings') {
+                const entries = prepareLoadedEntries(parseXcstringsContent(content));
+                setState({ documentBlocks: entries, currentFileType: 'xcstrings', currentFileName: file.name, rawSourceContent: content, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '' });
+            } else if (type === 'strings') {
+                const entries = prepareLoadedEntries(parseAppleStringsContent(content));
+                setState({ documentBlocks: entries, currentFileType: 'strings', currentFileName: file.name, rawSourceContent: content, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '' });
+            } else if (type === 'yaml') {
+                const entries = prepareLoadedEntries(parseYamlContent(content));
+                setState({ documentBlocks: entries, currentFileType: 'yaml', currentFileName: file.name, rawSourceContent: content, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '' });
+            } else if (type === 'ini') {
+                const entries = prepareLoadedEntries(parseIniContent(content));
+                setState({ documentBlocks: entries, currentFileType: 'ini', currentFileName: file.name, rawSourceContent: content, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '' });
+            } else if (type === 'lng') {
+                const entries = prepareLoadedEntries(parseLngContent(content));
+                setState({ documentBlocks: entries, currentFileType: 'lng', currentFileName: file.name, rawSourceContent: content, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '' });
+            } else if (type === 'toml') {
+                const entries = prepareLoadedEntries(parseTomlContent(content));
+                setState({ documentBlocks: entries, currentFileType: 'toml', currentFileName: file.name, rawSourceContent: content, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '' });
+            } else if (type === 'ftl') {
+                const entries = prepareLoadedEntries(parseFtlContent(content));
+                setState({ documentBlocks: entries, currentFileType: 'ftl', currentFileName: file.name, rawSourceContent: content, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '' });
             } else if (type === 'csv') {
                 const grid = parseCsvGrid(content);
                 let entries;
@@ -558,21 +634,31 @@ export async function loadFile(file) {
             } else if (type === 'sdlxliff') {
                 const result = parseSdlXliffContent(content);
                 prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
-                setState({ documentBlocks: result.entries, currentFileType: 'sdlxliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang });
+                setState({ documentBlocks: result.entries, currentFileType: 'sdlxliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content });
             } else if (type === 'mxliff') {
                 const result = parseMxliffContent(content);
                 prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
-                setState({ documentBlocks: result.entries, currentFileType: 'mxliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang });
+                setState({ documentBlocks: result.entries, currentFileType: 'mxliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content });
             } else if (type === 'mqxliff') {
                 const result = parseMqxlfContent(content);
                 prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
-                setState({ documentBlocks: result.entries, currentFileType: 'mqxliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang });
+                setState({ documentBlocks: result.entries, currentFileType: 'mqxliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content });
             } else if (type === 'md') {
                 const entries = prepareLoadedEntries(parseMdContent(content));
                 setState({ documentBlocks: entries, currentFileType: 'md', currentFileName: file.name, mdOriginalContent: content, xliffSourceLang: '', xliffTargetLang: '' });
             } else if (type === 'idml') {
-                const entries = prepareLoadedEntries(parseIdmlContent(content));
-                setState({ documentBlocks: entries, currentFileType: 'idml', currentFileName: file.name, idmlOriginalContent: content, xliffSourceLang: '', xliffTargetLang: '' });
+                const ab = await file.arrayBuffer();
+                const bytes = new Uint8Array(ab);
+                const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4B;
+                if (isZip) {
+                    const entries = prepareLoadedEntries(await parseIdmlContent(ab));
+                    _idmlBuffer = ab;
+                    setState({ documentBlocks: entries, currentFileType: 'idml', currentFileName: file.name, idmlOriginalContent: '', xliffSourceLang: '', xliffTargetLang: '' });
+                } else {
+                    const text = new TextDecoder('utf-8').decode(bytes);
+                    const entries = prepareLoadedEntries(parseIdmlContent(text));
+                    setState({ documentBlocks: entries, currentFileType: 'idml', currentFileName: file.name, idmlOriginalContent: text, xliffSourceLang: '', xliffTargetLang: '' });
+                }
             } else if (type === 'dita') {
                 const entries = prepareLoadedEntries(parseDitaContent(content));
                 setState({ documentBlocks: entries, currentFileType: 'dita', currentFileName: file.name, ditaOriginalContent: content, xliffSourceLang: '', xliffTargetLang: '' });
@@ -591,7 +677,7 @@ export async function loadFile(file) {
             } else if (type === 'mqxlz') {
                 const result = await parseMqxlfzContent(ab);
                 prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
-                setState({ documentBlocks: result.entries, currentFileType: 'mqxlz', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang });
+                setState({ documentBlocks: result.entries, currentFileType: 'mqxlz', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || '' });
             } else if (type === 'epub') {
                 const result = await parseEpubContent(ab);
                 _epubZip = result.zip;
@@ -757,16 +843,80 @@ export async function buildExportBlob({ manageOverlay = true } = {}) {
             };
         }
         if (currentFileType === 'xliff') {
-            const { xliffSourceLang, xliffTargetLang } = getState();
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
             return {
-                blob: new Blob([reconstructXliff(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '')], { type: 'application/xml;charset=utf-8' }),
+                blob: new Blob([reconstructXliff(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')], { type: 'application/xml;charset=utf-8' }),
                 filename: currentFileName.replace(/\.(xlf|xliff)$/i, '') + '.xliff',
+            };
+        }
+        if (currentFileType === 'xliff2') {
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
+            const ext = /\.xlf$/i.test(currentFileName) ? '.xlf' : '.xliff';
+            return {
+                blob: new Blob([reconstructXliff2(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')], { type: 'application/xml;charset=utf-8' }),
+                filename: currentFileName.replace(/\.(xlf|xliff)$/i, '') + ext,
             };
         }
         if (currentFileType === 'csv') {
             return {
                 blob: new Blob([reconstructCsv(documentBlocks, getState('spreadsheetGrid'))], { type: 'text/csv;charset=utf-8' }),
                 filename: currentFileName.replace(/\.csv$/i, '') + '.csv',
+            };
+        }
+        if (currentFileType === 'tsv') {
+            return {
+                blob: new Blob([reconstructTsv(documentBlocks, getState('spreadsheetGrid'))], { type: 'text/tab-separated-values;charset=utf-8' }),
+                filename: currentFileName.replace(/\.tsv$/i, '') + '.tsv',
+            };
+        }
+        if (currentFileType === 'android_xml') {
+            return {
+                blob: new Blob([reconstructAndroidXml(documentBlocks, getState('rawSourceContent') || '')], { type: 'application/xml;charset=utf-8' }),
+                filename: currentFileName.replace(/\.xml$/i, '') + '.xml',
+            };
+        }
+        if (currentFileType === 'xcstrings') {
+            return {
+                blob: new Blob([reconstructXcstrings(documentBlocks, getState('rawSourceContent') || '', getState('xliffTargetLang') || 'es')], { type: 'application/json;charset=utf-8' }),
+                filename: currentFileName.replace(/\.xcstrings$/i, '') + '.xcstrings',
+            };
+        }
+        if (currentFileType === 'strings') {
+            return {
+                blob: new Blob([reconstructAppleStrings(documentBlocks, getState('rawSourceContent') || '')], { type: 'text/plain;charset=utf-8' }),
+                filename: currentFileName.replace(/\.strings$/i, '') + '.strings',
+            };
+        }
+        if (currentFileType === 'yaml') {
+            const ext = /\.yaml$/i.test(currentFileName) ? '.yaml' : '.yml';
+            return {
+                blob: new Blob([reconstructYaml(documentBlocks, getState('rawSourceContent') || '')], { type: 'application/yaml;charset=utf-8' }),
+                filename: currentFileName.replace(/\.(yml|yaml)$/i, '') + ext,
+            };
+        }
+        if (currentFileType === 'ini') {
+            const ext = /\.cfg$/i.test(currentFileName) ? '.cfg' : '.ini';
+            return {
+                blob: new Blob([reconstructIni(documentBlocks, getState('rawSourceContent') || '')], { type: 'text/plain;charset=utf-8' }),
+                filename: currentFileName.replace(/\.(ini|cfg)$/i, '') + ext,
+            };
+        }
+        if (currentFileType === 'lng') {
+            return {
+                blob: new Blob([reconstructLng(documentBlocks, getState('rawSourceContent') || '')], { type: 'text/plain;charset=utf-8' }),
+                filename: currentFileName.replace(/\.lng$/i, '') + '.lng',
+            };
+        }
+        if (currentFileType === 'toml') {
+            return {
+                blob: new Blob([reconstructToml(documentBlocks, getState('rawSourceContent') || '')], { type: 'text/plain;charset=utf-8' }),
+                filename: currentFileName.replace(/\.toml$/i, '') + '.toml',
+            };
+        }
+        if (currentFileType === 'ftl') {
+            return {
+                blob: new Blob([reconstructFtl(documentBlocks, getState('rawSourceContent') || '')], { type: 'text/plain;charset=utf-8' }),
+                filename: currentFileName.replace(/\.ftl$/i, '') + '.ftl',
             };
         }
         if (currentFileType === 'properties') {
@@ -800,8 +950,8 @@ export async function buildExportBlob({ manageOverlay = true } = {}) {
             };
         }
         if (currentFileType === 'mqxlz') {
-            const { xliffSourceLang, xliffTargetLang } = getState();
-            const buf = await reconstructMqxlfz(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '');
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
+            const buf = await reconstructMqxlfz(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '');
             return {
                 blob: new Blob([buf], { type: 'application/octet-stream' }),
                 filename: currentFileName.replace(/\.mqxlz$/i, '') + '.mqxlz',
@@ -816,6 +966,13 @@ export async function buildExportBlob({ manageOverlay = true } = {}) {
         }
         if (currentFileType === 'idml') {
             const { idmlOriginalContent } = getState();
+            if (_idmlBuffer) {
+                const blob = await reconstructIdmlZip(documentBlocks, _idmlBuffer);
+                return {
+                    blob,
+                    filename: currentFileName.replace(/\.idml$/i, '') + '.idml',
+                };
+            }
             return {
                 blob: new Blob([reconstructIdml(documentBlocks, idmlOriginalContent || '')], { type: 'application/xml;charset=utf-8' }),
                 filename: currentFileName.replace(/\.idml$/i, '') + '.idml',
@@ -839,23 +996,23 @@ export async function buildExportBlob({ manageOverlay = true } = {}) {
             };
         }
         if (currentFileType === 'sdlxliff') {
-            const { xliffSourceLang, xliffTargetLang } = getState();
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
             return {
-                blob: new Blob([reconstructSdlXliff(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '')], { type: 'application/xml;charset=utf-8' }),
+                blob: new Blob([reconstructSdlXliff(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')], { type: 'application/xml;charset=utf-8' }),
                 filename: currentFileName.replace(/\.sdlxliff$/i, '') + '.sdlxliff',
             };
         }
         if (currentFileType === 'mxliff') {
-            const { xliffSourceLang, xliffTargetLang } = getState();
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
             return {
-                blob: new Blob([reconstructMxliff(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '')], { type: 'application/xml;charset=utf-8' }),
+                blob: new Blob([reconstructMxliff(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')], { type: 'application/xml;charset=utf-8' }),
                 filename: currentFileName.replace(/\.mxliff$/i, '') + '.mxliff',
             };
         }
         if (currentFileType === 'mqxliff') {
-            const { xliffSourceLang, xliffTargetLang } = getState();
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
             return {
-                blob: new Blob([reconstructMqxlf(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '')], { type: 'application/xml;charset=utf-8' }),
+                blob: new Blob([reconstructMqxlf(documentBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')], { type: 'application/xml;charset=utf-8' }),
                 filename: currentFileName.replace(/\.mqxliff$/i, '') + '.mqxliff',
             };
         }
@@ -1012,6 +1169,9 @@ let _odpZip = null;
 /** @type {JSZip|null} */
 let _epubZip = null;
 
+/** @type {ArrayBuffer|null} */
+let _idmlBuffer = null;
+
 /**
  * Returns the active read-only JSZip handle for Live Preview rendering.
  * Never mutates the archive used for export.
@@ -1037,6 +1197,7 @@ export function resetBinaryFileState() {
     _odsZip = null;
     _odpZip = null;
     _epubZip = null;
+    _idmlBuffer = null;
 }
 
 /**
@@ -1088,6 +1249,11 @@ export async function restoreBinaryZipContext(fileType, arrayBuffer) {
             xliffSourceLang: result.sourceLang,
             xliffTargetLang: result.targetLang
         });
+    } else if (fileType === 'idml') {
+        const bytes = new Uint8Array(arrayBuffer);
+        if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4B) {
+            _idmlBuffer = arrayBuffer;
+        }
     }
 }
 
@@ -1283,7 +1449,8 @@ function parsePoForMo(poText) {
     const messages = [];
     let currentMsg = {};
     let state = '';
-    const unescape = (str) => str.replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    const unescapeMap = { n: '\n', t: '\t', r: '\r', '"': '"', '\\': '\\' };
+    const unescape = (str) => str.replace(/\\([ntr"\\])/g, (_, ch) => unescapeMap[ch] ?? ch);
 
     for (const line of lines) {
         const trimmedLine = line.trim();
@@ -1340,36 +1507,38 @@ function compileMo(messages) {
     }
 
     const translations = messages.filter(m => m.msgid !== '');
-    translations.sort((a, b) => {
-        const keyA = (a.msgctxt || '') + '\u0004' + a.msgid;
-        const keyB = (b.msgctxt || '') + '\u0004' + b.msgid;
-        return keyA.localeCompare(keyB);
+    const compareBytes = (a, b) => {
+        const len = Math.min(a.length, b.length);
+        for (let i = 0; i < len; i++) {
+            if (a[i] !== b[i]) return a[i] - b[i];
+        }
+        return a.length - b.length;
+    };
+    const encodedPairs = translations.map(msg => {
+        const originalStr = msg.msgid_plural
+            ? ((msg.msgctxt ? msg.msgctxt + '\u0004' : '') + msg.msgid + '\u0000' + msg.msgid_plural)
+            : ((msg.msgctxt ? msg.msgctxt + '\u0004' : '') + msg.msgid);
+        const translationStr = (msg.msgstr || []).join('\u0000');
+        return {
+            original: textEncoder.encode(originalStr),
+            translation: textEncoder.encode(translationStr)
+        };
     });
+    encodedPairs.sort((a, b) => compareBytes(a.original, b.original));
 
-    const stringCount = translations.length + 1;
+    const stringCount = encodedPairs.length + 1;
     const headerSize = 28;
     const originalsTableOffset = headerSize;
     const translationsTableOffset = headerSize + (stringCount * 8);
 
-    let stringData = [];
+    const stringData = [
+        {
+            original: textEncoder.encode(""),
+            translation: textEncoder.encode(header.msgstr[0]),
+        },
+        ...encodedPairs
+    ];
     let currentOffset = translationsTableOffset + (stringCount * 8);
-
-    stringData.push({
-        original: textEncoder.encode(""),
-        translation: textEncoder.encode(header.msgstr[0]),
-    });
-
-    translations.forEach(msg => {
-        let originalStr = msg.msgid_plural ? 
-            ((msg.msgctxt ? msg.msgctxt + '\u0004' : '') + msg.msgid + '\u0000' + msg.msgid_plural) :
-            ((msg.msgctxt ? msg.msgctxt + '\u0004' : '') + msg.msgid);
-            
-        const translationStr = (msg.msgstr || []).join('\u0000');
-        stringData.push({
-            original: textEncoder.encode(originalStr),
-            translation: textEncoder.encode(translationStr),
-        });
-    });
 
     const originalsTable = [];
     const translationsTable = [];

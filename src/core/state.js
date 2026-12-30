@@ -30,6 +30,8 @@ const state = {
     spreadsheetGrid: null,
     xliffSourceLang: '',
     xliffTargetLang: '',
+    xliffOriginalXml: '',
+    rawSourceContent: '',
 
     // 2. App Configuration
     currentLanguage: 'en',
@@ -106,6 +108,8 @@ export function resetProjectState() {
         spreadsheetGrid: null,
         xliffSourceLang: '',
         xliffTargetLang: '',
+        xliffOriginalXml: '',
+        rawSourceContent: '',
         glossary: [],
         glossarySourceLanguage: '',
         glossaryTargetLanguage: '',

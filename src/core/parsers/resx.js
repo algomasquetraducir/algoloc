@@ -1,5 +1,7 @@
 // src/core/parsers/resx.js
 import { countWords } from '../utils/text.js';
+import { joinSegmentTranslationsForExport } from '../segmentation.js';
+import { escapeXmlAttr, escapeXmlText, stripBom } from '../utils/xml.js';
 
 /**
  * Parses the content of a .resx (.NET XML resource) file and converts it
@@ -14,8 +16,12 @@ import { countWords } from '../utils/text.js';
  */
 export function parseResxContent(content) {
   const parser = new DOMParser();
-  const xmlDoc = parser.parseFromString(content, 'application/xml');
+  const xmlDoc = parser.parseFromString(stripBom(content), 'application/xml');
   const dataElements = xmlDoc.getElementsByTagName('data');
+  const resheaders = Array.from(xmlDoc.getElementsByTagName('resheader')).map((el) => ({
+    name: el.getAttribute('name') || '',
+    value: el.getElementsByTagName('value')[0]?.textContent || ''
+  })).filter((h) => h.name);
   const entries = [];
 
   for (let i = 0; i < dataElements.length; i++) {
@@ -44,6 +50,7 @@ export function parseResxContent(content) {
       isHeader: false,
       importFuzzy: false,
       comments,
+      ...(resheaders.length && entries.length === 0 ? { _resxHeaders: resheaders } : {}),
       sentenceSegments: [{
         original: valueText,
         translation: '',
@@ -97,10 +104,17 @@ export function reconstructResx(entries) {
   xml += `    </xsd:element>\n`;
   xml += `  </xsd:schema>\n`;
 
+  const headers = entries.find((e) => Array.isArray(e._resxHeaders))?._resxHeaders || [];
+  for (const h of headers) {
+    xml += `  <resheader name="${escapeXmlAttr(h.name)}">\n    <value>${escapeXmlText(h.value)}</value>\n  </resheader>\n`;
+  }
+
   entries.forEach(entry => {
     if (entry.isHeader) return;
     const name = escapeXmlAttr(entry.msgctxt || '');
-    const value = (entry.sentenceSegments || []).map(s => s.translation || s.original).join('');
+    const segs = entry.sentenceSegments || [];
+    const hasTranslation = segs.some(s => String(s.translation || '').trim() !== '');
+    const value = hasTranslation ? joinSegmentTranslationsForExport(segs) : (entry.msgid ?? '');
     if (!name) return;
 
     xml += `  <data name="${name}" xml:space="preserve">\n`;
@@ -117,19 +131,4 @@ export function reconstructResx(entries) {
 
   xml += `</root>\n`;
   return xml;
-}
-
-function escapeXmlText(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function escapeXmlAttr(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

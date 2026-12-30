@@ -1,46 +1,50 @@
 // src/core/parsers/idml.js
-// Adobe InDesign Markup Language (.idml) - translation-only parser.
-//
-// IDML is a single XML document where translatable text lives inside
-// <Content> elements, nested in <CharacterStyleRange> within <Story>
-// blocks. We do a translation-only pass: every <Content> text is
-// extracted as one entry, and on save the text is substituted back
-// into the matching <Content> element, leaving every other element
-// (spreads, styles, swatches, links, etc.) byte-identical.
-//
-// Note: this is a "translation-only" workflow. A full round-trip that
-// preserves the document's visual layout fidelity is a much larger
-// undertaking. The user is informed via a UI disclaimer.
+// Adobe InDesign Markup Language (.idml) parser.
+// Supports both legacy plain-XML IDML strings and real ZIP-packaged InDesign
+// .idml archives (Stories/Story_*.xml with mimetype stored first/uncompressed).
+import JSZip from 'jszip';
 import { countWords } from '../utils/text.js';
+import { joinSegmentTranslationsForExport } from '../segmentation.js';
+import { escapeXmlText, stripBom } from '../utils/xml.js';
 
-const IDMAP_NS = 'http://ns.adobe.com/AdobeInDesign/idml/1.0/';
+function isZipMagic(input) {
+  if (!(input instanceof ArrayBuffer) && !ArrayBuffer.isView(input)) return false;
+  const bytes = input instanceof ArrayBuffer ? new Uint8Array(input) : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  return bytes.length >= 4
+    && bytes[0] === 0x50 && bytes[1] === 0x4B
+    && (bytes[2] === 0x03 || bytes[2] === 0x05 || bytes[2] === 0x07)
+    && (bytes[3] === 0x04 || bytes[3] === 0x06 || bytes[3] === 0x08);
+}
 
-/**
- * Parses the content of a .idml file and converts it into AlgoLoc's
- * internal state array. Each <Content> element becomes one entry.
- *
- * @param {string} content - The full string content of the .idml file.
- * @returns {Array<Object>} An array of translation entries.
- */
-export function parseIdmlContent(content) {
+function findEnclosingStoryId(el) {
+  let parent = el.parentNode;
+  while (parent) {
+    if (parent.nodeType === 1 && (parent.localName === 'Story' || parent.tagName === 'Story')) {
+      return parent.getAttribute('Self') || '';
+    }
+    parent = parent.parentNode;
+  }
+  return '';
+}
+
+function parseIdmlXmlString(rawXml, sourceFile = '') {
+  const content = stripBom(rawXml);
   const parser = new DOMParser();
   const xmlDoc = parser.parseFromString(content, 'application/xml');
   const contentElements = xmlDoc.getElementsByTagName('Content');
   const entries = [];
+  const storyCounters = new Map();
 
   for (let i = 0; i < contentElements.length; i++) {
     const el = contentElements[i];
     const text = (el.textContent || '').trim();
     if (!text) continue;
 
-    // Walk up the parent chain to find the enclosing <Story> and its Self ID.
     const storyId = findEnclosingStoryId(el);
+    const storyIndex = storyCounters.get(storyId) || 0;
+    storyCounters.set(storyId, storyIndex + 1);
 
-    // Find the position of this <Content> within its Story (for round-trip).
-    const storyIndex = storyId ? findContentIndexInStory(contentElements, i, storyId, el) : 0;
-
-    // Build a disambiguated msgctxt.
-    const msgctxt = storyId ? `${storyId}::${storyIndex}` : String(i);
+    const msgctxt = storyId ? `${storyId}::${storyIndex}` : String(storyIndex);
 
     entries.push({
       msgid: text,
@@ -51,6 +55,7 @@ export function parseIdmlContent(content) {
       comments: storyId ? [`story: ${storyId}`] : [],
       _idmlStoryId: storyId,
       _idmlStoryIndex: storyIndex,
+      ...(sourceFile ? { _idmlFile: sourceFile } : {}),
       sentenceSegments: [{
         original: text,
         translation: '',
@@ -64,80 +69,84 @@ export function parseIdmlContent(content) {
   return entries;
 }
 
-function findEnclosingStoryId(el) {
-  let parent = el.parentNode;
-  while (parent) {
-    if (parent.nodeType === 1 && parent.tagName === 'Story') {
-      return parent.getAttribute('Self') || '';
-    }
-    parent = parent.parentNode;
+/**
+ * Parses an IDML document — either a plain-XML string (sync array return for
+ * backward compatibility) or a ZIP-packaged ArrayBuffer (returns Promise<Array>).
+ *
+ * @param {string|ArrayBuffer|Uint8Array} content
+ * @returns {Array<Object>|Promise<Array<Object>>}
+ */
+export function parseIdmlContent(content) {
+  if (isZipMagic(content)) {
+    return parseIdmlZip(content);
   }
-  return '';
+  return parseIdmlXmlString(String(content ?? ''));
 }
 
-function findContentIndexInStory(allContentElements, currentIdx, storyId, currentEl) {
-  let count = 0;
-  for (let j = 0; j < allContentElements.length; j++) {
-    if (allContentElements[j] === currentEl) return count;
-    if (findEnclosingStoryId(allContentElements[j]) === storyId) count++;
+async function parseIdmlZip(arrayBuffer) {
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const storyPaths = [];
+  zip.forEach((path, entry) => {
+    if (!entry.dir && /^Stories\/.*\.xml$/i.test(path)) {
+      storyPaths.push(path);
+    }
+  });
+  storyPaths.sort();
+
+  const entries = [];
+  for (const path of storyPaths) {
+    const xml = await zip.file(path).async('string');
+    entries.push(...parseIdmlXmlString(xml, path));
   }
-  return count;
+  return entries;
 }
 
 /**
- * Reconstructs the string content of a .idml file from the internal
- * state array. Substitutes translations back into the matching <Content>
- * elements (matched by Story ID + index). Elements without a
- * translation are left byte-identical.
+ * Reconstructs plain-XML IDML by substituting translations at exact
+ * `(storyId, nonEmptyContentIndex)` positions in descending order.
  *
- * The reconstructor walks the XML string and replaces the inner text
- * of each <Content>...</Content> element. To keep the rest of the
- * document byte-identical, it works on the original string and
- * computes the new positions carefully (descending order to avoid
- * offset shifts).
- *
- * @param {Array<Object>} entries - The array of translation objects.
- * @param {string} originalContent - The full original .idml content.
- * @returns {string} The fully reconstructed .idml file content.
+ * @param {Array<Object>} entries
+ * @param {string} originalContent
+ * @returns {string}
  */
 export function reconstructIdml(entries, originalContent) {
   if (!originalContent) return originalContent || '';
   if (entries.length === 0) return originalContent;
 
-  // Build a map of (storyId|index) -> translation.
+  const hasBom = originalContent.charCodeAt(0) === 0xFEFF;
+  const sourceXml = stripBom(originalContent);
+
   const translationByKey = new Map();
   for (const e of entries) {
     if (e.isHeader) continue;
     const key = e._idmlStoryId ? `${e._idmlStoryId}|${e._idmlStoryIndex}` : `||${e._idmlStoryIndex}`;
-    const translation = (e.sentenceSegments || []).map(s => s.translation || '').join('').trim();
+    const hasTranslation = (e.sentenceSegments || []).some((s) => String(s.translation || '').trim() !== '');
+    if (!hasTranslation) continue;
+    const translation = joinSegmentTranslationsForExport(e.sentenceSegments || []).trim();
     if (translation) translationByKey.set(key, translation);
   }
 
-  // Walk the original XML and find every <Content>...</Content> element
-  // in order, building a key for each based on its enclosing Story.
-  // Then substitute in descending position order to avoid offset shifts.
   const substitutions = [];
   const contentRegex = /<Content(?:\s[^>]*)?>([\s\S]*?)<\/Content>/g;
   let match;
-  let storyIndexCounters = new Map();
-  while ((match = contentRegex.exec(originalContent)) !== null) {
+  const storyIndexCounters = new Map();
+
+  while ((match = contentRegex.exec(sourceXml)) !== null) {
     const fullMatch = match[0];
     const innerText = match[1];
     const start = match.index;
     const end = start + fullMatch.length;
-    const storyId = findStoryAtPosition(originalContent, start);
+    const storyId = findStoryAtPosition(sourceXml, start);
 
     const trimmedInner = innerText.trim();
     if (!trimmedInner) continue;
 
-    const counter = (storyIndexCounters.get(storyId) || 0);
+    const counter = storyIndexCounters.get(storyId) || 0;
     storyIndexCounters.set(storyId, counter + 1);
 
     const key = storyId ? `${storyId}|${counter}` : `||${counter}`;
     const translation = translationByKey.get(key);
     if (translation && translation !== trimmedInner) {
-      // Compute the replacement: same start/end tags, new inner text.
-      // We need to keep the whitespace/structure around the inner text intact.
       const openTagEnd = fullMatch.indexOf('>') + 1;
       const closeTagStart = fullMatch.lastIndexOf('<');
       const leading = fullMatch.substring(0, openTagEnd);
@@ -147,23 +156,55 @@ export function reconstructIdml(entries, originalContent) {
     }
   }
 
-  // Sort descending and apply.
   substitutions.sort((a, b) => b.start - a.start);
-  let result = originalContent;
+  let result = sourceXml;
   for (const sub of substitutions) {
     result = result.substring(0, sub.start) + sub.newFull + result.substring(sub.end);
   }
-  return result;
+  return hasBom ? '\uFEFF' + result : result;
 }
 
 /**
- * Finds the Self attribute of the enclosing <Story> for a given
- * position in the XML string. Walks backwards from the position
- * counting open/close tags to find the matching Story open tag.
+ * Reconstructs a ZIP-packaged InDesign `.idml` archive in place.
+ * @param {Array<Object>} entries
+ * @param {ArrayBuffer|Uint8Array} originalBuffer
+ * @returns {Promise<Blob>}
  */
+export async function reconstructIdmlZip(entries, originalBuffer) {
+  const zip = await JSZip.loadAsync(originalBuffer);
+  const newZip = new JSZip();
+
+  const mimetype = zip.file('mimetype');
+  if (mimetype) {
+    newZip.file('mimetype', await mimetype.async('uint8array'), { compression: 'STORE' });
+  }
+
+  const byFile = new Map();
+  for (const entry of entries || []) {
+    if (!entry?._idmlFile) continue;
+    if (!byFile.has(entry._idmlFile)) byFile.set(entry._idmlFile, []);
+    byFile.get(entry._idmlFile).push(entry);
+  }
+
+  const files = [];
+  zip.forEach((path, entry) => {
+    if (entry.dir || path === 'mimetype') return;
+    files.push({ path, entry });
+  });
+
+  for (const { path, entry } of files) {
+    if (byFile.has(path)) {
+      const xml = await entry.async('string');
+      newZip.file(path, reconstructIdml(byFile.get(path), xml));
+    } else {
+      newZip.file(path, await entry.async('uint8array'));
+    }
+  }
+
+  return await newZip.generateAsync({ type: 'blob' });
+}
+
 function findStoryAtPosition(xml, pos) {
-  // Find the most recent '<Story' before pos and verify it's still open
-  // (i.e. we haven't hit a '</Story>' between it and pos).
   const storyOpenRegex = /<Story(?:\s[^>]*?)?\s+Self="([^"]*)"/g;
   let lastOpen = null;
   let match;
@@ -172,16 +213,7 @@ function findStoryAtPosition(xml, pos) {
     lastOpen = match;
   }
   if (!lastOpen) return '';
-
-  // Check that no </Story> sits between lastOpen.index and pos.
   const afterOpen = xml.substring(lastOpen.index, pos);
   if (afterOpen.includes('</Story>')) return '';
   return lastOpen[1] || '';
-}
-
-function escapeXmlText(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
 }

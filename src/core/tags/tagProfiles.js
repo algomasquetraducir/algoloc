@@ -25,8 +25,13 @@
  * @property {(token: string) => string|null} getPairTagName
  */
 
-/** PO / game localization: `{var}`, `<tag=value>`, `<tag>`, `</tag>`, self-closing `<br/>`. */
-const PO_TOKEN_PATTERN_SOURCE = String.raw`(\{[^{}]+\}|<[a-zA-Z][a-zA-Z0-9]*(?:=[^>]+)?\s*\/>|<[a-zA-Z][a-zA-Z0-9]*(?:=[^>]+)?>|<\/[a-zA-Z][a-zA-Z0-9]*>)`;
+/** PO / game localization: `{var}`, printf (`%s`, `%1$s`, `%(name)s`, `%.2f`, `%02d`, `%@`),
+ *  `<tag=value>`, `<tag attr="value">`, `<tag>`, `</tag>`, self-closing `<br/>`.
+ *  IMPORTANT: keep ONLY one outer capturing group so `String.prototype.split()` never emits `undefined` or inner group captures. */
+const PO_ATTRS_SRC = String.raw`(?:\s+[a-zA-Z_:][\w:.-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))+`;
+const PO_PRINTF_SRC = String.raw`(?<![0-9%])%(?:\([a-zA-Z_][\w.]*\)(?:[#0+\- ]*\d*(?:\.\d+)?[hlL]?)?[diouxXeEfFgGcrs]|\d+\$(?:[#0+\- ]*\d*(?:\.\d+)?[hlL]?)?[diouxXeEfFgGcrs@]|[#0+\- ]*\.\d+[fFgGeE]|0\d+[diuxX]|(?:ll?|h|z)?[sdifuxXgeEoc@])(?![a-zA-Z0-9_])`;
+const PO_PRINTF_EXACT_RE = new RegExp(`^${PO_PRINTF_SRC}$`);
+const PO_TOKEN_PATTERN_SOURCE = String.raw`(\{[^{}]+\}|${PO_PRINTF_SRC}|<[a-zA-Z][a-zA-Z0-9]*(?:=[^>]+|${PO_ATTRS_SRC})?\s*\/>|<[a-zA-Z][a-zA-Z0-9]*(?:=[^>]+|${PO_ATTRS_SRC})?\s*>|<\/[a-zA-Z][a-zA-Z0-9]*>)`;
 
 /**
  * @param {string} token
@@ -38,13 +43,17 @@ function classifyPoToken(token) {
         return { kind: 'var', tagClass: 'structural', tagId: name, tagName: name };
     }
 
-    const selfClosingMatch = token.match(/^<([a-zA-Z][a-zA-Z0-9]*)(?:=[^>]+)?\s*\/>$/);
+    if (token.startsWith('%') && PO_PRINTF_EXACT_RE.test(token)) {
+        return { kind: 'var', tagClass: 'structural', tagId: token, tagName: token };
+    }
+
+    const selfClosingMatch = token.match(/^<([a-zA-Z][a-zA-Z0-9]*)(?:=[^>]+|\s+[\s\S]*)?\s*\/>$/);
     if (selfClosingMatch) {
         const tagName = selfClosingMatch[1];
         return { kind: 'self-closing', tagClass: 'structural', tagId: tagName, tagName };
     }
 
-    const openEqMatch = token.match(/^<([a-zA-Z][a-zA-Z0-9]*)=[^>]+>$/);
+    const openEqMatch = token.match(/^<([a-zA-Z][a-zA-Z0-9]*)(?:=[^>]+|\s+[a-zA-Z_:][\w:.-]*\s*=[\s\S]*)\s*>$/);
     if (openEqMatch) {
         return { kind: 'tag-open', tagClass: 'structural', tagId: openEqMatch[1], tagName: openEqMatch[1] };
     }
@@ -99,6 +108,7 @@ const HTML_ATTR_PAIR_TAG_NAMES = HTML_ATTR_PAIR_TAGS.join('|');
 
 /**
  * Builds regex alternation for HTML inline token matching (order: specific → general).
+ * Supports attributed formatting tags (e.g. `<strong class="warn">`) alongside bare tags.
  * @returns {string}
  */
 function buildHtmlTokenPatternSource() {
@@ -112,8 +122,9 @@ function buildHtmlTokenPatternSource() {
     const attrOpens = HTML_ATTR_PAIR_TAGS.map((tag) => `<${tag}\\s[^>]*>`);
     const bareOpens = HTML_ATTR_PAIR_TAGS.map((tag) => `<${tag}>`);
     const closes = HTML_ATTR_PAIR_TAGS.map((tag) => `<\\/${tag}>`);
+    const formatAttrOpens = HTML_SIMPLE_FORMAT_TAGS.map((tag) => `<${tag}\\s[^>]*>`);
 
-    return String.raw`(\{[^{}]+\}|${selfClosing.join('|')}|${attrOpens.join('|')}|${bareOpens.join('|')}|${closes.join('|')}|<(?:${HTML_SIMPLE_FORMAT_TAG_NAMES})>|<\/(?:${HTML_SIMPLE_FORMAT_TAG_NAMES})>)`;
+    return String.raw`(\{[^{}]+\}|${selfClosing.join('|')}|${attrOpens.join('|')}|${formatAttrOpens.join('|')}|${bareOpens.join('|')}|${closes.join('|')}|<(?:${HTML_SIMPLE_FORMAT_TAG_NAMES})>|<\/(?:${HTML_SIMPLE_FORMAT_TAG_NAMES})>)`;
 }
 
 const HTML_TOKEN_PATTERN_SOURCE = buildHtmlTokenPatternSource();
@@ -161,6 +172,17 @@ function classifyHtmlToken(token) {
         }
     }
 
+    const formatAttrOpen = token.match(new RegExp(`^<(${HTML_SIMPLE_FORMAT_TAG_NAMES})\\s[^>]*>$`, 'i'));
+    if (formatAttrOpen) {
+        const tagName = formatAttrOpen[1].toLowerCase();
+        return {
+            kind: 'tag-open',
+            tagClass: 'structural',
+            tagId: tagName,
+            tagName
+        };
+    }
+
     const formatOpen = token.match(new RegExp(`^<(${HTML_SIMPLE_FORMAT_TAG_NAMES})>$`, 'i'));
     if (formatOpen) {
         const tagName = formatOpen[1].toLowerCase();
@@ -198,8 +220,15 @@ export const HTML_TAG_PROFILE = {
     }
 };
 
-/** XLIFF 1.2 inline: self-closing `<ph/>`, `<x/>`, … and paired `<g>`, `<mrk>`. */
-const XLIFF_TOKEN_PATTERN_SOURCE = String.raw`(<(?:ph|x|bx|ex|it|bpt|ept|mrk)[^>]*\/>|<g[^>]*>|<mrk[^>]*>|<\/g>|<\/mrk>)`;
+/** XLIFF 1.2 & 2.0 inline: atomic `<ph/>`, `<x/>`, `<sc/>`, `<ec/>`, `<sm/>`, `<em/>`,
+ *  non-empty `<ph>...</ph>`/`<bpt>...</bpt>`/`<ept>...</ept>`/`<it>...</it>`,
+ *  and paired `<g>`, `<mrk>`, `<pc>`.
+ *  IMPORTANT: keep ONLY one outer capturing group so `String.prototype.split()` never emits `undefined` or inner group captures. */
+const XLIFF_ATTRS_SRC = String.raw`(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?`;
+const XLIFF_ATOMIC_BODY_SRC = ['ph', 'bpt', 'ept', 'it']
+    .map((tag) => `<${tag}${XLIFF_ATTRS_SRC}>[\\s\\S]*?<\\/${tag}>`)
+    .join('|');
+const XLIFF_TOKEN_PATTERN_SOURCE = String.raw`(${XLIFF_ATOMIC_BODY_SRC}|<(?:ph|x|bx|ex|it|bpt|ept|mrk|sc|ec|sm|em)${XLIFF_ATTRS_SRC}\/>|<g${XLIFF_ATTRS_SRC}>|<mrk${XLIFF_ATTRS_SRC}>|<pc${XLIFF_ATTRS_SRC}>|<\/g>|<\/mrk>|<\/pc>)`;
 
 /**
  * Extracts XLIFF `id="…"` from a tag literal.
@@ -216,20 +245,31 @@ function extractXliffId(token) {
  * @returns {ClassifiedToken|null}
  */
 function classifyXliffToken(token) {
-    if (/^<(?:ph|x|bx|ex|it|bpt|ept|mrk)[^>]*\/>$/.test(token)) {
+    if (/^<(ph|bpt|ept|it)(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>[\s\S]*?<\/\1>$/.test(token)) {
         const tagName = token.match(/^<([a-zA-Z][\w-]*)/)?.[1] ?? 'ph';
         const tagId = extractXliffId(token) ?? tagName;
         return { kind: 'self-closing', tagClass: 'structural', tagId, tagName };
     }
 
-    if (/^<g[^>]*>$/.test(token)) {
+    if (/^<(?:ph|x|bx|ex|it|bpt|ept|mrk|sc|ec|sm|em)(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?\/>$/.test(token)) {
+        const tagName = token.match(/^<([a-zA-Z][\w-]*)/)?.[1] ?? 'ph';
+        const tagId = extractXliffId(token) ?? tagName;
+        return { kind: 'self-closing', tagClass: 'structural', tagId, tagName };
+    }
+
+    if (/^<g(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>$/.test(token)) {
         const tagId = extractXliffId(token) ?? 'g';
         return { kind: 'tag-open', tagClass: 'structural', tagId, tagName: 'g' };
     }
 
-    if (/^<mrk[^>]*>$/.test(token)) {
+    if (/^<mrk(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>$/.test(token)) {
         const tagId = extractXliffId(token) ?? 'mrk';
         return { kind: 'tag-open', tagClass: 'structural', tagId, tagName: 'mrk' };
+    }
+
+    if (/^<pc(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>$/.test(token)) {
+        const tagId = extractXliffId(token) ?? 'pc';
+        return { kind: 'tag-open', tagClass: 'structural', tagId, tagName: 'pc' };
     }
 
     if (/^<\/g>$/.test(token)) {
@@ -238,6 +278,10 @@ function classifyXliffToken(token) {
 
     if (/^<\/mrk>$/.test(token)) {
         return { kind: 'tag-close', tagClass: 'structural', tagId: 'mrk', tagName: 'mrk' };
+    }
+
+    if (/^<\/pc>$/.test(token)) {
+        return { kind: 'tag-close', tagClass: 'structural', tagId: 'pc', tagName: 'pc' };
     }
 
     return null;
@@ -305,10 +349,20 @@ const FORMAT_PROFILES = {
     html: HTML_TAG_PROFILE,
     epub: HTML_TAG_PROFILE,
     xliff: XLIFF_TAG_PROFILE,
+    xliff2: XLIFF_TAG_PROFILE,
     sdlxliff: XLIFF_TAG_PROFILE,
     mxliff: XLIFF_TAG_PROFILE,
     mqxliff: XLIFF_TAG_PROFILE,
     mqxlz: XLIFF_TAG_PROFILE,
+    android_xml: PO_TAG_PROFILE,
+    xcstrings: PO_TAG_PROFILE,
+    strings: PO_TAG_PROFILE,
+    yaml: PO_TAG_PROFILE,
+    ini: PO_TAG_PROFILE,
+    lng: PO_TAG_PROFILE,
+    tsv: PO_TAG_PROFILE,
+    toml: PO_TAG_PROFILE,
+    ftl: PO_TAG_PROFILE,
     docx: OFFICE_TAG_PROFILE,
     pptx: OFFICE_TAG_PROFILE,
     xlsx: OFFICE_TAG_PROFILE,
