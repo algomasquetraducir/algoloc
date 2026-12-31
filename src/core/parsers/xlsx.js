@@ -164,7 +164,7 @@ export function reconstructXlsx(entries, originalXml, zip, inlineData = {}) {
   if (originalXml) {
     const ssEntries = entries.filter(e => !e.source || e.source === 'sharedString');
     const xmlDoc = parser.parseFromString(originalXml, 'application/xml');
-    const siNodes = xmlDoc.getElementsByTagNameNS(SS_NS, 'si');
+    const siNodes = Array.from(xmlDoc.getElementsByTagNameNS(SS_NS, 'si'));
     let entryIdx = 0;
     for (let i = 0; i < siNodes.length; i++) {
       const fullText = xlsxContainerToCanonical(siNodes[i], SS_NS).trim();
@@ -185,7 +185,7 @@ export function reconstructXlsx(entries, originalXml, zip, inlineData = {}) {
     const sheetXml = data.originalXml;
     if (!sheetXml) continue;
     const sheetDoc = parser.parseFromString(sheetXml, 'application/xml');
-    const cells = sheetDoc.getElementsByTagNameNS(SS_NS, 'c');
+    const cells = Array.from(sheetDoc.getElementsByTagNameNS(SS_NS, 'c'));
     let inlineIdx = 0;
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i];
@@ -235,18 +235,25 @@ async function readSharedStringList(zip, parser) {
  * @returns {string}
  */
 function xlsxCellText(cell, shared) {
-  if (cell.getElementsByTagNameNS(SS_NS, 'f').length > 0) return '';
+  let valueEl = null;
+  let inlineEl = null;
+  for (let i = 0; i < cell.childNodes.length; i++) {
+    const ch = cell.childNodes[i];
+    if (ch.nodeType !== 1) continue;
+    const local = ch.localName || ch.tagName;
+    if (local === 'f') return '';
+    if (local === 'v' && !valueEl) valueEl = ch;
+    else if (local === 'is' && !inlineEl) inlineEl = ch;
+  }
   const type = cell.getAttribute('t') || '';
   if (type === 's') {
-    const index = Number(cell.getElementsByTagNameNS(SS_NS, 'v')[0]?.textContent || '');
+    const index = Number(valueEl?.textContent || '');
     return shared[index] || '';
   }
   if (type === 'inlineStr') {
-    const inline = cell.getElementsByTagNameNS(SS_NS, 'is')[0];
-    return inline ? xlsxContainerToCanonical(inline, SS_NS).trim() : '';
+    return inlineEl ? xlsxContainerToCanonical(inlineEl, SS_NS).trim() : '';
   }
   if (type === '' || type === 'n') {
-    const valueEl = cell.getElementsByTagNameNS(SS_NS, 'v')[0];
     if (valueEl) return String(valueEl.textContent || '').trim();
   }
   return '';
@@ -362,12 +369,26 @@ async function reconstructXlsxColumns(entries, zip) {
     const file = zip.file(sheetPath);
     if (!file) continue;
     const doc = parser.parseFromString(await file.async('string'), 'application/xml');
-    sheetEntries.forEach((entry) => {
-      const hasTranslation = (entry.sentenceSegments || []).some((s) => String(s.translation || '').trim() !== '');
-      if (!hasTranslation) return;
-      const text = joinSegmentTranslationsForExport(entry.sentenceSegments);
-      writeXlsxCellText(doc, entry.targetCellRef, text);
-    });
+    const sheetData = doc.getElementsByTagNameNS(SS_NS, 'sheetData')[0];
+    if (sheetData) {
+      /** @type {Map<number, Element>} */
+      const rowByNum = new Map();
+      /** @type {Element[]} */
+      const orderedRows = [];
+      for (let i = 0; i < sheetData.childNodes.length; i++) {
+        const ch = sheetData.childNodes[i];
+        if (ch.nodeType !== 1 || (ch.localName || ch.tagName) !== 'row') continue;
+        const rNum = Number(ch.getAttribute('r'));
+        if (Number.isInteger(rNum) && rNum > 0) rowByNum.set(rNum, ch);
+        orderedRows.push(ch);
+      }
+      sheetEntries.forEach((entry) => {
+        const hasTranslation = (entry.sentenceSegments || []).some((s) => String(s.translation || '').trim() !== '');
+        if (!hasTranslation) return;
+        const text = joinSegmentTranslationsForExport(entry.sentenceSegments);
+        writeXlsxCellText(doc, sheetData, rowByNum, orderedRows, entry.targetCellRef, text);
+      });
+    }
     zip.file(sheetPath, serializer.serializeToString(doc.documentElement));
   }
 
@@ -376,38 +397,62 @@ async function reconstructXlsxColumns(entries, zip) {
 
 /**
  * @param {Document} doc
+ * @param {Element} sheetData
+ * @param {Map<number, Element>} rowByNum
+ * @param {Element[]} orderedRows
  * @param {string} cellRef
  * @param {string} text
  */
-function writeXlsxCellText(doc, cellRef, text) {
+function writeXlsxCellText(doc, sheetData, rowByNum, orderedRows, cellRef, text) {
   const pos = parseCellRef(cellRef);
   if (!pos) return;
-  const sheetData = doc.getElementsByTagNameNS(SS_NS, 'sheetData')[0];
-  if (!sheetData) return;
-  const rowNumber = String(pos.row + 1);
-  let row = [...sheetData.getElementsByTagNameNS(SS_NS, 'row')].find((node) => node.getAttribute('r') === rowNumber);
+  const rowNum = pos.row + 1;
+  let row = rowByNum.get(rowNum);
   if (!row) {
     row = doc.createElementNS(SS_NS, 'row');
-    row.setAttribute('r', rowNumber);
-    const rows = [...sheetData.getElementsByTagNameNS(SS_NS, 'row')];
-    const after = rows.find((node) => Number(node.getAttribute('r')) > pos.row + 1);
-    if (after) sheetData.insertBefore(row, after);
-    else sheetData.appendChild(row);
+    row.setAttribute('r', String(rowNum));
+    let insertIdx = orderedRows.length;
+    for (let i = 0; i < orderedRows.length; i++) {
+      if (Number(orderedRows[i].getAttribute('r')) > rowNum) {
+        insertIdx = i;
+        break;
+      }
+    }
+    if (insertIdx < orderedRows.length) {
+      sheetData.insertBefore(row, orderedRows[insertIdx]);
+      orderedRows.splice(insertIdx, 0, row);
+    } else {
+      sheetData.appendChild(row);
+      orderedRows.push(row);
+    }
+    rowByNum.set(rowNum, row);
   }
 
-  let cell = [...row.getElementsByTagNameNS(SS_NS, 'c')].find((node) => node.getAttribute('r') === cellRef);
+  let cell = null;
+  let insertBeforeCell = null;
+  for (let i = 0; i < row.childNodes.length; i++) {
+    const ch = row.childNodes[i];
+    if (ch.nodeType !== 1 || (ch.localName || ch.tagName) !== 'c') continue;
+    const ref = ch.getAttribute('r') || '';
+    if (ref === cellRef) {
+      cell = ch;
+      break;
+    }
+    if (!insertBeforeCell) {
+      const at = parseCellRef(ref);
+      if (at && at.col > pos.col) insertBeforeCell = ch;
+    }
+  }
   if (!cell) {
     cell = doc.createElementNS(SS_NS, 'c');
     cell.setAttribute('r', cellRef);
-    const cells = [...row.getElementsByTagNameNS(SS_NS, 'c')];
-    const after = cells.find((node) => {
-      const at = parseCellRef(node.getAttribute('r') || '');
-      return at && at.col > pos.col;
-    });
-    if (after) row.insertBefore(cell, after);
+    if (insertBeforeCell) row.insertBefore(cell, insertBeforeCell);
     else row.appendChild(cell);
   }
-  if (cell.getElementsByTagNameNS(SS_NS, 'f').length > 0) return;
+  for (let i = 0; i < cell.childNodes.length; i++) {
+    const ch = cell.childNodes[i];
+    if (ch.nodeType === 1 && (ch.localName || ch.tagName) === 'f') return;
+  }
 
   const style = cell.getAttribute('s');
   while (cell.firstChild) cell.removeChild(cell.firstChild);

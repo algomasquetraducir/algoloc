@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.8.2 · Faster XLIFF and spreadsheet exports and safer tag splitting · December 31, 2026
+
+- **Reliable XLIFF 1.2 imports:** XLIFF 1.2 files carrying prefixed attributes such as `its:version="2.0"` or `m:version="2.3"` now open cleanly with all segments intact, and `<alt-trans>` suggestions no longer interfere with direct segment targets.
+- **Much faster XLIFF, XLSX, and ODS exports:** Eliminated slow DOM rescans when parsing and writing large bilingual XLIFF, SDLXLIFF, MXLIFF, Excel, and Calc files, cutting export times by more than 10x on multi-thousand-segment projects.
+- **Tag-safe sentence splitting:** Paired inline tags spanning multiple sentences (such as bold or XLIFF formatting tags) now stay balanced during sentence segmentation instead of triggering false tag-repair warnings on export.
+- **Clearer spreadsheet preview and snappier typing:** The row-window note on large spreadsheets now appears right at the top above the grid while keeping smooth column resizing intact, and typing in long files skips redundant full-list filter passes.
+
 ## v2.8.1 · Editor polish, tag copy and paste, and spreadsheet preview · December 31, 2026
 
 - **Reliable multiline editing and paste:** Pressing `Enter` or `Shift+Enter` at the end of a segment now opens the next line right away with `Show spaces` on or off, deleting lines never leaves phantom line breaks behind, and multiline paste preserves line breaks cleanly with `Ctrl+Z` undo.

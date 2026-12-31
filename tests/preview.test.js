@@ -420,7 +420,13 @@ console.log('\npreview — column-mode XLSX real worksheet grid + fallback + rou
     assert(parsedBigCsv.querySelectorAll('tbody tr').length === 200, 'Large CSV preview caps rendered rows to 200');
     assert(parsedBigCsv.querySelector('tbody tr:first-child td:first-of-type')?.textContent === 'ID', 'Large CSV preview pins header row');
     assert(parsedBigCsv.querySelector('[data-al-block="229"]') !== null, 'Large CSV preview windows around active block 229 (row 230)');
-    assert(parsedBigCsv.querySelector('.al-sheet-window-note') !== null, 'Large CSV preview displays window note');
+    const bigCsvNote = parsedBigCsv.querySelector('.al-sheet-window-note');
+    const bigCsvWrap = parsedBigCsv.querySelector('.al-sheet-wrap');
+    assert(bigCsvNote !== null, 'Large CSV preview displays window note');
+    assert(
+        Boolean(bigCsvNote && bigCsvWrap && (bigCsvNote.compareDocumentPosition(bigCsvWrap) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        'Large CSV window note renders above table wrapper'
+    );
 
     // Large column-mode XLSX windowing (> 200 rows)
     const bigXZip = new JSZip();
@@ -450,7 +456,18 @@ console.log('\npreview — column-mode XLSX real worksheet grid + fallback + rou
     assert(parsedBigX.querySelectorAll('tbody tr').length === 200, 'Large XLSX preview caps rendered rows to 200');
     assert(parsedBigX.querySelector('tbody tr:first-child td:first-of-type')?.textContent === 'Key', 'Large XLSX preview pins header row');
     assert(parsedBigX.querySelector('[data-al-block="230"]') !== null, 'Large XLSX preview windows around active block 230');
-    assert(parsedBigX.querySelector('.al-sheet-window-note') !== null, 'Large XLSX preview displays window note');
+    const bigXNote = parsedBigX.querySelector('.al-sheet-window-note');
+    const bigXWrap = parsedBigX.querySelector('.al-sheet-wrap');
+    assert(bigXNote !== null, 'Large XLSX preview displays window note');
+    assert(
+        Boolean(bigXNote && bigXWrap && (bigXNote.compareDocumentPosition(bigXWrap) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        'Large XLSX window note renders above table wrapper'
+    );
+    assert(parsedBigX.querySelectorAll('.al-col-resizer').length > 0, 'Large XLSX preview keeps column resizer handles');
+    assert(
+        /\.al-sheet-table\s+th\.al-col-head:last-child\s+\.al-col-resizer\s*\{[^}]*right:\s*0;/.test(bigXPrev.html),
+        'Last column resizer sits flush inside table edge to avoid phantom scrollbar'
+    );
 
     // Round-trip export preserves {gold}, <color=#ff0000>, and <b>Espada Solar</b>
     entries[2].sentenceSegments[0].translation = 'Tráeme {gold} <color=#ff0000>oro</color>, {hero}.';

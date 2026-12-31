@@ -124,7 +124,7 @@ msgstr "Figtree y Fraunces (SIL Open Font License 1.1): tipografía."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v2.8.1"
+msgstr "v2.8.2"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"

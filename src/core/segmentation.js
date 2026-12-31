@@ -228,6 +228,124 @@ function splitColonLabelsInSentence(text) {
     return parts.length > 0 ? parts : [input];
 }
 
+/** @type {Map<string, Intl.Segmenter>} */
+const sentenceSegmenterCache = new Map();
+
+/**
+ * Returns a cached Intl.Segmenter instance for `locale`.
+ * @param {string} locale
+ * @returns {Intl.Segmenter}
+ */
+function getSentenceSegmenter(locale) {
+    const key = locale || 'en';
+    let seg = sentenceSegmenterCache.get(key);
+    if (!seg) {
+        seg = new Intl.Segmenter(key, { granularity: 'sentence' });
+        sentenceSegmenterCache.set(key, seg);
+    }
+    return seg;
+}
+
+const PAIRED_INLINE_TAG_NAMES = new Set([
+    'b', 'i', 'u', 'sup', 'sub', 's', 'em', 'strong', 'a', 'span',
+    'g', 'pc', 'mrk', 'color', 'size', 'font'
+]);
+const INLINE_TAG_SCAN_RE = /<(\/?)([a-zA-Z][a-zA-Z0-9_-]*)(?:\s+[^>]*)?(\/?)>/g;
+
+/**
+ * Updates an open paired-tag stack using tags found inside `chunk`.
+ * @param {string[]} stack
+ * @param {string} chunk
+ */
+function updateOpenTagStack(stack, chunk) {
+    if (!chunk || !chunk.includes('<')) return;
+    INLINE_TAG_SCAN_RE.lastIndex = 0;
+    let m;
+    while ((m = INLINE_TAG_SCAN_RE.exec(chunk)) !== null) {
+        const isClose = m[1] === '/';
+        const name = m[2].toLowerCase();
+        const isSelfClose = m[3] === '/';
+        if (!PAIRED_INLINE_TAG_NAMES.has(name) || isSelfClose) continue;
+        if (!isClose) {
+            stack.push(name);
+        } else {
+            const idx = stack.lastIndexOf(name);
+            if (idx !== -1) stack.splice(idx, 1);
+        }
+    }
+}
+
+/**
+ * Returns true if any chunk in `sentences[startIdx..]` contains a closing tag for `tagName`.
+ * @param {string[]} sentences
+ * @param {number} startIdx
+ * @param {string} tagName
+ * @returns {boolean}
+ */
+function hasClosingTagAhead(sentences, startIdx, tagName) {
+    const re = new RegExp(`<\\/${tagName}\\s*>`, 'i');
+    for (let j = startIdx; j < sentences.length; j++) {
+        if (re.test(sentences[j])) return true;
+    }
+    return false;
+}
+
+/**
+ * Re-joins sentence chunks when Intl.Segmenter breaks inside a balanced paired inline tag
+ * (e.g. `<b>One. Two.</b>`), without merging past genuinely unclosed tags.
+ * @param {string[]} sentences
+ * @returns {string[]}
+ */
+function coalesceUnbalancedTagSegments(sentences) {
+    if (sentences.length <= 1) return sentences;
+    const out = [];
+    let i = 0;
+    while (i < sentences.length) {
+        let current = sentences[i];
+        /** @type {string[]} */
+        const stack = [];
+        updateOpenTagStack(stack, current);
+
+        while (stack.length > 0 && i + 1 < sentences.length) {
+            const top = stack[stack.length - 1];
+            const next = sentences[i + 1];
+
+            // If the next chunk opens directly with the closing tag(s) that balance our
+            // current chunk (e.g. `<b>One.</b> Two.` segmented as `<b>One.` + `</b> Two.`),
+            // pull the closing tag(s) + trailing space onto `current` so both chunks stay balanced.
+            const leadCloseRe = /^(\s*(?:<\/[a-zA-Z][a-zA-Z0-9_-]*>\s*)+)/;
+            const leadMatch = next.match(leadCloseRe);
+            if (leadMatch) {
+                const peeled = leadMatch[1];
+                const testStack = stack.slice();
+                updateOpenTagStack(testStack, peeled);
+                if (testStack.length < stack.length) {
+                    const remainder = next.slice(peeled.length);
+                    current += peeled;
+                    stack.length = 0;
+                    stack.push(...testStack);
+                    if (remainder) {
+                        sentences[i + 1] = remainder;
+                        if (stack.length === 0) break;
+                        continue;
+                    }
+                    i += 1;
+                    continue;
+                }
+            }
+
+            if (!hasClosingTagAhead(sentences, i + 1, top)) break;
+            i += 1;
+            current += next;
+            updateOpenTagStack(stack, next);
+        }
+
+        out.push(current);
+        i += 1;
+    }
+    return out;
+}
+
 /**
  * Splits raw text into sentence strings (lossless join with '').
  * @param {string} text
@@ -237,7 +355,7 @@ function splitColonLabelsInSentence(text) {
 function splitSentences(text, lang = 'en') {
     const input = text ?? '';
     const colonChunks = splitColonLabelsInSentence(input);
-    const segmenter = new Intl.Segmenter(lang || 'en', { granularity: 'sentence' });
+    const segmenter = getSentenceSegmenter(lang || 'en');
     const sentences = [];
 
     for (const chunk of colonChunks) {
@@ -250,7 +368,7 @@ function splitSentences(text, lang = 'en') {
         sentences.push('');
     }
 
-    return coalesceSourceMarkupFragments(sentences);
+    return coalesceSourceMarkupFragments(coalesceUnbalancedTagSegments(sentences));
 }
 
 /**

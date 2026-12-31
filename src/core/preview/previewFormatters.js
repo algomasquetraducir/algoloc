@@ -909,7 +909,7 @@ function renderSheetGridTable(rows, options = {}) {
         return `<tr>${tds.join('')}</tr>`;
     });
     const noteHtml = windowNote ? `<div class="al-sheet-window-note">${escapeHtml(windowNote)}</div>` : '';
-    return `<div class="al-sheet-wrap"><table class="al-sheet-table"><thead><tr>${headCells.join('')}</tr></thead><tbody>${bodyRows.join('')}</tbody></table>${noteHtml}</div>`;
+    return `${noteHtml}<div class="al-sheet-wrap"><table class="al-sheet-table"><thead><tr>${headCells.join('')}</tr></thead><tbody>${bodyRows.join('')}</tbody></table></div>`;
 }
 
 /**
