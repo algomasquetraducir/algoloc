@@ -2048,6 +2048,8 @@
     .text-box.source-readonly .inline-tag,
     .text-box.source-readonly .inline-var {
       cursor: pointer;
+      user-select: text;
+      -webkit-user-select: text;
     }
     .text-box.source-readonly .inline-tag:active,
     .text-box.source-readonly .inline-var:active {
@@ -7190,6 +7192,18 @@ html.app-ready #workspace-selection .dashboard {
   background-position: right 10px center;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
+.sheet-column-fields .list-picker {
+  width: 100%;
+  min-width: 0;
+}
+.sheet-column-fields .list-picker-trigger {
+  border-radius: 6px;
+  padding: 8px 32px 8px 10px;
+  background-color: var(--bg-main);
+}
+.sheet-column-fields .modal-field select::picker-icon {
+  display: none;
+}
 html[data-theme="dark"] .sheet-column-fields .modal-field select,
 html[data-theme="dark"] .sheet-column-context-field select {
   background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="%23b5b0a6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.25 6 7.75 9.5 4.25"/></svg>');
@@ -8083,11 +8097,18 @@ html[data-theme="dark"] .app-toast {
   line-height: var(--line-height-readable);
 }
 
+.inline-notice.is-info {
+  color: var(--text-secondary);
+}
+
 #sr-widget > .inline-notice {
   margin: 0;
-  padding: 8px 12px 6px;
-  font-size: 13px;
-  border-bottom: 1px solid var(--bg-tertiary);
+  padding: 5px 12px 7px;
+  font-size: var(--text-size-sm);
+  line-height: 1.4;
+  border-top: 1px solid var(--bg-tertiary);
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
 }
 
 .app-toast {

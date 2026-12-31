@@ -3,7 +3,8 @@
 // Always operates on detached clones / raw XML so export DOM trees are never mutated.
 
 import { parseHtmlProject } from '../parsers/html.js';
-import { paragraphToCanonical, canonicalToRuns } from '../parsers/_officeRuns.js';
+import { paragraphToCanonical, canonicalToRuns, xlsxContainerToCanonical } from '../parsers/_officeRuns.js';
+import { parseCellRef } from '../spreadsheetColumns.js';
 import { structureFromDocxStyle } from '../utils/entryMeta.js';
 import {
     escapeHtml,
@@ -31,7 +32,7 @@ const HTML_FORMATS = new Set([
     'android_xml', 'xcstrings', 'strings', 'yaml', 'ini', 'lng', 'toml', 'ftl',
     'xliff', 'xliff2', 'sdlxliff', 'mxliff', 'mqxliff', 'mqxlz'
 ]);
-const OFFICE_TAG_FORMATS = new Set(['docx', 'pptx', 'xlsx', 'odt', 'odp']);
+const OFFICE_TAG_FORMATS = new Set(['docx', 'pptx', 'xlsx', 'odt', 'ods', 'odp']);
 
 const MIME_BY_EXT = {
     png: 'image/png',
@@ -772,31 +773,161 @@ function colLetter(col) {
 }
 
 /**
- * Renders a simple HTML spreadsheet table from matrix rows of `{ html }`.
- * @param {Array<Array<{ html: string }>>} rows
+ * Strips an optional `SheetName!` prefix from a source cell ref (`GameUI!C2` -> `C2`).
+ * @param {string} sourceRef
+ * @param {string} [sheetName]
  * @returns {string}
  */
-function renderSheetGridTable(rows) {
-    const colCount = rows.reduce((max, r) => Math.max(max, r.length), 0);
+function extractBareCellRef(sourceRef, sheetName = '') {
+    const raw = String(sourceRef || '').trim();
+    if (!raw) return '';
+    if (sheetName && raw.startsWith(`${sheetName}!`)) {
+        return raw.slice(sheetName.length + 1);
+    }
+    const bangIdx = raw.lastIndexOf('!');
+    return bangIdx >= 0 ? raw.slice(bangIdx + 1) : raw;
+}
+
+/**
+ * Reads an ODS `table:number-columns-repeated` / row-repeat attribute safely.
+ * @param {Element} el
+ * @returns {number}
+ */
+function readOdsRepeatCount(el) {
+    const raw = Number(
+        el?.getAttributeNS?.(ODF_TABLE_NS, 'number-columns-repeated')
+        || el?.getAttribute?.('table:number-columns-repeated')
+        || '1'
+    );
+    return Number.isInteger(raw) && raw > 0 ? raw : 1;
+}
+
+/**
+ * Extracts text from an ODS table cell while preserving `text:p` line breaks.
+ * @param {Element} cellEl
+ * @returns {string}
+ */
+function readOdsCellPreviewText(cellEl) {
+    const ps = cellEl.getElementsByTagNameNS(ODF_TEXT_NS, 'p');
+    if (ps.length > 0) {
+        const parts = [];
+        for (let i = 0; i < ps.length; i++) {
+            parts.push(ps[i].textContent || '');
+        }
+        const joined = parts.join('\n').trim();
+        if (joined) return joined;
+    }
+    const valType = (cellEl.getAttributeNS(ODF_OFFICE_NS, 'value-type') || cellEl.getAttribute('office:value-type') || '').toLowerCase();
+    if (valType === 'float' || valType === 'number') {
+        return String(cellEl.getAttributeNS(ODF_OFFICE_NS, 'value') || cellEl.getAttribute('office:value') || '').trim();
+    }
+    return '';
+}
+
+const PREVIEW_MAX_SHEET_ROWS = 200;
+
+/**
+ * Computes a row window for large spreadsheets, keeping row 0 pinned when it is a header
+ * and centering the visible slice around `activeRowIdx` when present.
+ * @param {number} totalRows
+ * @param {number} activeRowIdx
+ * @param {{ maxRows?: number, pinnedHeader?: boolean }} [options]
+ * @returns {{ indices: number[], truncated: boolean, startRow: number, endRow: number, totalRows: number }}
+ */
+function computeSheetRowWindow(totalRows, activeRowIdx, { maxRows = PREVIEW_MAX_SHEET_ROWS, pinnedHeader = false } = {}) {
+    if (totalRows <= maxRows) {
+        return {
+            indices: Array.from({ length: totalRows }, (_, i) => i),
+            truncated: false,
+            startRow: totalRows > 0 ? 1 : 0,
+            endRow: totalRows,
+            totalRows
+        };
+    }
+
+    const bodyStart = pinnedHeader ? 1 : 0;
+    const budget = Math.max(1, maxRows - bodyStart);
+    let winStart = bodyStart;
+    if (Number.isInteger(activeRowIdx) && activeRowIdx >= bodyStart) {
+        winStart = activeRowIdx - Math.floor(budget / 2);
+    }
+    const maxWinStart = Math.max(bodyStart, totalRows - budget);
+    winStart = Math.max(bodyStart, Math.min(winStart, maxWinStart));
+    const winEnd = Math.min(totalRows - 1, winStart + budget - 1);
+
+    const indices = pinnedHeader ? [0] : [];
+    for (let i = winStart; i <= winEnd; i++) {
+        indices.push(i);
+    }
+    return {
+        indices,
+        truncated: true,
+        startRow: winStart + 1,
+        endRow: winEnd + 1,
+        totalRows
+    };
+}
+
+/**
+ * Renders a simple HTML spreadsheet table from matrix rows of `{ html }`.
+ * @param {Array<Array<{ html: string }>>} rows
+ * @param {{
+ *   headers?: string[] | null,
+ *   showRowNumbers?: boolean,
+ *   rowNumbers?: Array<number|string> | null,
+ *   wideCols?: Set<number> | null,
+ *   windowNote?: string
+ * }} [options]
+ * @returns {string}
+ */
+function renderSheetGridTable(rows, options = {}) {
+    const {
+        headers = null,
+        showRowNumbers = true,
+        rowNumbers = null,
+        wideCols = null,
+        windowNote = ''
+    } = options;
+    const colCount = Math.max(
+        headers ? headers.length : 0,
+        rows.reduce((max, r) => Math.max(max, r.length), 0)
+    );
     if (colCount === 0) return '';
-    const headCells = ['<th class="al-row-head"></th>'];
+    const headCells = showRowNumbers ? ['<th class="al-row-head"></th>'] : [];
     for (let c = 0; c < colCount; c++) {
-        headCells.push(`<th class="al-col-head">${colLetter(c)}</th>`);
+        const label = headers ? escapeHtml(headers[c] ?? '') : colLetter(c);
+        const cls = wideCols?.has(c) ? 'al-col-head al-col-text' : 'al-col-head';
+        headCells.push(`<th class="${cls}">${label}<span class="al-col-resizer" data-al-resize-col="${c}" aria-hidden="true"></span></th>`);
     }
     const bodyRows = rows.map((row, rIdx) => {
-        const tds = [`<th class="al-row-head">${rIdx + 1}</th>`];
+        const tds = showRowNumbers
+            ? [`<th class="al-row-head">${escapeHtml(rowNumbers?.[rIdx] ?? (rIdx + 1))}</th>`]
+            : [];
         for (let c = 0; c < colCount; c++) {
             tds.push(`<td>${row[c]?.html || ''}</td>`);
         }
         return `<tr>${tds.join('')}</tr>`;
     });
-    return `<div class="al-sheet-wrap"><table class="al-sheet-table"><thead><tr>${headCells.join('')}</tr></thead><tbody>${bodyRows.join('')}</tbody></table></div>`;
+    const noteHtml = windowNote ? `<div class="al-sheet-window-note">${escapeHtml(windowNote)}</div>` : '';
+    return `<div class="al-sheet-wrap"><table class="al-sheet-table"><thead><tr>${headCells.join('')}</tr></thead><tbody>${bodyRows.join('')}</tbody></table>${noteHtml}</div>`;
 }
 
 /**
  * Builds spreadsheet preview for XLSX, ODS, and CSV.
  */
-async function buildSpreadsheetPreview({ fileType, documentBlocks, state, binaryZip, mode, sectionId, theme, lang, dir, labels }) {
+async function buildSpreadsheetPreview({
+    fileType,
+    documentBlocks,
+    state,
+    binaryZip,
+    mode,
+    sectionId,
+    theme,
+    lang,
+    dir,
+    labels,
+    activeBlockIndex = -1
+}) {
     const sectionForBlock = new Map();
 
     // CSV / TSV grid mode or default table
@@ -804,6 +935,7 @@ async function buildSpreadsheetPreview({ fileType, documentBlocks, state, binary
         const grid = state.spreadsheetGrid;
         if (grid?.rows?.length) {
             const entryByRow = new Map();
+            let activeRowIdx = -1;
             let cursor = 0;
             const startRow = grid.headerRow ? 1 : 0;
             for (let r = startRow; r < grid.rows.length; r++) {
@@ -811,20 +943,39 @@ async function buildSpreadsheetPreview({ fileType, documentBlocks, state, binary
                 if (!srcVal) continue;
                 while (cursor < documentBlocks.length && documentBlocks[cursor]?.isHeader) cursor++;
                 if (cursor < documentBlocks.length) {
+                    if (cursor === activeBlockIndex) activeRowIdx = r;
                     entryByRow.set(r, cursor++);
                 }
             }
-            const matrix = grid.rows.map((row, rIdx) =>
-                row.map((cell, cIdx) => {
+            const win = computeSheetRowWindow(grid.rows.length, activeRowIdx, {
+                maxRows: PREVIEW_MAX_SHEET_ROWS,
+                pinnedHeader: Boolean(grid.headerRow)
+            });
+            const rowNumbers = win.indices.map((rIdx) => rIdx + 1);
+            const rawMatrix = win.indices.map((rIdx) => {
+                const row = grid.rows[rIdx] || [];
+                return row.map((cell, cIdx) => {
                     if (cIdx === grid.targetCol && entryByRow.has(rIdx)) {
                         const idx = entryByRow.get(rIdx);
                         return { html: renderEntrySpans(documentBlocks[idx], idx, mode, 'csv') };
                     }
                     return { html: escapeHtml(cell) };
-                })
-            );
+                });
+            });
+            const baseWide = new Set([grid.sourceCol, grid.targetCol].filter((c) => Number.isInteger(c) && c >= 0));
+            const windowNote = win.truncated ? labels.sheetWindow(win.startRow, win.endRow, win.totalRows) : '';
             return {
-                html: wrapPreviewIframeDocument({ bodyHtml: renderSheetGridTable(matrix), lang, dir, paperSurface: true, theme }),
+                html: wrapPreviewIframeDocument({
+                    bodyHtml: renderSheetGridTable(rawMatrix, {
+                        rowNumbers,
+                        wideCols: baseWide,
+                        windowNote
+                    }),
+                    lang,
+                    dir,
+                    paperSurface: true,
+                    theme
+                }),
                 sections: [],
                 activeSectionId: '',
                 paperSurface: true,
@@ -848,9 +999,9 @@ async function buildSpreadsheetPreview({ fileType, documentBlocks, state, binary
         };
     }
 
-    // Column-setup XLSX / ODS entries grouped by sheetName/sheetPath
-    const isColumnMode = documentBlocks.some((e) => e?.targetCellRef && e?.sheetPath);
-    if (isColumnMode) {
+    // Column-setup XLSX entries grouped by sheetPath
+    const isXlsxColumnMode = fileType === 'xlsx' && documentBlocks.some((e) => e?.targetCellRef && e?.sheetPath);
+    if (isXlsxColumnMode) {
         const sheetMap = new Map();
         const sheetOrder = [];
         documentBlocks.forEach((entry, idx) => {
@@ -867,12 +1018,274 @@ async function buildSpreadsheetPreview({ fileType, documentBlocks, state, binary
         const sections = sheetOrder.map((id) => ({ id, label: sheetMap.get(id).label }));
         const activeSectionId = sections.some((s) => s.id === sectionId) ? sectionId : (sections[0]?.id || '');
         const active = sheetMap.get(activeSectionId);
-        const matrix = (active?.entries || []).map(({ entry, idx }) => [
-            { html: escapeHtml(entry.sourceRef || entry.sourceCellRef || entry.cellRef || '') },
+
+        if (binaryZip && activeSectionId && binaryZip.file(activeSectionId)) {
+            const parser = new DOMParser();
+            let sharedTexts = [];
+            const ssFile = binaryZip.file('xl/sharedStrings.xml');
+            const ssXml = ssFile ? await ssFile.async('string') : (state.xlsxOriginalXml || '');
+            if (ssXml) {
+                const ssDoc = parser.parseFromString(ssXml, 'application/xml');
+                const siNodes = Array.from(ssDoc.getElementsByTagNameNS(SS_NS, 'si'));
+                sharedTexts = siNodes.map((si) => xlsxContainerToCanonical(si, SS_NS).trim());
+            }
+
+            /** @type {Map<number, { targetColIdx: number, sourceColIdx: number | null, entry: object, idx: number }>} */
+            const entryByRowNum = new Map();
+            /** @type {Set<number>} */
+            const wideColSet = new Set();
+            let activeRowNum = -1;
+            for (const item of (active?.entries || [])) {
+                const targetPos = parseCellRef(item.entry.targetCellRef);
+                if (!targetPos) continue;
+                const bareSrc = extractBareCellRef(item.entry.sourceRef || item.entry.sourceCellRef, item.entry.sheetName);
+                const sourcePos = parseCellRef(bareSrc);
+                const rowNum = targetPos.row + 1;
+                if (item.idx === activeBlockIndex) activeRowNum = rowNum;
+                wideColSet.add(targetPos.col);
+                if (sourcePos) wideColSet.add(sourcePos.col);
+                entryByRowNum.set(rowNum, {
+                    targetColIdx: targetPos.col,
+                    sourceColIdx: sourcePos ? sourcePos.col : null,
+                    entry: item.entry,
+                    idx: item.idx
+                });
+            }
+
+            const sheetXml = await binaryZip.file(activeSectionId).async('string');
+            const sheetDoc = parser.parseFromString(sheetXml, 'application/xml');
+            const allRowNodes = Array.from(sheetDoc.getElementsByTagNameNS(SS_NS, 'row'));
+            const firstRowNum = allRowNodes.length > 0 ? (Number(allRowNodes[0].getAttribute('r')) || 1) : -1;
+            const pinnedHeader = firstRowNum > 0 && !entryByRowNum.has(firstRowNum);
+            const activeNodeIdx = activeRowNum > 0
+                ? allRowNodes.findIndex((rowEl, rIdx) => (Number(rowEl.getAttribute('r')) || (rIdx + 1)) === activeRowNum)
+                : -1;
+            const win = computeSheetRowWindow(allRowNodes.length, activeNodeIdx, {
+                maxRows: PREVIEW_MAX_SHEET_ROWS,
+                pinnedHeader
+            });
+            const rawMatrix = [];
+            const rowNumbers = [];
+            const seenRowNums = new Set();
+
+            win.indices.forEach((nodeIdx) => {
+                const rowEl = allRowNodes[nodeIdx];
+                const rowNum = Number(rowEl.getAttribute('r')) || (nodeIdx + 1);
+                seenRowNums.add(rowNum);
+                rowNumbers.push(rowNum);
+                const rowCells = [];
+                const cells = Array.from(rowEl.getElementsByTagNameNS(SS_NS, 'c'));
+                for (const c of cells) {
+                    const ref = c.getAttribute('r') || '';
+                    const pos = parseCellRef(ref);
+                    const colIdx = pos ? pos.col : rowCells.length;
+                    const type = c.getAttribute('t') || '';
+                    let cellHtml = '';
+                    if (type === 's') {
+                        const sIdx = Number(c.getElementsByTagNameNS(SS_NS, 'v')[0]?.textContent || -1);
+                        const txt = sharedTexts[sIdx] ?? '';
+                        cellHtml = formatSegmentInnerHtml(txt, 'xlsx');
+                    } else if (type === 'inlineStr') {
+                        const isEl = c.getElementsByTagNameNS(SS_NS, 'is')[0];
+                        const txt = isEl ? xlsxContainerToCanonical(isEl, SS_NS).trim() : '';
+                        cellHtml = formatSegmentInnerHtml(txt, 'xlsx');
+                    } else {
+                        const v = c.getElementsByTagNameNS(SS_NS, 'v')[0]?.textContent || '';
+                        cellHtml = escapeHtml(v);
+                    }
+                    rowCells[colIdx] = { html: cellHtml };
+                }
+
+                const entryInfo = entryByRowNum.get(rowNum);
+                if (entryInfo) {
+                    const anchorCol = mode === 'source' && Number.isInteger(entryInfo.sourceColIdx)
+                        ? entryInfo.sourceColIdx
+                        : entryInfo.targetColIdx;
+                    rowCells[anchorCol] = { html: renderEntrySpans(entryInfo.entry, entryInfo.idx, mode, 'xlsx') };
+                }
+                rawMatrix.push(rowCells);
+            });
+
+            // Include anchored rows missing from <row> XML (within the visible range or when XML has no rows)
+            const extraRowNums = Array.from(entryByRowNum.keys()).filter((n) => !seenRowNums.has(n)).sort((a, b) => a - b);
+            const minVisibleRow = rowNumbers.length ? Math.min(...rowNumbers) : 1;
+            const maxVisibleRow = rowNumbers.length ? Math.max(...rowNumbers) : Infinity;
+            for (const rowNum of extraRowNums) {
+                if (rawMatrix.length >= PREVIEW_MAX_SHEET_ROWS) break;
+                if (win.truncated && (rowNum < minVisibleRow || rowNum > maxVisibleRow)) continue;
+                const entryInfo = entryByRowNum.get(rowNum);
+                const rowCells = [];
+                const anchorCol = mode === 'source' && Number.isInteger(entryInfo.sourceColIdx)
+                    ? entryInfo.sourceColIdx
+                    : entryInfo.targetColIdx;
+                rowCells[anchorCol] = { html: renderEntrySpans(entryInfo.entry, entryInfo.idx, mode, 'xlsx') };
+                rawMatrix.push(rowCells);
+                rowNumbers.push(rowNum);
+            }
+
+            const windowNote = win.truncated ? labels.sheetWindow(win.startRow, win.endRow, win.totalRows) : '';
+            return {
+                html: wrapPreviewIframeDocument({
+                    bodyHtml: renderSheetGridTable(rawMatrix, {
+                        rowNumbers,
+                        wideCols: wideColSet,
+                        windowNote
+                    }),
+                    lang,
+                    dir,
+                    paperSurface: true,
+                    theme
+                }),
+                sections,
+                activeSectionId,
+                paperSurface: true,
+                sectionForBlock
+            };
+        }
+
+        const fallbackMatrix = (active?.entries || []).map(({ entry, idx }) => [
+            { html: escapeHtml(extractBareCellRef(entry.sourceRef || entry.sourceCellRef || entry.cellRef || '', entry.sheetName)) },
             { html: renderEntrySpans(entry, idx, mode, fileType) }
         ]);
+        const valueHeader = mode === 'source' ? labels.source : labels.target;
         return {
-            html: wrapPreviewIframeDocument({ bodyHtml: renderSheetGridTable(matrix), lang, dir, paperSurface: true, theme }),
+            html: wrapPreviewIframeDocument({
+                bodyHtml: renderSheetGridTable(fallbackMatrix, { headers: [labels.cell, valueHeader], showRowNumbers: false }),
+                lang,
+                dir,
+                paperSurface: true,
+                theme
+            }),
+            sections,
+            activeSectionId,
+            paperSurface: true,
+            sectionForBlock
+        };
+    }
+
+    // Column-setup ODS entries grouped by odsTable
+    const isOdsColumnMode = fileType === 'ods' && documentBlocks.some((e) => Number.isInteger(e?.odsTable) && Number.isInteger(e?.odsCol));
+    if (isOdsColumnMode) {
+        const sheetMap = new Map();
+        const sheetOrder = [];
+        documentBlocks.forEach((entry, idx) => {
+            if (entry?.isHeader) return;
+            const sId = String(entry.odsTable ?? 0);
+            const sLabel = entry.sheetName || labels.sheet(sheetOrder.length + 1);
+            if (!sheetMap.has(sId)) {
+                sheetMap.set(sId, { id: sId, label: sLabel, entries: [] });
+                sheetOrder.push(sId);
+            }
+            sheetMap.get(sId).entries.push({ entry, idx });
+            sectionForBlock.set(idx, sId);
+        });
+        const sections = sheetOrder.map((id) => ({ id, label: sheetMap.get(id).label }));
+        const activeSectionId = sections.some((s) => s.id === sectionId) ? sectionId : (sections[0]?.id || '');
+        const active = sheetMap.get(activeSectionId);
+
+        const contentFile = binaryZip?.file?.('content.xml');
+        const odsXml = contentFile ? await contentFile.async('string') : (state.odsOriginalXml || '');
+        if (odsXml) {
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(odsXml, 'application/xml');
+            const spreadsheet = xmlDoc.documentElement.getElementsByTagNameNS(ODF_OFFICE_NS, 'spreadsheet')[0];
+            const tables = spreadsheet ? Array.from(spreadsheet.getElementsByTagNameNS(ODF_TABLE_NS, 'table')) : [];
+            const tableEl = tables[Number(activeSectionId)];
+            if (tableEl) {
+                /** @type {Map<number, { targetColIdx: number, sourceColIdx: number | null, entry: object, idx: number }>} */
+                const entryByRow = new Map();
+                /** @type {Set<number>} */
+                const wideColSet = new Set();
+                let activeRowIdx = -1;
+                for (const item of (active?.entries || [])) {
+                    if (!Number.isInteger(item.entry.odsRow)) continue;
+                    const bareSrc = extractBareCellRef(item.entry.sourceRef || item.entry.sourceCellRef, item.entry.sheetName);
+                    const sourcePos = parseCellRef(bareSrc);
+                    if (item.idx === activeBlockIndex) activeRowIdx = item.entry.odsRow;
+                    wideColSet.add(item.entry.odsCol);
+                    if (sourcePos) wideColSet.add(sourcePos.col);
+                    entryByRow.set(item.entry.odsRow, {
+                        targetColIdx: item.entry.odsCol,
+                        sourceColIdx: sourcePos ? sourcePos.col : null,
+                        entry: item.entry,
+                        idx: item.idx
+                    });
+                }
+
+                const MAX_ODS_COLS = 64;
+                const allRowNodes = Array.from(tableEl.getElementsByTagNameNS(ODF_TABLE_NS, 'table-row'));
+                const pinnedHeader = allRowNodes.length > 0 && !entryByRow.has(0);
+                const win = computeSheetRowWindow(allRowNodes.length, activeRowIdx, {
+                    maxRows: PREVIEW_MAX_SHEET_ROWS,
+                    pinnedHeader
+                });
+                const rowNumbers = win.indices.map((rIdx) => rIdx + 1);
+                const rawMatrix = [];
+                win.indices.forEach((rIdx) => {
+                    const rowEl = allRowNodes[rIdx];
+                    const rowCells = [];
+                    let colCursor = 0;
+                    const children = Array.from(rowEl.children || []);
+                    for (const child of children) {
+                        const local = child.localName || '';
+                        if (local !== 'table-cell' && local !== 'covered-table-cell') continue;
+                        const repeat = readOdsRepeatCount(child);
+                        const txt = local === 'table-cell' ? readOdsCellPreviewText(child) : '';
+                        if (txt) {
+                            const limit = Math.min(repeat, MAX_ODS_COLS - colCursor);
+                            const formatted = formatSegmentInnerHtml(txt, 'ods');
+                            for (let k = 0; k < limit; k++) {
+                                rowCells[colCursor + k] = { html: formatted };
+                            }
+                        }
+                        colCursor += repeat;
+                        if (colCursor >= MAX_ODS_COLS) break;
+                    }
+
+                    const entryInfo = entryByRow.get(rIdx);
+                    if (entryInfo) {
+                        const anchorCol = mode === 'source' && Number.isInteger(entryInfo.sourceColIdx)
+                            ? entryInfo.sourceColIdx
+                            : entryInfo.targetColIdx;
+                        rowCells[anchorCol] = { html: renderEntrySpans(entryInfo.entry, entryInfo.idx, mode, 'ods') };
+                    }
+                    rawMatrix.push(rowCells);
+                });
+
+                const windowNote = win.truncated ? labels.sheetWindow(win.startRow, win.endRow, win.totalRows) : '';
+                return {
+                    html: wrapPreviewIframeDocument({
+                        bodyHtml: renderSheetGridTable(rawMatrix, {
+                            rowNumbers,
+                            wideCols: wideColSet,
+                            windowNote
+                        }),
+                        lang,
+                        dir,
+                        paperSurface: true,
+                        theme
+                    }),
+                    sections,
+                    activeSectionId,
+                    paperSurface: true,
+                    sectionForBlock
+                };
+            }
+        }
+
+        const fallbackMatrix = (active?.entries || []).map(({ entry, idx }) => [
+            { html: escapeHtml(extractBareCellRef(entry.sourceRef || entry.sourceCellRef || entry.cellRef || '', entry.sheetName)) },
+            { html: renderEntrySpans(entry, idx, mode, 'ods') }
+        ]);
+        const valueHeader = mode === 'source' ? labels.source : labels.target;
+        return {
+            html: wrapPreviewIframeDocument({
+                bodyHtml: renderSheetGridTable(fallbackMatrix, { headers: [labels.cell, valueHeader], showRowNumbers: false }),
+                lang,
+                dir,
+                paperSurface: true,
+                theme
+            }),
             sections,
             activeSectionId,
             paperSurface: true,
@@ -920,7 +1333,10 @@ async function buildSpreadsheetPreview({ fileType, documentBlocks, state, binary
                 });
             }
 
-            const matrix = rowNodes.slice(0, 200).map((rowEl) => {
+            const win = computeSheetRowWindow(rowNodes.length, -1, { maxRows: PREVIEW_MAX_SHEET_ROWS, pinnedHeader: false });
+            const rowNumbers = win.indices.map((nodeIdx) => Number(rowNodes[nodeIdx].getAttribute('r')) || (nodeIdx + 1));
+            const matrix = win.indices.map((nodeIdx) => {
+                const rowEl = rowNodes[nodeIdx];
                 const cells = Array.from(rowEl.getElementsByTagNameNS(SS_NS, 'c'));
                 const rowCells = [];
                 for (const c of cells) {
@@ -953,9 +1369,10 @@ async function buildSpreadsheetPreview({ fileType, documentBlocks, state, binary
                 }
                 return rowCells;
             });
+            const windowNote = win.truncated ? labels.sheetWindow(win.startRow, win.endRow, win.totalRows) : '';
 
             return {
-                html: wrapPreviewIframeDocument({ bodyHtml: renderSheetGridTable(matrix), lang, dir, paperSurface: true, theme }),
+                html: wrapPreviewIframeDocument({ bodyHtml: renderSheetGridTable(matrix, { rowNumbers, windowNote }), lang, dir, paperSurface: true, theme }),
                 sections,
                 activeSectionId,
                 paperSurface: true,
@@ -1342,7 +1759,8 @@ export async function buildPreviewDocument(params) {
         sourceLang = '',
         targetLang = '',
         onObjectUrl,
-        labels = {}
+        labels = {},
+        activeBlockIndex = -1
     } = params;
 
     const lang = mode === 'source' ? sourceLang : (targetLang || sourceLang);
@@ -1353,6 +1771,10 @@ export async function buildPreviewDocument(params) {
         notes: labels.notes || 'Speaker notes',
         chapter: labels.chapter || ((i) => `Chapter ${i}`),
         sheet: labels.sheet || ((i) => `Sheet ${i}`),
+        sheetWindow: labels.sheetWindow || ((start, end, total) => `Showing rows ${start}–${end} of ${total}`),
+        cell: labels.cell || 'Cell',
+        source: labels.source || 'Source',
+        target: labels.target || 'Target',
         missingImage: labels.missingImage || 'Image unavailable offline'
     };
 
@@ -1500,7 +1922,8 @@ export async function buildPreviewDocument(params) {
             theme,
             lang,
             dir,
-            labels: resolvedLabels
+            labels: resolvedLabels,
+            activeBlockIndex
         });
     }
 

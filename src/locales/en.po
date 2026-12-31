@@ -124,7 +124,7 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v2.8.0"
+msgstr "v2.8.1"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -5417,6 +5417,16 @@ msgctxt "preview_sheet_label"
 msgid "Sheet {index}"
 msgstr "Sheet {index}"
 
+#. Column header for the cell reference column in fallback spreadsheet Live Preview tables.
+msgctxt "preview_sheet_cell_col"
+msgid "Cell"
+msgstr "Cell"
+
+#. Footer note shown in spreadsheet Live Preview when a large sheet is windowed around the active row.
+msgctxt "preview_sheet_window_note"
+msgid "Showing rows {start}–{end} of {total}"
+msgstr "Showing rows {start}–{end} of {total}"
+
 #. Fallback text inside an offline placeholder frame when an image has no alt text.
 msgctxt "preview_missing_image"
 msgid "Image unavailable offline"
@@ -5762,8 +5772,8 @@ msgstr "Regex with AI"
 
 #. Placeholder in the plain-language AI regex helper input.
 msgctxt "editor_sr_ai_regex_placeholder"
-msgid "Describe the change (for example, swap MM/DD/YYYY dates to DD/MM/YYYY)"
-msgstr "Describe the change (for example, swap MM/DD/YYYY dates to DD/MM/YYYY)"
+msgid "Describe the change (for example, remove double spaces)"
+msgstr "Describe the change (for example, remove double spaces)"
 
 #. Button that asks Local AI to draft a regex pattern from plain language.
 msgctxt "editor_sr_ai_regex_draft_btn"
@@ -5789,6 +5799,11 @@ msgstr "Could not draft a valid pattern. Try describing the change more simply."
 msgctxt "editor_sr_ai_regex_no_matches"
 msgid "Pattern drafted, but no visible targets matched."
 msgstr "Pattern drafted, but no visible targets matched."
+
+#. Inline notice when a regex or replacement matches visible targets but produces identical text.
+msgctxt "editor_sr_ai_regex_no_changes"
+msgid "Pattern matched visible segments, but the replacement would not change any text."
+msgstr "Pattern matched visible segments, but the replacement would not change any text."
 
 #. Inline notice when an AI-drafted regex is blocked because it would empty whole non-empty segments.
 msgctxt "editor_sr_ai_regex_wipe_blocked"

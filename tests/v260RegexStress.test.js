@@ -272,5 +272,75 @@ assertEqual(wouldWipeWholeSegments([{ before: '', after: '' }]), false, 'ignores
 const safeCheck = compileSafeRegex('a{1,3}');
 assertEqual(safeCheck.ok, true, 'bounded non-nested quantifier allowed');
 
+console.log('\n5. No-op match distinction & bottom inline notice');
+const noopRegex = planReplacePreview(
+    [
+        { segmentId: 1, displayId: '1', blockId: 0, sentenceIndex: 0, target: 'Discount 15% today' },
+        { segmentId: 2, displayId: '2', blockId: 1, sentenceIndex: 0, target: 'No percent here' }
+    ],
+    { query: '(\\d+)%', replacement: '$1%', useRegex: true }
+);
+assertEqual(noopRegex.ok, true, 'no-op regex preview ok');
+assertEqual(noopRegex.items.length, 0, 'no-op $1% produces 0 changed rows');
+assertEqual(noopRegex.matchedCount, 1, 'no-op $1% reports matchedCount=1');
+
+const noopWord = planReplacePreview(
+    [{ segmentId: 1, displayId: '1', blockId: 0, sentenceIndex: 0, target: 'Hello world' }],
+    { query: '(\\w+)', replacement: '$1', useRegex: true }
+);
+assertEqual(noopWord.items.length, 0, 'no-op $1 produces 0 changed rows');
+assertEqual(noopWord.matchedCount, 1, 'no-op $1 reports matchedCount=1');
+
+const noopLiteral = planReplacePreview(
+    [{ segmentId: 1, displayId: '1', blockId: 0, sentenceIndex: 0, target: 'foo bar' }],
+    { query: 'foo', replacement: 'foo', useRegex: false }
+);
+assertEqual(noopLiteral.items.length, 0, 'literal identical replacement produces 0 changed rows');
+assertEqual(noopLiteral.matchedCount, 1, 'literal identical replacement reports matchedCount=1');
+
+const tagOnlyMatch = planReplacePreview(
+    [{ segmentId: 1, displayId: '1', blockId: 0, sentenceIndex: 0, target: 'Click <g id="1">here</g>' }],
+    { query: 'id="1"', replacement: 'id="2"', useRegex: false, profile: XLIFF_TAG_PROFILE }
+);
+assertEqual(tagOnlyMatch.items.length, 0, 'match inside protected tag produces 0 changed rows');
+assertEqual(tagOnlyMatch.matchedCount, 0, 'match inside protected tag reports matchedCount=0');
+
+const tagOnlyRegexMatch = planReplacePreview(
+    [{ segmentId: 1, displayId: '1', blockId: 0, sentenceIndex: 0, target: 'Click <b id="1">here</b>' }],
+    { query: 'id="1"', replacement: 'id="2"', useRegex: true, profile: OFFICE_TAG_PROFILE }
+);
+assertEqual(tagOnlyRegexMatch.items.length, 0, 'regex match inside protected tag produces 0 changed rows');
+assertEqual(tagOnlyRegexMatch.matchedCount, 0, 'regex match inside protected tag reports matchedCount=0');
+
+const noMatchAtAll = planReplacePreview(
+    [{ segmentId: 1, displayId: '1', blockId: 0, sentenceIndex: 0, target: 'Hello world' }],
+    { query: 'xyz', replacement: 'abc', useRegex: true }
+);
+assertEqual(noMatchAtAll.items.length, 0, 'zero matches produces 0 changed rows');
+assertEqual(noMatchAtAll.matchedCount, 0, 'zero matches reports matchedCount=0');
+
+const { setInlineNotice } = await import('../src/ui/inlineNotice.js');
+const host = document.createElement('div');
+const topRow = document.createElement('div');
+topRow.id = 'top-row';
+host.appendChild(topRow);
+setInlineNotice(host, 'Pattern matched, no change.', { position: 'append', tone: 'info' });
+const note = host.querySelector('[data-inline-notice]');
+assert(Boolean(note), 'setInlineNotice creates notice element');
+assertEqual(host.firstElementChild, topRow, 'append position keeps top row first (no top banner shift)');
+assertEqual(host.lastElementChild, note, 'append position places notice at bottom');
+assertEqual(note?.getAttribute('role'), 'status', 'info tone uses role=status');
+assertEqual(note?.getAttribute('aria-live'), 'polite', 'info tone uses aria-live=polite');
+assertEqual(note?.classList.contains('is-info'), true, 'info tone adds .is-info');
+
+setInlineNotice(host, 'Invalid regex.', { position: 'append', tone: 'error' });
+assertEqual(host.lastElementChild, note, 'updating notice keeps it at bottom');
+assertEqual(note?.getAttribute('role'), 'alert', 'error tone uses role=alert');
+assertEqual(note?.hasAttribute('aria-live'), false, 'error tone removes aria-live');
+assertEqual(note?.classList.contains('is-info'), false, 'error tone removes .is-info');
+
+setInlineNotice(host, '');
+assertEqual(host.querySelector('[data-inline-notice]'), null, 'empty message removes notice');
+
 console.log(`\n────────────────────────────────────────\nRegex stress & safeguards v2.6.0 tests: ${passed}/${total} passed`);
 if (failed > 0) process.exit(1);

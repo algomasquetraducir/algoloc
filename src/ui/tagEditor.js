@@ -8,11 +8,13 @@ import { formatFixedShortcut } from '../core/shortcutRegistry.js';
 import { describeInlineToken } from '../core/tags/tagA11y.js';
 import {
     INLINE_CLIPBOARD_MIME,
+    containsInlineTokens,
     getEditorTagProfile,
     renderInlineTokens,
     extractPlainTextFromElement,
     extractTags,
     insertCanonicalAtSelection,
+    getSelectedCanonicalText,
     caretAfterClosingTagInsert,
     applyFormatWrap,
     rerenderSegmentRowTags,
@@ -122,6 +124,62 @@ let tagDragGhost = null;
  * @type {{ box: HTMLElement, anchor: number, focus: number }|null}
  */
 let activeCanonicalSelection = null;
+
+/** Last known caret/selection offset per target editor (fallback if blurred before a source-chip click). */
+/** @type {WeakMap<HTMLElement, { start: number, end: number }>} */
+const lastTargetCaret = new WeakMap();
+
+/** Target box currently leaving focus via Tab (prevents Chromium's selection reset from clobbering lastTargetCaret). */
+/** @type {HTMLElement|null} */
+let lastTabBlurTarget = null;
+
+/**
+ * True when `targetBox` (or a descendant inside it) currently holds DOM focus.
+ * @param {HTMLElement|null|undefined} targetBox
+ * @returns {boolean}
+ */
+function isTargetFocused(targetBox) {
+    return Boolean(
+        targetBox
+        && (document.activeElement === targetBox || targetBox.contains(document.activeElement))
+    );
+}
+
+/**
+ * Remembers the current caret/selection inside `targetBox` before blur or a source-chip click.
+ * Only reads live `window.getSelection()` while `targetBox` owns focus so a stale reset
+ * selection (e.g. after Tab blur / innerHTML refresh) never clobbers the saved offset.
+ * @param {HTMLElement|null|undefined} targetBox
+ * @param {import('../core/tags/tagProfiles.js').TagProfile} profile
+ */
+function rememberTargetCaret(targetBox, profile) {
+    if (!targetBox) return;
+    if (activeCanonicalSelection?.box === targetBox) {
+        lastTargetCaret.set(targetBox, {
+            start: Math.min(activeCanonicalSelection.anchor, activeCanonicalSelection.focus),
+            end: Math.max(activeCanonicalSelection.anchor, activeCanonicalSelection.focus)
+        });
+        return;
+    }
+    if (!isTargetFocused(targetBox)) return;
+    const sel = window.getSelection();
+    if (sel?.rangeCount && targetBox.contains(sel.anchorNode)) {
+        lastTargetCaret.set(targetBox, getCanonicalSelectionOffsets(targetBox, profile));
+    }
+}
+
+/**
+ * Focuses a target box without scrolling before setting a canonical caret/selection.
+ * @param {HTMLElement} targetBox
+ */
+function focusTargetWithoutScroll(targetBox) {
+    if (!targetBox || document.activeElement === targetBox) return;
+    try {
+        targetBox.focus({ preventScroll: true });
+    } catch {
+        targetBox.focus();
+    }
+}
 
 /** Minimum pointer movement before a chip drag starts (allows text selection). */
 const TAG_DRAG_THRESHOLD_PX = 5;
@@ -323,11 +381,10 @@ function insertTagIntoTarget(row, targetBox, token, dropOffset) {
             keepEmptyFormatPairs: true
         });
     }
-    setCanonicalCaretOffset(
-        targetBox,
-        caretAfterClosingTagInsert(merged, insertAt, literal, profile),
-        profile
-    );
+    focusTargetWithoutScroll(targetBox);
+    const nextCaret = caretAfterClosingTagInsert(merged, insertAt, literal, profile);
+    setCanonicalCaretOffset(targetBox, nextCaret, profile);
+    lastTargetCaret.set(targetBox, { start: nextCaret, end: nextCaret });
 
     recordSegmentEdit(targetBox, merged);
     row.dataset.targetPlain = merged;
@@ -340,8 +397,8 @@ function insertTagIntoTarget(row, targetBox, token, dropOffset) {
 
 /**
  * Best insert offset for a source-chip action (double-click).
- * Prefer a pinned or live caret in the target; otherwise append at the end.
- * Call before focusing the target — focus often resets the caret to 0.
+ * Prefer a pinned or live caret in the target; otherwise reuse the last remembered caret
+ * before falling back to the end of the segment.
  * @param {HTMLElement} targetBox
  * @param {import('../core/tags/tagProfiles.js').TagProfile} profile
  * @returns {number}
@@ -350,7 +407,18 @@ function resolveSourceChipInsertOffset(targetBox, profile) {
     if (activeCanonicalSelection?.box === targetBox) {
         return Math.max(activeCanonicalSelection.anchor, activeCanonicalSelection.focus);
     }
-    return getCanonicalSelectionOffsets(targetBox, profile).end;
+    if (isTargetFocused(targetBox)) {
+        const sel = window.getSelection();
+        if (sel?.rangeCount && targetBox.contains(sel.anchorNode)) {
+            return getCanonicalSelectionOffsets(targetBox, profile).end;
+        }
+    }
+    const remembered = lastTargetCaret.get(targetBox);
+    if (remembered) {
+        const len = extractPlainTextFromElement(targetBox, profile).length;
+        return Math.max(0, Math.min(remembered.end, len));
+    }
+    return extractPlainTextFromElement(targetBox, profile).length;
 }
 
 /**
@@ -1056,6 +1124,7 @@ function onTextSelectEnd(event) {
     document.removeEventListener('mouseup', onTextSelectEnd);
 
     if (textSelectState && !textSelectState.moved) {
+        focusTargetWithoutScroll(textSelectState.box);
         if (textSelectState.shiftExtend) {
             const profile = getEditorTagProfile();
             const focusOffset = textSelectState.focusOffset ?? textSelectState.anchorOffset;
@@ -1075,6 +1144,7 @@ function onTextSelectEnd(event) {
             );
         }
     } else if (textSelectState?.moved) {
+        focusTargetWithoutScroll(textSelectState.box);
         const profile = getEditorTagProfile();
         const start = textSelectState.rangeStart ?? textSelectState.anchorOffset;
         const end = textSelectState.rangeEnd ?? textSelectState.anchorOffset;
@@ -1207,6 +1277,14 @@ export function bindTagEditorEvents(container) {
         // Never steal keys during IME / dead-key composition (accents, CJK, etc.).
         if (event.isComposing || event.key === 'Process') return;
 
+        // Snapshot caret before Tab blurs the target so Chromium's selection reset
+        // cannot overwrite the remembered offset before focusout runs.
+        if (event.key === 'Tab') {
+            rememberTargetCaret(targetBox, getEditorTagProfile());
+            lastTabBlurTarget = targetBox;
+            return;
+        }
+
         const primary = event.metaKey || event.ctrlKey;
 
         // Segment undo / redo (browser history is cleared by chip re-renders).
@@ -1278,12 +1356,70 @@ export function bindTagEditorEvents(container) {
         event.preventDefault();
     });
 
-    container.addEventListener('copy', (event) => {
+    container.addEventListener('focusin', (event) => {
+        const targetBox = eventTargetElement(event.target)?.closest('.text-box.target-editor');
+        if (targetBox && lastTabBlurTarget === targetBox) {
+            lastTabBlurTarget = null;
+        }
+    }, true);
+
+    container.addEventListener('focusout', (event) => {
         const targetBox = eventTargetElement(event.target)?.closest('.text-box.target-editor');
         if (!targetBox) return;
+        if (lastTabBlurTarget === targetBox) {
+            lastTabBlurTarget = null;
+            return;
+        }
+        rememberTargetCaret(targetBox, getEditorTagProfile());
+    }, true);
+
+    document.addEventListener('selectionchange', () => {
+        const active = document.activeElement;
+        if (!(active instanceof HTMLElement)) return;
+        const targetBox = active.closest('#editor-container .text-box.target-editor');
+        if (!targetBox || lastTabBlurTarget === targetBox) return;
+        rememberTargetCaret(targetBox, getEditorTagProfile());
+    });
+
+    document.addEventListener('copy', (event) => {
+        const BOX_SELECTOR = '#editor-container .text-box.target-editor, #editor-container .text-box.source-readonly';
+        let box = eventTargetElement(event.target)?.closest(BOX_SELECTOR) || null;
+
+        if (!box) {
+            const sel = window.getSelection();
+            if (sel?.rangeCount && sel.anchorNode && sel.focusNode) {
+                const anchorEl = eventTargetElement(sel.anchorNode);
+                const focusEl = eventTargetElement(sel.focusNode);
+                const anchorBox = anchorEl?.closest?.(BOX_SELECTOR) || null;
+                const focusBox = focusEl?.closest?.(BOX_SELECTOR) || null;
+                if (anchorBox && anchorBox === focusBox) {
+                    box = anchorBox;
+                }
+            }
+        }
+
+        if (
+            !box
+            && activeCanonicalSelection?.box?.isConnected
+            && activeCanonicalSelection.anchor !== activeCanonicalSelection.focus
+        ) {
+            const activeEl = document.activeElement;
+            const inOtherInput = activeEl instanceof HTMLElement && (
+                activeEl.tagName === 'INPUT'
+                || activeEl.tagName === 'TEXTAREA'
+                || (activeEl.classList?.contains('target-editor') && activeEl !== activeCanonicalSelection.box)
+            );
+            if (!inOtherInput) {
+                box = activeCanonicalSelection.box;
+            }
+        }
+
+        if (!box) return;
 
         const profile = getEditorTagProfile();
-        const canonical = getSelectionCanonicalText(targetBox, profile);
+        const canonical = box.classList.contains('target-editor')
+            ? getSelectionCanonicalText(box, profile)
+            : getSelectedCanonicalText(box, profile);
         if (!canonical) return;
 
         event.clipboardData?.setData('text/plain', canonical);
@@ -1305,6 +1441,7 @@ export function bindTagEditorEvents(container) {
 
         pushToUndoStack();
         const merged = deleteSelectionCanonicalText(targetBox, profile);
+        recordSegmentEdit(targetBox, merged);
         const row = targetBox.closest('.segment-row');
         if (row) {
             row.dataset.targetPlain = merged;
@@ -1321,28 +1458,42 @@ export function bindTagEditorEvents(container) {
 
         event.preventDefault();
         const profile = getEditorTagProfile();
+        const renderOptions = getTargetEditorRenderOptions();
         const internal = event.clipboardData?.getData(INLINE_CLIPBOARD_MIME) || '';
-        const plain = internal || event.clipboardData?.getData('text/plain') || '';
+        const plain = (internal || event.clipboardData?.getData('text/plain') || '').replace(/\r\n?/g, '\n');
+        const hasInlineTags = containsInlineTokens(plain, profile);
 
         pushToUndoStack();
         syncPinnedSelectionToDom(targetBox, profile);
 
-        if (document.queryCommandSupported('insertText') && !internal) {
+        if (
+            !internal
+            && !hasInlineTags
+            && !plain.includes('\n')
+            && !renderOptions.showSpaces
+            && document.queryCommandSupported('insertText')
+        ) {
             document.execCommand('insertText', false, plain);
             releasePinnedTargetSelection(targetBox);
             const row = targetBox.closest('.segment-row');
             if (row) {
-                row.dataset.targetPlain = extractPlainTextFromElement(targetBox, profile);
+                const updated = extractPlainTextFromElement(targetBox, profile);
+                recordSegmentEdit(targetBox, updated);
+                row.dataset.targetPlain = updated;
                 import('./editor.js').then((module) => module.refreshRowCharCount(row));
             }
             return;
         }
 
-        const merged = insertCanonicalAtSelection(targetBox, plain, profile, getTargetEditorRenderOptions());
+        const merged = insertCanonicalAtSelection(targetBox, plain, profile, {
+            ...renderOptions,
+            keepEmptyFormatPairs: hasInlineTags
+        });
+        recordSegmentEdit(targetBox, merged);
+        releasePinnedTargetSelection(targetBox);
         const row = targetBox.closest('.segment-row');
         if (row) {
             row.dataset.targetPlain = merged;
-            clearActiveCanonicalSelection(targetBox);
             import('./editor.js').then((module) => {
                 module.refreshRowCharCount(row);
                 module.scheduleSilentSaveFromTagEditor?.(row);
@@ -1413,8 +1564,17 @@ export function bindTagEditorEvents(container) {
         if (!chip) return;
 
         // Source chips insert via double-click / shortcut — no drag from source.
+        // Prevent focus/blur from stealing the active target caret before dblclick fires.
         const dragTargetBox = chip.closest('.text-box.target-editor');
-        if (!dragTargetBox) return;
+        if (!dragTargetBox) {
+            const srcRow = chip.closest('.segment-row');
+            const rowTargetBox = srcRow?.querySelector('.text-box.target-editor');
+            if (rowTargetBox) {
+                rememberTargetCaret(rowTargetBox, getEditorTagProfile());
+            }
+            event.preventDefault();
+            return;
+        }
 
         const profile = getEditorTagProfile();
         const token = chip.getAttribute('data-token') || chip.textContent || '';
@@ -1491,7 +1651,6 @@ export function bindTagEditorEvents(container) {
         const insertAt = resolveSourceChipInsertOffset(targetBox, profile);
         pushToUndoStack();
         insertTagIntoTarget(row, targetBox, token, insertAt);
-        targetBox.focus();
     });
 
     container.addEventListener('mousedown', (event) => {

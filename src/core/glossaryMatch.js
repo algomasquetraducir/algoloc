@@ -313,5 +313,5 @@ export function renderSourceWithGlossaryHighlights(plainText, spans, profile = D
         offset += part.length;
     }
 
-    return html;
+    return String(plainText).endsWith('\n') ? `${html}<br data-caret-tail="1">` : html;
 }

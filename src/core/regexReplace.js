@@ -264,9 +264,9 @@ function expandReplacement(match, source, replacement) {
  * @param {string} run
  * @param {RegExp} regex Global RegExp
  * @param {string} replacement
- * @returns {string}
+ * @returns {{ text: string, matches: number }}
  */
-export function replaceInPlainRun(run, regex, replacement) {
+function replaceInPlainRunWithStats(run, regex, replacement) {
     const source = String(run ?? '');
     const flags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`;
     const re = new RegExp(regex.source, flags);
@@ -304,7 +304,19 @@ export function replaceInPlainRun(run, regex, replacement) {
     if (lastIndex < source.length) {
         out += source.slice(lastIndex);
     }
-    return out;
+    return { text: out, matches };
+}
+
+/**
+ * Replaces regex matches in a plain-text run (no tags) with infinite-loop protection
+ * for zero-length matches and a hard per-run match cap.
+ * @param {string} run
+ * @param {RegExp} regex Global RegExp
+ * @param {string} replacement
+ * @returns {string}
+ */
+export function replaceInPlainRun(run, regex, replacement) {
+    return replaceInPlainRunWithStats(run, regex, replacement).text;
 }
 
 const GENERIC_PROTECTED_RE =
@@ -357,7 +369,7 @@ function collectProtectedSpans(source, profile) {
  * @param {string} query
  * @param {string} replacement
  * @param {{ caseSensitive?: boolean, useRegex?: boolean, profile?: import('./tags/tagProfiles.js').TagProfile }} [options]
- * @returns {{ ok: true, text: string, changed: boolean } | { ok: false, text: string, errorCode: string }}
+ * @returns {{ ok: true, text: string, changed: boolean, matched: boolean } | { ok: false, text: string, errorCode: string }}
  */
 export function replaceTextOutsideTags(
     text,
@@ -369,12 +381,41 @@ export function replaceTextOutsideTags(
     const rep = String(replacement ?? '');
 
     if (!query) {
-        return { ok: true, text: source, changed: false };
+        return { ok: true, text: source, changed: false, matched: false };
     }
 
     if (!useRegex) {
         const out = replaceAllOutsideTags(source, query, rep, caseSensitive, profile);
-        return { ok: true, text: out, changed: out !== source };
+        const changed = out !== source;
+        let matched = changed;
+        if (!matched) {
+            const needle = caseSensitive ? query : query.toLowerCase();
+            if (/[<>{}]/.test(query)) {
+                matched = (caseSensitive ? source : source.toLowerCase()).includes(needle);
+            } else {
+                const tags = extractTags(source, profile);
+                if (!tags.length) {
+                    matched = (caseSensitive ? source : source.toLowerCase()).includes(needle);
+                } else {
+                    let cursor = 0;
+                    for (const tag of tags) {
+                        if (tag.index > cursor) {
+                            const run = source.slice(cursor, tag.index);
+                            if ((caseSensitive ? run : run.toLowerCase()).includes(needle)) {
+                                matched = true;
+                                break;
+                            }
+                        }
+                        cursor = tag.index + tag.token.length;
+                    }
+                    if (!matched && cursor < source.length) {
+                        const run = source.slice(cursor);
+                        matched = (caseSensitive ? run : run.toLowerCase()).includes(needle);
+                    }
+                }
+            }
+        }
+        return { ok: true, text: out, changed, matched };
     }
 
     const compiled = compileSafeRegex(query, { caseSensitive, global: true });
@@ -384,19 +425,26 @@ export function replaceTextOutsideTags(
 
     const spans = collectProtectedSpans(source, profile);
     let out = '';
+    let totalMatches = 0;
     if (!spans.length) {
-        out = replaceInPlainRun(source, compiled.regex, rep);
+        const res = replaceInPlainRunWithStats(source, compiled.regex, rep);
+        out = res.text;
+        totalMatches = res.matches;
     } else {
         let cursor = 0;
         for (const span of spans) {
             if (span.start > cursor) {
-                out += replaceInPlainRun(source.slice(cursor, span.start), compiled.regex, rep);
+                const res = replaceInPlainRunWithStats(source.slice(cursor, span.start), compiled.regex, rep);
+                out += res.text;
+                totalMatches += res.matches;
             }
             out += source.slice(span.start, span.end);
             cursor = span.end;
         }
         if (cursor < source.length) {
-            out += replaceInPlainRun(source.slice(cursor), compiled.regex, rep);
+            const res = replaceInPlainRunWithStats(source.slice(cursor), compiled.regex, rep);
+            out += res.text;
+            totalMatches += res.matches;
         }
     }
 
@@ -404,14 +452,14 @@ export function replaceTextOutsideTags(
         return { ok: false, text: source, errorCode: 'unsafe' };
     }
 
-    return { ok: true, text: out, changed: out !== source };
+    return { ok: true, text: out, changed: out !== source, matched: totalMatches > 0 };
 }
 
 /**
  * Computes a Before -> After preview list containing only rows that would actually change.
  * @param {Array<{ segmentId: number, displayId?: string|number, blockId: number, sentenceIndex: number, target: string, validated?: boolean, contextLabel?: string }>} rows
  * @param {{ query: string, replacement: string, caseSensitive?: boolean, useRegex?: boolean, profile?: import('./tags/tagProfiles.js').TagProfile }} options
- * @returns {{ ok: true, items: Array<{ segmentId: number, displayId: string, blockId: number, sentenceIndex: number, before: string, after: string, validated: boolean, contextLabel: string }> } | { ok: false, errorCode: string, detail?: string }}
+ * @returns {{ ok: true, items: Array<{ segmentId: number, displayId: string, blockId: number, sentenceIndex: number, before: string, after: string, validated: boolean, contextLabel: string }>, matchedCount: number } | { ok: false, errorCode: string, detail?: string }}
  */
 export function planReplacePreview(
     rows,
@@ -428,6 +476,7 @@ export function planReplacePreview(
     }
 
     const items = [];
+    let matchedCount = 0;
     for (const row of rows || []) {
         const before = String(row?.target ?? '');
         if (!before) continue;
@@ -439,6 +488,7 @@ export function planReplacePreview(
         if (!result.ok) {
             return { ok: false, errorCode: result.errorCode };
         }
+        if (result.matched) matchedCount += 1;
         if (result.changed) {
             items.push({
                 segmentId: Number(row.segmentId),
@@ -453,5 +503,5 @@ export function planReplacePreview(
         }
     }
 
-    return { ok: true, items };
+    return { ok: true, items, matchedCount };
 }

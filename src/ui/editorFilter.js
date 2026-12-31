@@ -9,6 +9,7 @@ import {
     getEditorTagProfile
 } from '../core/inlineTokens.js';
 import { setInlineNotice } from './inlineNotice.js';
+import { refreshRowCharCount } from './rowCharCount.js';
 import {
     REPETITIONS_VIEW_FILTER,
     QA_ISSUES_VIEW_FILTER,
@@ -143,15 +144,6 @@ function formatMessage(template, vars) {
     );
 }
 
-/** Updates the target character count label on a segment row. */
-function refreshRowCharCount(row) {
-    const targetBox = row.querySelector('.text-box.target-editor');
-    const countEl = row.querySelector('.segment-meta-target .char-count');
-    if (targetBox && countEl) {
-        countEl.textContent = String(extractPlainTextFromElement(targetBox, getEditorTagProfile()).length);
-    }
-}
-
 /**
  * Reads current filter controls from the editor toolbar.
  * @returns {{ query: string, searchSource: boolean, searchTarget: boolean, viewFilter: string, caseSensitive: boolean, useRegex: boolean }}
@@ -264,10 +256,14 @@ function syncFilterEmptyHint(visibleCount, total) {
     hint.hidden = false;
 }
 
+/** Displays a calm inline notice at the bottom of #sr-widget (never shifts the search input row). */
+function setSrNotice(message, { tone = 'error' } = {}) {
+    setInlineNotice(document.getElementById('sr-widget'), message, { position: 'append', tone });
+}
+
 /** Enables or disables Replace… and updates its label + inline regex notice. */
 function syncReplaceButtonState() {
     const replaceBtn = document.getElementById('editor-replace-in-view-btn');
-    const replaceHost = document.getElementById('sr-widget');
     const { query, useRegex, caseSensitive, viewFilter } = readFilterControls();
 
     if (replaceBtn) {
@@ -283,13 +279,13 @@ function syncReplaceButtonState() {
             const errKey = check.errorCode === 'unsafe' || check.errorCode === 'too_long'
                 ? 'editor_sr_regex_unsafe'
                 : 'editor_sr_regex_invalid';
-            setInlineNotice(replaceHost, t(errKey));
+            setSrNotice(t(errKey));
             return;
         }
     }
 
     if (replaceBtn) replaceBtn.disabled = !query;
-    setInlineNotice(replaceHost, '');
+    setSrNotice('');
 }
 
 /**
@@ -514,7 +510,6 @@ function collectVisiblePreviewRows() {
 /** Plans Replace (literal or tag-safe regex) and opens the shared Before -> After preview modal. */
 function runReplaceInView() {
     const replaceInput = document.getElementById('editor-replace-input');
-    const replaceHost = document.getElementById('sr-widget');
     const filters = readFilterControls();
     const query = filters.query;
     if (!query) return;
@@ -522,7 +517,7 @@ function runReplaceInView() {
     const replacement = replaceInput?.value ?? '';
     const rows = collectVisiblePreviewRows();
     if (rows.length === 0) {
-        setInlineNotice(replaceHost, t('editor_sr_replace_no_matches'));
+        setSrNotice(t('editor_sr_replace_no_matches'), { tone: 'info' });
         return;
     }
 
@@ -538,16 +533,19 @@ function runReplaceInView() {
         const errKey = plan.errorCode === 'unsafe' || plan.errorCode === 'too_long'
             ? 'editor_sr_regex_unsafe'
             : 'editor_sr_regex_invalid';
-        setInlineNotice(replaceHost, t(errKey));
+        setSrNotice(t(errKey));
         return;
     }
 
     if (plan.items.length === 0) {
-        setInlineNotice(replaceHost, t('editor_sr_replace_no_matches'));
+        const msgKey = plan.matchedCount > 0
+            ? 'editor_sr_ai_regex_no_changes'
+            : 'editor_sr_replace_no_matches';
+        setSrNotice(t(msgKey), { tone: 'info' });
         return;
     }
 
-    setInlineNotice(replaceHost, '');
+    setSrNotice('');
     const summaryKey = filters.useRegex
         ? 'batch_preview_replace_regex_summary'
         : 'batch_preview_replace_summary';
@@ -582,10 +580,13 @@ function setAiRegexRowOpen(open) {
     if (open && input instanceof HTMLInputElement) {
         syncAiRegexDraftButtonState();
         input.focus();
-    } else if (aiRegexAbort) {
-        aiRegexAbort.abort();
-        aiRegexAbort = null;
-        syncAiRegexDraftButtonState();
+    } else {
+        if (aiRegexAbort) {
+            aiRegexAbort.abort();
+            aiRegexAbort = null;
+            syncAiRegexDraftButtonState();
+        }
+        syncReplaceButtonState();
     }
 }
 
@@ -594,7 +595,6 @@ const AI_REGEX_TIMEOUT_MS = 20000;
 async function handleAiRegexDraft() {
     const input = document.getElementById('editor-sr-ai-regex-input');
     const draftBtn = document.getElementById('editor-sr-ai-regex-draft-btn');
-    const replaceHost = document.getElementById('sr-widget');
     if (!(input instanceof HTMLInputElement) || !(draftBtn instanceof HTMLButtonElement)) return;
 
     const description = input.value.trim();
@@ -627,7 +627,7 @@ async function handleAiRegexDraft() {
     const origLabel = draftBtn.textContent;
     draftBtn.disabled = true;
     draftBtn.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span> ${t('editor_sr_ai_regex_drafting')}`;
-    setInlineNotice(replaceHost, '');
+    setSrNotice('');
 
     try {
         const res = await sendChat(providerId, creds, {
@@ -638,7 +638,7 @@ async function handleAiRegexDraft() {
         });
         const parsed = parseRegexDraftResponse(res?.text || '');
         if (!parsed.ok) {
-            setInlineNotice(replaceHost, t('editor_sr_ai_regex_failed'));
+            setSrNotice(t('editor_sr_ai_regex_failed'));
             return;
         }
 
@@ -651,11 +651,11 @@ async function handleAiRegexDraft() {
             profile: getEditorTagProfile()
         });
         if (!plan.ok) {
-            setInlineNotice(replaceHost, t('editor_sr_ai_regex_failed'));
+            setSrNotice(t('editor_sr_ai_regex_failed'));
             return;
         }
         if (wouldWipeWholeSegments(plan.items)) {
-            setInlineNotice(replaceHost, t('editor_sr_ai_regex_wipe_blocked'));
+            setSrNotice(t('editor_sr_ai_regex_wipe_blocked'));
             return;
         }
 
@@ -683,12 +683,14 @@ async function handleAiRegexDraft() {
                 items: plan.items,
                 markAsAiDraft: false
             });
+        } else if (plan.matchedCount > 0) {
+            setSrNotice(t('editor_sr_ai_regex_no_changes'), { tone: 'info' });
         } else {
-            setInlineNotice(replaceHost, t('editor_sr_ai_regex_no_matches'));
+            setSrNotice(t('editor_sr_ai_regex_no_matches'), { tone: 'info' });
         }
     } catch (err) {
         if (err?.name !== 'AbortError') {
-            setInlineNotice(replaceHost, t('editor_sr_ai_regex_failed'));
+            setSrNotice(t('editor_sr_ai_regex_failed'));
         }
     } finally {
         clearTimeout(timeoutId);
@@ -781,10 +783,14 @@ export function initEditorFilterUI() {
     });
     aiRegexCloseBtn?.addEventListener('click', () => setAiRegexRowOpen(false));
     aiRegexDraftBtn?.addEventListener('click', () => void handleAiRegexDraft());
-    aiRegexInput?.addEventListener('input', syncAiRegexDraftButtonState);
+    aiRegexInput?.addEventListener('input', () => {
+        syncAiRegexDraftButtonState();
+        syncReplaceButtonState();
+    });
     aiRegexInput?.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
             event.preventDefault();
+            if (event.isComposing || event.keyCode === 229) return;
             if (!aiRegexDraftBtn?.disabled) void handleAiRegexDraft();
         } else if (event.key === 'Escape') {
             event.preventDefault();

@@ -5,7 +5,8 @@ import { getState } from '../core/state.js';
 import { getDb } from '../core/db.js';
 import { t, tp } from '../core/i18n.js';
 import { buildSplitWordDiffHtml, escapeHtml } from '../core/feedbackDiff.js';
-import { renderInlineTokens, extractPlainTextFromElement, getEditorTagProfile } from '../core/inlineTokens.js';
+import { renderInlineTokens, getEditorTagProfile } from '../core/inlineTokens.js';
+import { refreshRowCharCount } from './rowCharCount.js';
 import { updateSegmentTarget, writeTargetToDocumentBlocks } from '../core/projectStore.js';
 import { syncAiMetaUserEdited, normalizeAiMeta } from '../core/ai/aiProvenance.js';
 import { captureSegmentUndoSnap, rememberChangedRows } from './editorBatchUndo.js';
@@ -58,14 +59,6 @@ async function buildReplaceAiOptions(row, nextPlain) {
                 userEdited
             })
         };
-    }
-}
-
-function refreshRowCharCount(row) {
-    const targetBox = row.querySelector('.text-box.target-editor');
-    const countEl = row.querySelector('.segment-meta-target .char-count');
-    if (targetBox && countEl) {
-        countEl.textContent = String(extractPlainTextFromElement(targetBox, getEditorTagProfile()).length);
     }
 }
 

@@ -1,6 +1,7 @@
 // Minimal column picker for a spreadsheet that already has several columns.
 
 import { t } from '../core/i18n.js';
+import { getListPickerRoot, replaceSelectWithListPicker, setListPickerOptions } from './listPicker.js';
 import {
     columnChoiceLabel,
     columnChoices,
@@ -15,11 +16,11 @@ import {
  */
 export function askSpreadsheetColumns(rows, options = {}) {
     const modal = document.getElementById('sheetColumnModal');
-    const sourceSelect = document.getElementById('sheetColumnSource');
-    const targetSelect = document.getElementById('sheetColumnTarget');
-    const maxCharsSelect = document.getElementById('sheetColumnMaxChars');
-    const maxLinesSelect = document.getElementById('sheetColumnMaxLines');
-    const contextSelect = document.getElementById('sheetColumnContext');
+    const sourceHost = document.getElementById('sheetColumnSource');
+    const targetHost = document.getElementById('sheetColumnTarget');
+    const maxCharsHost = document.getElementById('sheetColumnMaxChars');
+    const maxLinesHost = document.getElementById('sheetColumnMaxLines');
+    const contextHost = document.getElementById('sheetColumnContext');
     const limitsDetails = document.getElementById('sheetColumnLimitsDetails');
     const preview = document.getElementById('sheetColumnPreview');
     const previewSource = document.getElementById('sheetColumnPreviewSource');
@@ -31,9 +32,21 @@ export function askSpreadsheetColumns(rows, options = {}) {
     const openBtn = document.getElementById('sheetColumnOpen');
     const cancelBtn = document.getElementById('sheetColumnCancel');
     const closeBtn = document.getElementById('sheetColumnCloseBtn');
-    if (!modal || !sourceSelect || !targetSelect || !preview || !openBtn || !cancelBtn) {
+    if (!modal || !sourceHost || !targetHost || !preview || !openBtn || !cancelBtn) {
         return Promise.resolve(null);
     }
+
+    // Upgrade native <select> elements to AlgoLoc's branded list picker (single crisp chevron, no WebView double-arrow).
+    [sourceHost, targetHost, maxCharsHost, maxLinesHost, contextHost].forEach((host) => {
+        if (host?.tagName === 'SELECT') {
+            replaceSelectWithListPicker(host, { className: 'list-picker--sheet-col' });
+        }
+    });
+    const sourceSelect = document.getElementById('sheetColumnSource') || sourceHost;
+    const targetSelect = document.getElementById('sheetColumnTarget') || targetHost;
+    const maxCharsSelect = document.getElementById('sheetColumnMaxChars') || maxCharsHost;
+    const maxLinesSelect = document.getElementById('sheetColumnMaxLines') || maxLinesHost;
+    const contextSelect = document.getElementById('sheetColumnContext') || contextHost;
 
     const choices = columnChoices(rows);
     const guess = guessColumnRoles(rows);
@@ -113,6 +126,7 @@ export function askSpreadsheetColumns(rows, options = {}) {
         const onCancel = () => finish(null);
         const onKey = (event) => {
             if (event.key === 'Escape') {
+                if (document.querySelector('.list-picker.is-open')) return;
                 event.preventDefault();
                 onCancel();
             }
@@ -138,39 +152,61 @@ export function askSpreadsheetColumns(rows, options = {}) {
 }
 
 /**
- * @param {HTMLSelectElement} select
+ * @param {HTMLElement} control
  * @param {Array<{ index: number, letter: string, header: string, sample: string }>} choices
  * @param {number} selected
  */
-function fillSelect(select, choices, selected) {
-    select.replaceChildren();
+function fillSelect(control, choices, selected) {
+    const picker = getListPickerRoot(control);
+    if (picker) {
+        setListPickerOptions(picker, choices.map((choice) => ({
+            value: String(choice.index),
+            label: columnChoiceLabel(choice)
+        })));
+        control.value = String(selected);
+        return;
+    }
+    control.replaceChildren();
     choices.forEach((choice) => {
         const option = document.createElement('option');
         option.value = String(choice.index);
         option.textContent = columnChoiceLabel(choice);
-        select.appendChild(option);
+        control.appendChild(option);
     });
-    select.value = String(selected);
+    control.value = String(selected);
 }
 
 /**
- * @param {HTMLSelectElement} select
+ * @param {HTMLElement} control
  * @param {Array<{ index: number, letter: string, header: string, sample: string }>} choices
  * @param {number} selected
  */
-function fillOptionalSelect(select, choices, selected) {
-    select.replaceChildren();
+function fillOptionalSelect(control, choices, selected) {
+    const nextVal = choices.some((c) => c.index === selected) ? String(selected) : '-1';
+    const picker = getListPickerRoot(control);
+    if (picker) {
+        setListPickerOptions(picker, [
+            { value: '-1', label: t('sheet_column_none') },
+            ...choices.map((choice) => ({
+                value: String(choice.index),
+                label: columnChoiceLabel(choice)
+            }))
+        ]);
+        control.value = nextVal;
+        return;
+    }
+    control.replaceChildren();
     const noneOption = document.createElement('option');
     noneOption.value = '-1';
     noneOption.textContent = t('sheet_column_none');
-    select.appendChild(noneOption);
+    control.appendChild(noneOption);
     choices.forEach((choice) => {
         const option = document.createElement('option');
         option.value = String(choice.index);
         option.textContent = columnChoiceLabel(choice);
-        select.appendChild(option);
+        control.appendChild(option);
     });
-    select.value = choices.some((c) => c.index === selected) ? String(selected) : '-1';
+    control.value = nextVal;
 }
 
 /**

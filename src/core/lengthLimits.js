@@ -302,6 +302,21 @@ export function stripMarkupForLimitCount(text, tagProfile = DEFAULT_TAG_PROFILE)
 }
 
 /**
+ * Counts visible characters after stripping invisible markup tags while keeping
+ * literal placeholders (`{name}`, `%s`, etc.) and trimming a single trailing `\n`.
+ * @param {string} text
+ * @param {import('./tags/tagProfiles.js').TagProfile} [tagProfile]
+ * @returns {number}
+ */
+export function countVisibleChars(text, tagProfile = DEFAULT_TAG_PROFILE) {
+    let visible = stripMarkupForLimitCount(text, tagProfile).replace(/\r\n?/g, '\n');
+    if (visible.endsWith('\n')) {
+        visible = visible.slice(0, -1);
+    }
+    return visible.length;
+}
+
+/**
  * Evaluates a text string against an explicit character/line limit.
  * @param {string} text
  * @param {SegmentLengthLimit | null | undefined} limit
@@ -313,7 +328,7 @@ export function evaluateLengthLimit(text, limit, tagProfile = DEFAULT_TAG_PROFIL
     if (!normalized) return null;
 
     let visible = stripMarkupForLimitCount(text, tagProfile).replace(/\r\n?/g, '\n');
-    // contenteditable leaves a single trailing <br> sentinel after editing or deleting a newline.
+    // Ignore a single trailing newline (e.g. an open empty trailing line or PO trailing \n) when counting occupied lines.
     if (visible.endsWith('\n')) {
         visible = visible.slice(0, -1);
     }

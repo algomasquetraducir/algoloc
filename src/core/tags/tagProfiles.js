@@ -342,6 +342,51 @@ export const OFFICE_TAG_PROFILE = {
     }
 };
 
+/** Spreadsheet cells (XLSX / ODS): Office formatting `<b>/<i>/<u>/<sup>` plus
+ *  game/localization placeholders (`{var}`, `{{var}}`, printf) and tag-shaped `<tag>` markup.
+ *  Intentionally excludes generic `[...]` brackets so translatable labels/notes stay editable.
+ *  IMPORTANT: keep ONLY one outer capturing group so `String.prototype.split()` never emits `undefined` or inner group captures. */
+const SPREADSHEET_TOKEN_PATTERN_SOURCE = String.raw`(\{\{[^{}\r\n]+\}\}|\{[^{}\r\n]+\}|${PO_PRINTF_SRC}|<[a-zA-Z][a-zA-Z0-9]*(?:=[^>]+|${PO_ATTRS_SRC})?\s*\/>|<[a-zA-Z][a-zA-Z0-9]*(?:=[^>]+|${PO_ATTRS_SRC})?\s*>|<\/[a-zA-Z][a-zA-Z0-9]*>)`;
+
+/**
+ * @param {string} token
+ * @returns {ClassifiedToken|null}
+ */
+function classifySpreadsheetToken(token) {
+    const office = classifyOfficeToken(token);
+    if (office) return office;
+
+    const doubleBrace = token.match(/^\{\{([^{}\r\n]+)\}\}$/);
+    if (doubleBrace) {
+        const name = doubleBrace[1];
+        return { kind: 'var', tagClass: 'structural', tagId: name, tagName: name };
+    }
+
+    const singleBrace = token.match(/^\{([^{}\r\n]+)\}$/);
+    if (singleBrace) {
+        const name = singleBrace[1];
+        return { kind: 'var', tagClass: 'structural', tagId: name, tagName: name };
+    }
+
+    if (token.startsWith('%') && PO_PRINTF_EXACT_RE.test(token)) {
+        return { kind: 'var', tagClass: 'structural', tagId: token, tagName: token };
+    }
+
+    return classifyPoToken(token);
+}
+
+/** @type {TagProfile} */
+export const SPREADSHEET_TAG_PROFILE = {
+    id: 'spreadsheet',
+    tokenPatternSource: SPREADSHEET_TOKEN_PATTERN_SOURCE,
+    supportsFormatting: true,
+    formattingTags: HTML_FORMATTING_TAGS,
+    classify: classifySpreadsheetToken,
+    getPairTagName(token) {
+        return classifySpreadsheetToken(token)?.tagName ?? null;
+    }
+};
+
 /** @type {Record<string, TagProfile>} */
 const FORMAT_PROFILES = {
     po: PO_TAG_PROFILE,
@@ -365,9 +410,9 @@ const FORMAT_PROFILES = {
     ftl: PO_TAG_PROFILE,
     docx: OFFICE_TAG_PROFILE,
     pptx: OFFICE_TAG_PROFILE,
-    xlsx: OFFICE_TAG_PROFILE,
+    xlsx: SPREADSHEET_TAG_PROFILE,
     odt: OFFICE_TAG_PROFILE,
-    ods: OFFICE_TAG_PROFILE,
+    ods: SPREADSHEET_TAG_PROFILE,
     odp: OFFICE_TAG_PROFILE
 };
 

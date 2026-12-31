@@ -225,21 +225,55 @@ img { max-width: 100%; height: auto; }
   color: #b5b0a6;
 }
 .al-slide-notes-label { font-weight: 600; margin-bottom: 4px; font-size: 0.85em; opacity: 0.85; }
-.al-sheet-wrap { max-width: 960px; margin: 0 auto; overflow-x: auto; }
+.al-sheet-wrap { max-width: 100%; margin: 0 auto; overflow-x: auto; }
 .al-sheet-table {
+  width: 100%;
+  border-collapse: collapse;
   background: #ffffff;
   color: #1b1a17;
   margin: 0;
   font-size: 0.9em;
 }
+.al-sheet-table th,
+.al-sheet-table td {
+  box-sizing: border-box;
+}
 .al-sheet-table th.al-col-head {
+  position: relative;
+  overflow: visible;
   background: #f4f2ec;
   color: #5c5a53;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.82em;
   font-weight: 600;
   text-align: center;
-  min-width: 72px;
+  min-width: 68px;
+}
+.al-sheet-table th.al-col-head.al-col-text {
+  min-width: 180px;
+}
+.al-col-resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  user-select: none;
+  z-index: 2;
+}
+.al-col-resizer:hover,
+.al-col-resizer.is-resizing {
+  background: rgba(110, 74, 134, 0.45);
+}
+.al-sheet-window-note {
+  margin: 10px 0 2px;
+  font-size: 0.82em;
+  color: #5c5a53;
+  text-align: right;
+}
+.al-theme-dark .al-sheet-window-note {
+  color: #b5b0a6;
 }
 .al-sheet-table th.al-row-head {
   background: #f4f2ec;

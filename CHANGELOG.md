@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.8.1 · Editor polish, tag copy and paste, and spreadsheet preview · December 31, 2026
+
+- **Reliable multiline editing and paste:** Pressing `Enter` or `Shift+Enter` at the end of a segment now opens the next line right away with `Show spaces` on or off, deleting lines never leaves phantom line breaks behind, and multiline paste preserves line breaks cleanly with `Ctrl+Z` undo.
+- **Accurate tag insertion and copy/paste:** Double-clicking a source tag now inserts it at your cursor position instead of jumping to the start of the segment, and selecting and copying tagged text from either column keeps inline tags intact when pasted.
+- **Spreadsheet placeholder chips and improved Live Preview:** `.xlsx` and `.ods` files now chip `{var}`, `{{var}}`, printf (`%s`, `%1$s`), and tag-shaped `<tag>` placeholders alongside formatting tags (keeping `[bracket]` notes editable), segment character counts exclude invisible formatting tags consistently across source and target, and spreadsheet Live Preview renders the full-width resizable worksheet grid with automatic row windowing on large sheets.
+- **Calmer `Regex with AI` helper:** Notices now appear quietly below the helper row instead of shifting the search bar, distinguish patterns that matched without changing text from zero matches, and show a clearer instruction hint.
+
 ## v2.8.0 · Project statistics, TM analysis, and character limits · December 30, 2026
 
 - **Project statistics and memory analysis:** Click the streamlined word and progress counter in the top bar (hover for words left and segment count) to open a full breakdown of segments, words, characters, repetitions, and translation memory leverage (`101%` context matches, `100%`, `95–99%`, `85–94%`, `75–84%`, repetitions, and new words), with locale-aware numbers, `Copy summary`, and `Export CSV`.

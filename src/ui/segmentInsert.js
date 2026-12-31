@@ -9,6 +9,7 @@ import {
     getCanonicalSelectionOffsets
 } from '../core/inlineTokens.js';
 import { getTargetEditorRenderOptions } from './tagEditor.js';
+import { applyRowCharCount } from './rowCharCount.js';
 import { showAutosaveSaving, showAutosaveSaved } from './autosave.js';
 import { updateStatsDisplay } from './stats.js';
 import {
@@ -363,8 +364,7 @@ export async function insertIntoActiveSegment(text, { mode = 'replace', aiDraft 
     syncSegmentStatusA11y(row);
     import('./editorFilter.js').then(({ applyEditorFilters }) => applyEditorFilters());
 
-    const charCount = row.querySelector('.segment-meta-target .char-count');
-    if (charCount) charCount.textContent = String(newText.length);
+    applyRowCharCount(row, newText);
 
     showAutosaveSaving();
 
@@ -721,8 +721,7 @@ export async function writeTargetToSegmentRow(row, text, options = {}) {
     row.dataset.targetPlain = newText;
     row.dataset.lastPersistedPlain = newText;
 
-    const charCount = row.querySelector('.segment-meta-target .char-count');
-    if (charCount) charCount.textContent = String(newText.length);
+    applyRowCharCount(row, newText);
 
     const segmentId = Number(row.dataset.segmentId);
     if (!segmentId) return true;

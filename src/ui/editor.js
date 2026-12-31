@@ -29,6 +29,7 @@ import {
     getCanonicalSelectionOffsets,
     setCanonicalCaretOffset,
     syncShowSpacesProjection,
+    syncCaretTailSentinel,
     caretNeedsCanonicalDelete,
     deleteCanonicalAroundCaret
 } from '../core/inlineTokens.js';
@@ -97,12 +98,10 @@ import {
     isCompositionInputEvent,
     isWhitespaceAutocorrectEvent
 } from '../core/editorInputGuard.js';
-import {
-    buildLimitTooltipText,
-    evaluateLengthLimit,
-    formatCharCountReadout,
-    normalizeLengthLimit
-} from '../core/lengthLimits.js';
+import { countVisibleChars, normalizeLengthLimit } from '../core/lengthLimits.js';
+import { applyRowCharCount, refreshRowCharCount } from './rowCharCount.js';
+
+export { refreshRowCharCount };
 
 const SILENT_SAVE_MS = 500;
 const WHITESPACE_DECORATE_MS = 100;
@@ -139,60 +138,6 @@ const AI_SUGGEST_ICON_SVG =
 const VOICE_ICON_SVG =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>';
 const CHECK_ICON_SVG = '<svg class="status-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-
-/**
- * Parses a row's serialized length limit from `row.dataset.lengthLimit`.
- * @param {HTMLElement} row
- * @returns {import('../core/lengthLimits.js').SegmentLengthLimit | null}
- */
-function readRowLengthLimit(row) {
-    const raw = row?.dataset?.lengthLimit;
-    if (!raw) return null;
-    try {
-        return normalizeLengthLimit(JSON.parse(raw));
-    } catch {
-        return null;
-    }
-}
-
-/**
- * Updates `.char-count` readout, tooltip, and amber state on a segment row.
- * @param {HTMLElement} row
- * @param {string} plain
- */
-function applyRowCharCount(row, plain) {
-    const countEl = row.querySelector('.segment-meta-target .char-count');
-    if (!countEl) return;
-    const limit = readRowLengthLimit(row);
-    if (!limit) {
-        countEl.textContent = String(String(plain ?? '').length);
-        countEl.classList.remove('is-limit-active', 'is-limit-exceeded');
-        countEl.removeAttribute('data-tooltip');
-        return;
-    }
-    const evaluation = evaluateLengthLimit(plain, limit, getEditorTagProfile());
-    if (!evaluation) {
-        countEl.textContent = String(String(plain ?? '').length);
-        countEl.classList.remove('is-limit-active', 'is-limit-exceeded');
-        countEl.removeAttribute('data-tooltip');
-        return;
-    }
-    countEl.textContent = formatCharCountReadout(evaluation);
-    countEl.classList.add('is-limit-active');
-    countEl.classList.toggle('is-limit-exceeded', evaluation.exceeded);
-    countEl.setAttribute('data-tooltip', buildLimitTooltipText(evaluation, t));
-}
-
-/**
- * Updates the target character count label on a segment row.
- * @param {HTMLElement} row
- */
-export function refreshRowCharCount(row) {
-    const targetBox = row.querySelector('.text-box.target-editor');
-    if (targetBox) {
-        applyRowCharCount(row, extractPlainTextFromElement(targetBox, getEditorTagProfile()));
-    }
-}
 
 /**
  * Exposed for tagEditor clipboard/drag handlers to trigger debounced save.
@@ -723,7 +668,7 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
           <div class="segment-col segment-source">
             <div class="text-box source-readonly" id="seg-src-${seg.id}">${renderInlineTokens(sourcePlain, profile, sourceRenderOptions)}</div>
             <div class="segment-meta segment-meta-source">
-              <div class="char-count">${sourcePlain.length}</div>
+              <div class="char-count">${countVisibleChars(sourcePlain, profile)}</div>
             </div>
           </div>
           <div class="segment-col segment-target">
@@ -747,7 +692,7 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
                   ${AI_SUGGEST_ICON_SVG}
                 </button>
               </div>
-              <div class="char-count">${targetPlain.length}</div>
+              <div class="char-count">${countVisibleChars(targetPlain, profile)}</div>
             </div>
           </div>
         </div>
@@ -1292,6 +1237,8 @@ function commitTargetEditorProjection(targetBox, row, options = {}) {
     if (caretCollapsed) releasePinnedTargetSelection(targetBox);
     if (renderOptions.showSpaces && caretCollapsed) {
         syncShowSpacesProjection(targetBox, profile, { ...renderOptions, caretOffset });
+    } else {
+        syncCaretTailSentinel(targetBox, plain);
     }
     scheduleSilentSave(row);
     if (options.scheduleDecorate !== false) {
@@ -1584,7 +1531,12 @@ export function bindEditorContainerEvents() {
         if (collapsed) {
             const caret = getCanonicalSelectionOffsets(targetBox, profile).end;
             if (isBackward && caret <= 0) return;
-            if (isForward && caret >= plainNow.length) return;
+            if (isForward && caret >= plainNow.length) {
+                if (targetBox.querySelector('br[data-caret-tail="1"]')) {
+                    event.preventDefault();
+                }
+                return;
+            }
             if (!caretNeedsCanonicalDelete(targetBox)) return;
         } else if (!renderOptions.showSpaces) {
             return;
