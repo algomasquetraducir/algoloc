@@ -868,7 +868,7 @@ async function buildSpreadsheetPreview({ fileType, documentBlocks, state, binary
         const activeSectionId = sections.some((s) => s.id === sectionId) ? sectionId : (sections[0]?.id || '');
         const active = sheetMap.get(activeSectionId);
         const matrix = (active?.entries || []).map(({ entry, idx }) => [
-            { html: escapeHtml(entry.sourceCellRef || entry.cellRef || '') },
+            { html: escapeHtml(entry.sourceRef || entry.sourceCellRef || entry.cellRef || '') },
             { html: renderEntrySpans(entry, idx, mode, fileType) }
         ]);
         return {

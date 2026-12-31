@@ -20,6 +20,7 @@ import {
     restoreFeedbackFromExport
 } from './feedbackStore.js';
 import { collectFormatState } from './formatState.js';
+import { normalizeLengthLimit, resolveBlockLengthLimit } from './lengthLimits.js';
 
 export { resolveContextLabel, resolveBlockKey } from './contextLabel.js';
 
@@ -115,6 +116,7 @@ export function flattenBlocksToSegments(documentBlocks, getString) {
 
         const unitIndex = block.unitIndex ?? (blockId + 1);
         const contextLabel = buildContextLabel(block, unitIndex, getString);
+        const lengthLimit = resolveBlockLengthLimit(block);
         const sentenceSegments = block.sentenceSegments || [];
 
         sentenceSegments.forEach((seg, sentenceIndex) => {
@@ -133,7 +135,8 @@ export function flattenBlocksToSegments(documentBlocks, getString) {
                 note: '',
                 aiDraft: false,
                 aiMeta: null,
-                reviewPreviousTarget: null
+                reviewPreviousTarget: null,
+                lengthLimit: lengthLimit ? { ...lengthLimit } : null
             });
         });
 
@@ -787,6 +790,16 @@ export async function restoreProjectSnapshot({ project, segments, feedback }) {
     });
 
     if (segments?.length) {
+        const blockLimitById = new Map();
+        if (Array.isArray(blocksSnapshot)) {
+            let bId = 0;
+            for (const block of blocksSnapshot) {
+                if (!block || block.isHeader) continue;
+                const lim = resolveBlockLengthLimit(block);
+                if (lim) blockLimitById.set(bId, lim);
+                bId += 1;
+            }
+        }
         const rows = segments.map((seg) => ({
             projectId,
             blockId: seg.blockId,
@@ -803,7 +816,8 @@ export async function restoreProjectSnapshot({ project, segments, feedback }) {
             note: normalizeSegmentNote(seg.note),
             aiDraft: Boolean(seg.aiDraft),
             aiMeta: normalizeAiMeta(seg.aiMeta),
-            reviewPreviousTarget: normalizeReviewPreviousTarget(seg.reviewPreviousTarget)
+            reviewPreviousTarget: normalizeReviewPreviousTarget(seg.reviewPreviousTarget),
+            lengthLimit: normalizeLengthLimit(seg.lengthLimit) || blockLimitById.get(seg.blockId) || null
         }));
         await getDb().segments.bulkAdd(rows);
     }

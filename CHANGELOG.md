@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.8.0 · Project statistics, TM analysis, and character limits · December 30, 2026
+
+- **Project statistics and memory analysis:** Click the streamlined word and progress counter in the top bar (hover for words left and segment count) to open a full breakdown of segments, words, characters, repetitions, and translation memory leverage (`101%` context matches, `100%`, `95–99%`, `85–94%`, `75–84%`, repetitions, and new words), with locale-aware numbers, `Copy summary`, and `Export CSV`.
+- **Character and line limits without false alarms:** Reads explicit limits from XLIFF `maxwidth` (`size-unit="char"`), developer comments, and collapsible optional spreadsheet columns (`Max chars`, `Max lines`, and `Context or notes`, supporting plain numbers, `40x2` notation, and comment-based notes), skipping pixel sizes and unrelated numbers.
+- **Calm inline feedback and QA warnings:** Segments with limits show spaced readouts (turning warm amber when exceeded, without blocking typing or export) and trigger a toggleable `Length limit` warning when you run QA checks. Formatting tags are excluded from limit counts while placeholders stay counted.
+- **Refreshed samples and tidier header:** Added a multi-column game localization spreadsheet (`sunstone-quest.xlsx`) under `Documents`, added `maxwidth` limits to the sample XLIFF, refreshed the Lantern Harbor `.po` sample with three comment-based limits, softened the top-bar filename and language pair, and fixed column A cell references in spreadsheet Live Preview.
+
 ## v2.7.0 · Ten new formats, safer exports, and faster files · December 29, 2026
 
 - **Ten new formats (38 total):** Added XLIFF 2.0, Android strings.xml, Apple `.xcstrings` and `.strings`, YAML, INI/CFG, game `.lng`, TSV, TOML, and Mozilla Fluent `.ftl`, all with Live Preview and `.algoloc` project bundles.

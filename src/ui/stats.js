@@ -1,6 +1,6 @@
 // src/ui/stats.js
 import { getState } from '../core/state.js';
-import { t } from '../core/i18n.js';
+import { t, tp } from '../core/i18n.js';
 import { countWords } from '../core/utils/text.js';
 
 /**
@@ -45,36 +45,20 @@ export function calculateTranslationStats(documentBlocks) {
     };
 }
 
-/** @type {string} Cache key for reserved stat column widths (totals per loaded file). */
-let statWidthCacheKey = '';
-
-/** Formats a done/total pair with spaced slashes for legibility (e.g. "56 / 59"). */
-function formatStatPair(done, total) {
-    return `${done} / ${total}`;
+/** Formats a done/total pair with locale-aware numbers and spaced slashes. */
+function formatStatPair(done, total, formatter) {
+    return `${formatter.format(done)} / ${formatter.format(total)}`;
 }
 
-/**
- * Reserves fixed column widths from file totals so digit changes do not reflow the header.
- * @param {{ totalSegments: number, totalWordsOriginal: number }} stats
- */
-function syncStatValueWidths(stats) {
-    const key = `${stats.totalSegments}:${stats.totalWordsOriginal}`;
-    if (key === statWidthCacheKey || stats.totalSegments === 0) return;
-    statWidthCacheKey = key;
-
-    const segEl = document.getElementById('stat-segments');
-    const wordsEl = document.getElementById('stat-words');
-    const remEl = document.getElementById('stat-remaining');
-    const pctEl = document.getElementById('stat-percentage');
-
-    const segCh = formatStatPair(stats.totalSegments, stats.totalSegments).length;
-    const wordsCh = formatStatPair(stats.totalWordsOriginal, stats.totalWordsOriginal).length;
-    const remCh = String(stats.totalWordsOriginal).length;
-
-    if (segEl) segEl.style.minWidth = `${segCh}ch`;
-    if (wordsEl) wordsEl.style.minWidth = `${wordsCh}ch`;
-    if (remEl) remEl.style.minWidth = `${Math.max(remCh, 1)}ch`;
-    if (pctEl) pctEl.style.minWidth = '5ch';
+/** Returns a safe Intl.NumberFormat for the current UI language. */
+function getUiNumberFormatter() {
+    const lang = getState('currentLanguage') || 'en';
+    const tag = lang === 'es' ? 'es' : lang === 'custom' ? undefined : lang;
+    try {
+        return new Intl.NumberFormat(tag);
+    } catch {
+        return new Intl.NumberFormat('en');
+    }
 }
 
 /** @param {HTMLElement|null|undefined} el @param {string} value */
@@ -136,28 +120,39 @@ function updateFilenameDisplay(el, filename) {
 export function updateStatsDisplay() {
     const { documentBlocks, currentFileName } = getState();
     const stats = calculateTranslationStats(documentBlocks);
-
-    syncStatValueWidths(stats);
+    const nf = getUiNumberFormatter();
 
     const statFilename = document.getElementById('stat-filename');
-    const statSegments = document.getElementById('stat-segments');
     const statWords = document.getElementById('stat-words');
-    const statRemaining = document.getElementById('stat-remaining');
     const statProgressBar = document.getElementById('stat-progress-bar');
     const statPercentage = document.getElementById('stat-percentage');
     const statProgressWrapper = document.getElementById('stat-progress-wrapper');
+    const statTrigger = document.getElementById('stat-summary-trigger');
 
-    const segmentsText = formatStatPair(stats.translatedSegments, stats.totalSegments);
-    const wordsText = formatStatPair(stats.totalWordsTranslated, stats.totalWordsOriginal);
-    const remainingText = `${stats.remainingWords}`;
+    const wordsText = formatStatPair(stats.totalWordsTranslated, stats.totalWordsOriginal, nf);
     const percentageText = t('format_percent', { value: stats.percentage });
     const widthText = `${stats.percentage}%`;
 
     updateFilenameDisplay(statFilename, currentFileName);
-    setTextIfChanged(statSegments, segmentsText);
     setTextIfChanged(statWords, wordsText);
-    setTextIfChanged(statRemaining, remainingText);
     setTextIfChanged(statPercentage, percentageText);
+    if (statTrigger) {
+        if (stats.totalSegments > 0) {
+            const wordsLeft = tp('stats_tooltip_words_left', stats.remainingWords, {
+                count: nf.format(stats.remainingWords)
+            });
+            const segs = tp('stats_tooltip_segments', stats.totalSegments, {
+                done: nf.format(stats.translatedSegments),
+                total: nf.format(stats.totalSegments)
+            });
+            statTrigger.setAttribute('data-tooltip', t('stats_open_tooltip_live', {
+                wordsLeft,
+                segments: segs
+            }));
+        } else {
+            statTrigger.setAttribute('data-tooltip', t('stats_open_tooltip'));
+        }
+    }
     if (statProgressBar && statProgressBar.style.width !== widthText) {
         statProgressBar.style.width = widthText;
     }

@@ -124,7 +124,7 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v2.7.0"
+msgstr "v2.8.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -6051,3 +6051,254 @@ msgid "{count} segment will be checked (drafts: {drafts}, validated: {validated}
 msgid_plural "{count} segments will be checked (drafts: {drafts}, validated: {validated})."
 msgstr[0] "{count} segment will be checked (drafts: {drafts}, validated: {validated})."
 msgstr[1] "{count} segments will be checked (drafts: {drafts}, validated: {validated})."
+
+#. Tooltip for the clickable word and progress counter in the top bar.
+msgctxt "stats_open_tooltip"
+msgid "Open project statistics and memory analysis"
+msgstr "Open project statistics and memory analysis"
+
+#. Accessible label for the clickable word and progress counter in the top bar.
+msgctxt "stats_open_aria"
+msgid "Open project statistics and translation memory analysis"
+msgstr "Open project statistics and translation memory analysis"
+
+#. Title of the Project Statistics modal.
+msgctxt "stats_modal_title"
+msgid "Project statistics"
+msgstr "Project statistics"
+
+#. Section heading for the TM and repetition leverage table.
+msgctxt "stats_leverage_heading"
+msgid "Translation memory and repetitions"
+msgstr "Translation memory and repetitions"
+
+#. Quiet note shown in Project Statistics when no TM matches the language pair.
+msgctxt "stats_no_tm_note"
+msgid "No translation memory loaded for this language pair. Showing repetitions and new words."
+msgstr "No translation memory loaded for this language pair. Showing repetitions and new words."
+
+#. Count of translation memory units analyzed for the active language pair.
+msgctxt "stats_tm_units_count"
+msgid "{count} entry in TM"
+msgid_plural "{count} entries in TM"
+msgstr[0] "{count} entry in TM"
+msgstr[1] "{count} entries in TM"
+
+#. Summary card label for validated / total segments.
+msgctxt "stats_summary_segments"
+msgid "Segments"
+msgstr "Segments"
+
+#. Summary card label for validated / total words.
+msgctxt "stats_summary_words"
+msgid "Words"
+msgstr "Words"
+
+#. Summary card label for remaining words.
+msgctxt "stats_summary_remaining"
+msgid "Words left"
+msgstr "Words left"
+
+#. Summary card label for total source characters.
+msgctxt "stats_summary_chars"
+msgid "Characters"
+msgstr "Characters"
+
+#. Column header for TM leverage band name.
+msgctxt "stats_col_category"
+msgid "Category"
+msgstr "Category"
+
+#. Column header for segment counts.
+msgctxt "stats_col_segments"
+msgid "Segments"
+msgstr "Segments"
+
+#. Column header for word counts.
+msgctxt "stats_col_words"
+msgid "Words"
+msgstr "Words"
+
+#. Column header for character counts.
+msgctxt "stats_col_chars"
+msgid "Characters"
+msgstr "Characters"
+
+#. Column header for share percentage.
+msgctxt "stats_col_percent"
+msgid "%"
+msgstr "%"
+
+#. TM leverage band label for 101% in-context matches.
+msgctxt "stats_band_context_101"
+msgid "101% (context match)"
+msgstr "101% (context match)"
+
+#. TM leverage band label for 100% exact matches.
+msgctxt "stats_band_exact_100"
+msgid "100%"
+msgstr "100%"
+
+#. TM leverage band label for 95-99% fuzzy matches.
+msgctxt "stats_band_fuzzy_95_99"
+msgid "95–99%"
+msgstr "95–99%"
+
+#. TM leverage band label for 85-94% fuzzy matches.
+msgctxt "stats_band_fuzzy_85_94"
+msgid "85–94%"
+msgstr "85–94%"
+
+#. TM leverage band label for 75-84% fuzzy matches.
+msgctxt "stats_band_fuzzy_75_84"
+msgid "75–84%"
+msgstr "75–84%"
+
+#. TM leverage band label for in-file repetitions.
+msgctxt "stats_band_repetitions"
+msgid "Repetitions"
+msgstr "Repetitions"
+
+#. TM leverage band label for unmatched new segments.
+msgctxt "stats_band_new"
+msgid "New"
+msgstr "New"
+
+#. Total row label in the Project Statistics table.
+msgctxt "stats_band_total"
+msgid "Total"
+msgstr "Total"
+
+#. Secondary button that copies the Project Statistics summary as TSV.
+msgctxt "stats_copy_summary_btn"
+msgid "Copy summary"
+msgstr "Copy summary"
+
+#. Primary button that downloads the Project Statistics table as CSV.
+msgctxt "stats_export_csv_btn"
+msgid "Export CSV"
+msgstr "Export CSV"
+
+#. Toast shown after copying the Project Statistics summary.
+msgctxt "stats_copied_toast"
+msgid "Summary copied."
+msgstr "Summary copied."
+
+#. Toast shown when clipboard copy fails in Project Statistics.
+msgctxt "stats_copy_failed_toast"
+msgid "Could not copy summary."
+msgstr "Could not copy summary."
+
+#. Optional column dropdown label for max characters in the spreadsheet setup dialog.
+msgctxt "sheet_column_max_chars"
+msgid "Max chars"
+msgstr "Max chars"
+
+#. Optional column dropdown label for max lines in the spreadsheet setup dialog.
+msgctxt "sheet_column_max_lines"
+msgid "Max lines"
+msgstr "Max lines"
+
+#. Default option meaning no column is mapped in optional spreadsheet dropdowns.
+msgctxt "sheet_column_none"
+msgid "None"
+msgstr "None"
+
+#. Helper note under optional limit selectors in the spreadsheet setup dialog.
+msgctxt "sheet_column_limit_hint"
+msgid "Optional. Supports numbers (40) or chars × lines (40x2)."
+msgstr "Optional. Supports numbers (40) or chars × lines (40x2)."
+
+#. Summary toggle for the collapsible optional columns section in the spreadsheet setup dialog.
+msgctxt "sheet_column_limits_toggle"
+msgid "Optional columns (limits, context)"
+msgstr "Optional columns (limits, context)"
+
+#. Optional column dropdown label for client or developer notes in the spreadsheet setup dialog.
+msgctxt "sheet_column_context"
+msgid "Context or notes"
+msgstr "Context or notes"
+
+#. Preview column header for parsed character and line limits in the spreadsheet setup dialog.
+msgctxt "sheet_column_preview_limit"
+msgid "Limit"
+msgstr "Limit"
+
+#. Preview column header for optional client or developer context notes in the spreadsheet setup dialog.
+msgctxt "sheet_column_preview_context"
+msgid "Context"
+msgstr "Context"
+
+#. Sample link inside the Documents chip popover to open the multi-column game spreadsheet.
+msgctxt "editor_format_sample_xlsx"
+msgid "Open a game .xlsx (multi-column)"
+msgstr "Open a game .xlsx (multi-column)"
+
+#. Hover tooltip part showing total character count against limit.
+msgctxt "limit_tooltip_chars"
+msgid "Characters: {count} / {max}"
+msgstr "Characters: {count} / {max}"
+
+#. Hover tooltip part showing longest line length against per-line limit.
+msgctxt "limit_tooltip_line_chars"
+msgid "Longest line: {count} / {max}"
+msgstr "Longest line: {count} / {max}"
+
+#. Hover tooltip part showing line count against max lines limit.
+msgctxt "limit_tooltip_lines"
+msgid "Lines: {count} / {max}"
+msgstr "Lines: {count} / {max}"
+
+#. Hover tooltip part shown when a segment exceeds its length limit.
+msgctxt "limit_tooltip_exceeded"
+msgid "Over limit"
+msgstr "Over limit"
+
+#. QA check toggle label for explicit character and line length limits.
+msgctxt "qa_check_length_limit"
+msgid "Length limit"
+msgstr "Length limit"
+
+#. QA issue message when total characters exceed max chars.
+msgctxt "qa_issue_length_limit_chars"
+msgid "Too long: {count} / {max} chars"
+msgstr "Too long: {count} / {max} chars"
+
+#. QA issue message when a line exceeds max characters per line.
+msgctxt "qa_issue_length_limit_line_chars"
+msgid "Line too long: {count} / {max} chars"
+msgstr "Line too long: {count} / {max} chars"
+
+#. QA issue message when line count exceeds max lines.
+msgctxt "qa_issue_length_limit_lines"
+msgid "Too many lines: {count} / {max}"
+msgstr "Too many lines: {count} / {max}"
+
+#. Unit word after the translated/total word counts in the top-bar progress trigger.
+msgctxt "editor_stat_words_unit"
+msgid "words"
+msgstr "words"
+
+#. Completion suffix shown in the Project Statistics subtitle line (for example, "4% done").
+msgctxt "stats_meta_done"
+msgid "{percent} done"
+msgstr "{percent} done"
+
+#. Plural remaining-words phrase inside the top-bar progress button hover tooltip.
+msgctxt "stats_tooltip_words_left"
+msgid "{count} word left"
+msgid_plural "{count} words left"
+msgstr[0] "{count} word left"
+msgstr[1] "{count} words left"
+
+#. Plural validated/total segments phrase inside the top-bar progress button hover tooltip.
+msgctxt "stats_tooltip_segments"
+msgid "{done} / {total} segment"
+msgid_plural "{done} / {total} segments"
+msgstr[0] "{done} / {total} segment"
+msgstr[1] "{done} / {total} segments"
+
+#. Live hover tooltip for the top-bar progress button when a project is open.
+msgctxt "stats_open_tooltip_live"
+msgid "{wordsLeft} · {segments} · Click for statistics"
+msgstr "{wordsLeft} · {segments} · Click for statistics"

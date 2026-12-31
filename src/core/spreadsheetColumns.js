@@ -4,10 +4,20 @@
 import { countWords } from './utils/text.js';
 import { joinSegmentTranslations, joinSegmentTranslationsForExport } from './segmentation.js';
 import { stripBom } from './utils/xml.js';
+import {
+    normalizeLengthLimit,
+    parseCommentLengthLimit,
+    parseLimitCellValue,
+    parseMaxLinesCellValue
+} from './lengthLimits.js';
 
 const SOURCE_HEADERS = /^(source|original|msgid|english|source text)\b/;
 const TARGET_HEADERS = /^(target|translation|msgstr|spanish|traducción|traduccion|traducciones)\b/;
 const KEY_HEADERS = /^(key|id|msgctxt|identifier|string id)\b/;
+const CONTEXT_HEADERS = /^(?:context|contexto|notes?|notas?|comments?|comentarios?|description|descripci[oó]n|developer[_\s-]?notes?|translator[_\s-]?notes?)$/;
+const MAX_CHARS_HEADERS = /^(?:max[_\s-]?(?:length|len|chars?|width)|maxlength|maxchars|maxwidth|char(?:acter)?[_\s-]?limit|chars?[_\s-]*(?:\/|per)[_\s-]?line|cpl|longitud[_\s-]?m[aá]x(?:ima)?|l[ií]mite[_\s-]?(?:de[_\s-]?)?caracteres|caracteres[_\s-]?por[_\s-]?l[ií]nea)$/;
+const MAX_CHARS_PER_LINE_HEADERS = /(?:per[_\s-]?line|\/[_\s-]?line|^cpl$|por[_\s-]?l[ií]nea)/i;
+const MAX_LINES_HEADERS = /^(?:max[_\s-]?lines?|maxlines|line[_\s-]?limit|max[_\s-]?line[_\s-]?count|l[ií]neas?[_\s-]?m[aá]x(?:imas)?|max[_\s-]?l[ií]neas)$/;
 const LANG_HEADER = /^[a-z]{2}(-[a-z0-9]{2,8})?$/i;
 
 /**
@@ -42,7 +52,7 @@ export function parseCellRef(ref) {
 
 /**
  * @param {string} cell
- * @returns {'source'|'target'|'key'|'lang'|''}
+ * @returns {'source'|'target'|'key'|'context'|'max_chars'|'max_lines'|'lang'|''}
  */
 export function headerKind(cell) {
     const header = String(cell || '').trim().toLowerCase();
@@ -50,8 +60,20 @@ export function headerKind(cell) {
     if (SOURCE_HEADERS.test(header)) return 'source';
     if (TARGET_HEADERS.test(header)) return 'target';
     if (KEY_HEADERS.test(header)) return 'key';
+    if (CONTEXT_HEADERS.test(header)) return 'context';
+    if (MAX_CHARS_HEADERS.test(header)) return 'max_chars';
+    if (MAX_LINES_HEADERS.test(header)) return 'max_lines';
     if (LANG_HEADER.test(header)) return 'lang';
     return '';
+}
+
+/**
+ * True when a column header unambiguously specifies a per-line character limit.
+ * @param {string} cell
+ * @returns {boolean}
+ */
+export function isPerLineLimitHeader(cell) {
+    return MAX_CHARS_PER_LINE_HEADERS.test(String(cell || '').trim().toLowerCase());
 }
 
 /**
@@ -227,7 +249,7 @@ export function needsColumnSetup(rows) {
 
 /**
  * @param {string[][]} rows
- * @returns {{ sourceCol: number, targetCol: number, headerRow: boolean }}
+ * @returns {{ sourceCol: number, targetCol: number, maxCharsCol: number, maxLinesCol: number, contextCol: number, headerRow: boolean }}
  */
 export function guessColumnRoles(rows) {
     const headerRow = rowLooksLikeHeader(rows?.[0] || []);
@@ -237,18 +259,25 @@ export function guessColumnRoles(rows) {
     const langs = [];
     let sourceCol = -1;
     let targetCol = -1;
+    let maxCharsCol = -1;
+    let maxLinesCol = -1;
+    let contextCol = -1;
 
     used.forEach((col) => {
         const kind = headerRow ? headerKind(labels[col]) : '';
         if (kind === 'source' && sourceCol < 0) sourceCol = col;
         else if (kind === 'target' && targetCol < 0) targetCol = col;
+        else if (kind === 'context' && contextCol < 0) contextCol = col;
+        else if (kind === 'max_chars' && maxCharsCol < 0) maxCharsCol = col;
+        else if (kind === 'max_lines' && maxLinesCol < 0) maxLinesCol = col;
         else if (kind === 'lang') langs.push(col);
     });
 
     if (sourceCol < 0 && langs[0] != null) sourceCol = langs[0];
     if (targetCol < 0 && langs[1] != null) targetCol = langs[1];
 
-    const bodyCols = used.filter((col) => !headerRow || headerKind(labels[col]) !== 'key');
+    const nonContentKinds = new Set(['key', 'context', 'max_chars', 'max_lines']);
+    const bodyCols = used.filter((col) => !headerRow || !nonContentKinds.has(headerKind(labels[col])));
     if (sourceCol < 0) sourceCol = bodyCols[0] ?? used[0] ?? 0;
     if (targetCol < 0) {
         targetCol = bodyCols.find((col) => col !== sourceCol) ?? used.find((col) => col !== sourceCol) ?? sourceCol;
@@ -257,8 +286,13 @@ export function guessColumnRoles(rows) {
         const other = used.find((col) => col !== sourceCol);
         if (other != null) targetCol = other;
     }
+    if (maxCharsCol === sourceCol || maxCharsCol === targetCol) maxCharsCol = -1;
+    if (maxLinesCol === sourceCol || maxLinesCol === targetCol || maxLinesCol === maxCharsCol) maxLinesCol = -1;
+    if (contextCol === sourceCol || contextCol === targetCol || contextCol === maxCharsCol || contextCol === maxLinesCol) {
+        contextCol = -1;
+    }
 
-    return { sourceCol, targetCol, headerRow };
+    return { sourceCol, targetCol, maxCharsCol, maxLinesCol, contextCol, headerRow };
 }
 
 /**
@@ -313,19 +347,56 @@ export function columnChoiceLabel(choice) {
 }
 
 /**
+ * Resolves a spreadsheet row's length limit from optional maxChars and maxLines columns.
+ * @param {string[]} row
+ * @param {{ maxCharsCol?: number, maxLinesCol?: number, perLineMode?: boolean }} options
+ * @returns {import('./lengthLimits.js').SegmentLengthLimit | null}
+ */
+function extractRowLengthLimit(row, { maxCharsCol = -1, maxLinesCol = -1, perLineMode = false } = {}) {
+    /** @type {Record<string, unknown>} */
+    const merged = {};
+    if (Number.isInteger(maxCharsCol) && maxCharsCol >= 0) {
+        const parsed = parseLimitCellValue(row?.[maxCharsCol], { perLineMode });
+        if (parsed) Object.assign(merged, parsed);
+    }
+    if (Number.isInteger(maxLinesCol) && maxLinesCol >= 0) {
+        const lines = parseMaxLinesCellValue(row?.[maxLinesCol]);
+        if (lines != null && merged.maxLines === undefined) {
+            merged.maxLines = lines;
+        }
+    }
+    if (Object.keys(merged).length === 0) return null;
+    return normalizeLengthLimit({ ...merged, source: 'spreadsheet' });
+}
+
+/**
  * @param {string[][]} rows
- * @param {{ sourceCol: number, targetCol: number, headerRow: boolean, sheetName?: string, sheetPath?: string, refs?: string[][], odsTable?: number }} mapping
+ * @param {{ sourceCol: number, targetCol: number, maxCharsCol?: number, maxLinesCol?: number, contextCol?: number, headerRow: boolean, sheetName?: string, sheetPath?: string, refs?: string[][], odsTable?: number }} mapping
  * @returns {Array<object>}
  */
 export function buildColumnEntries(rows, mapping) {
-    const { sourceCol, targetCol, headerRow } = mapping;
+    const {
+        sourceCol,
+        targetCol,
+        maxCharsCol = -1,
+        maxLinesCol = -1,
+        contextCol = -1,
+        headerRow
+    } = mapping;
     const start = headerRow ? 1 : 0;
+    const perLineMode = headerRow && Number.isInteger(maxCharsCol) && maxCharsCol >= 0
+        ? isPerLineLimitHeader(rows?.[0]?.[maxCharsCol])
+        : false;
     const entries = [];
 
     for (let row = start; row < rows.length; row++) {
         const source = String(rows[row]?.[sourceCol] || '').trim();
         if (!source) continue;
         const target = String(rows[row]?.[targetCol] || '').trim();
+        const lengthLimit = extractRowLengthLimit(rows[row], { maxCharsCol, maxLinesCol, perLineMode });
+        const sheetContext = Number.isInteger(contextCol) && contextCol >= 0
+            ? String(rows[row]?.[contextCol] || '').replace(/\s+/g, ' ').trim()
+            : '';
         const sourceRef = mapping.refs?.[row]?.[sourceCol] || `${columnLetter(sourceCol)}${row + 1}`;
         const targetRef = mapping.refs?.[row]?.[targetCol] || `${columnLetter(targetCol)}${row + 1}`;
         const label = mapping.sheetName ? `${mapping.sheetName}!${sourceRef}` : sourceRef;
@@ -335,7 +406,9 @@ export function buildColumnEntries(rows, mapping) {
             msgstr: target,
             isHeader: false,
             importFuzzy: false,
-            comments: [],
+            comments: sheetContext ? [sheetContext] : [],
+            ...(sheetContext ? { sheetContext } : {}),
+            ...(lengthLimit ? { lengthLimit } : {}),
             sourceRef: label,
             sheetRow: row,
             targetCellRef: targetRef,
@@ -423,19 +496,48 @@ export function serializeCsvGrid(rows, delimiter = ',') {
 /**
  * First data rows for the setup preview.
  * @param {string[][]} rows
- * @param {{ sourceCol: number, targetCol: number, headerRow: boolean }} mapping
+ * @param {{ sourceCol: number, targetCol: number, maxCharsCol?: number, maxLinesCol?: number, contextCol?: number, headerRow: boolean }} mapping
  * @param {number} [limit]
- * @returns {Array<{ source: string, target: string }>}
+ * @returns {Array<{ source: string, target: string, contextText: string, limitText: string }>}
  */
 export function previewColumnRows(rows, mapping, limit = 3) {
     const start = mapping.headerRow ? 1 : 0;
+    const maxCharsCol = Number.isInteger(mapping.maxCharsCol) ? mapping.maxCharsCol : -1;
+    const maxLinesCol = Number.isInteger(mapping.maxLinesCol) ? mapping.maxLinesCol : -1;
+    const contextCol = Number.isInteger(mapping.contextCol) ? mapping.contextCol : -1;
+    const perLineMode = mapping.headerRow && maxCharsCol >= 0
+        ? isPerLineLimitHeader(rows?.[0]?.[maxCharsCol])
+        : false;
     const preview = [];
     for (let row = start; row < rows.length && preview.length < limit; row++) {
         const source = String(rows[row]?.[mapping.sourceCol] || '').trim();
         if (!source) continue;
+        const contextText = contextCol >= 0
+            ? String(rows[row]?.[contextCol] || '').replace(/\s+/g, ' ').trim()
+            : '';
+        let limitObj = extractRowLengthLimit(rows[row], { maxCharsCol, maxLinesCol, perLineMode });
+        if (!limitObj && contextText) {
+            limitObj = parseCommentLengthLimit(contextText);
+        }
+        let limitText = '';
+        if (limitObj) {
+            if (limitObj.maxCharsPerLine && limitObj.maxLines) {
+                limitText = `${limitObj.maxCharsPerLine} × ${limitObj.maxLines}`;
+            } else if (limitObj.maxCharsPerLine) {
+                limitText = `${limitObj.maxCharsPerLine} / line`;
+            } else if (limitObj.maxChars && limitObj.maxLines) {
+                limitText = `${limitObj.maxChars} · ${limitObj.maxLines} L`;
+            } else if (limitObj.maxChars) {
+                limitText = String(limitObj.maxChars);
+            } else if (limitObj.maxLines) {
+                limitText = `${limitObj.maxLines} L`;
+            }
+        }
         preview.push({
             source,
-            target: String(rows[row]?.[mapping.targetCol] || '').trim()
+            target: String(rows[row]?.[mapping.targetCol] || '').trim(),
+            contextText,
+            limitText
         });
     }
     return preview;

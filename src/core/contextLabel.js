@@ -77,7 +77,9 @@ export function resolveContextLabel(block, unitIndex, getString = (key) => FALLB
     }
 
     if (block.sourceRef) {
-        return String(block.sourceRef);
+        const ref = String(block.sourceRef);
+        const ctx = typeof block.sheetContext === 'string' ? block.sheetContext.trim() : '';
+        return ctx ? `${ref} · ${ctx}` : ref;
     }
 
     if (block.cellRef) {

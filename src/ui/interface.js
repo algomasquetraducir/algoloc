@@ -311,6 +311,7 @@ export function setLanguage(lang) {
 
     updateUIStrings();
     syncDocumentTitle();
+    import('./stats.js').then((mod) => mod.updateStatsDisplay()).catch(() => {});
     import('./settings.js')
         .then((mod) => {
             mod.refreshSettingsCustomLocaleStatus();

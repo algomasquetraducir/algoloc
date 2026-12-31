@@ -155,7 +155,7 @@ export const TOUR_HTML = `<!DOCTYPE html>
     <p>Whenever a saved glossary term appears in the source text, AlgoLoc highlights it automatically so you can check the suggested translation and decide whether it fits the context.</p>
     <p>A placeholder like {shortcut} represents text or numbers that a game, software, or website adds automatically (for example, a player name), so leave the tag as it is and move it where it sounds natural in your language.</p>
     <p>Keyboard shortcuts speed up everyday work (from confirming segments to inserting translation memory matches and glossary terms), and you can view or customize them under <b>Settings</b> and <b>Keyboard shortcuts</b>.</p>
-    <p>Open <b>Preview</b> at the bottom to check your layout live, and run checks in the <b>QA</b> tab before exporting your final file to catch missing tags, extra spaces, mismatched numbers, or skipped glossary terms.</p>
+    <p>Open <b>Preview</b> at the bottom to check your layout live, click the word counter in the top bar for project statistics and memory analysis, and run checks in the <b>QA</b> tab before exporting to catch missing tags, extra spaces, mismatched numbers, skipped glossary terms, or character and line limits from spreadsheets, XLIFF files, and developer notes.</p>
     <p>Turn on <b>Review</b> in the <b>View</b> menu when proofreading to track edits, leave feedback by category and severity, and export a clean HTML review report.</p>
     <p>Open the <b>Local AI</b> tab whenever you want optional AI suggestions, rewrites, or pre-translation under your review, click any <b>AI</b> badge to compare your edits with the original suggestion, or hide Local AI anytime from the <b>View</b> menu.</p>
     <p>Everything stays 100% on your computer with no account or API key, whether you use built-in browser AI (Google's Gemma 4) or connect a local AI app such as LM Studio, Jan, or Ollama.</p>
@@ -265,7 +265,7 @@ export function buildTutorialXliff() {
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
   <file source-language="en-US" target-language="es-ES" datatype="plaintext" original="help-article">
     <body>
-      <trans-unit id="title">
+      <trans-unit id="title" maxwidth="40" size-unit="char">
         <source>Sharing a project with your team</source>
         <target></target>
       </trans-unit>
@@ -293,7 +293,7 @@ export function buildTutorialXliff() {
         <source>Use your <g id="1">glossary</g> and <g id="2">translation memory</g> to keep product labels consistent across help articles.</source>
         <target></target>
       </trans-unit>
-      <trans-unit id="support">
+      <trans-unit id="support" maxwidth="90" size-unit="char">
         <source>Contact <g id="1">support</g> if a teammate still cannot open a shared folder.</source>
         <target></target>
       </trans-unit>
@@ -321,14 +321,14 @@ msgstr ""
 msgid "Lantern Harbor"
 msgstr ""
 
-#. Primary button on the title screen (keep short, max 20 characters)
+#. Primary button on the title screen (max 20 characters)
 #: ui/title_screen.gd:19
-msgid "Continue journey"
+msgid "Start adventure"
 msgstr ""
 
 #. Friendly greeting when a saved game loads
 #: ui/title_screen.gd:34
-msgid "Welcome back to the harbor, <b>{player}</b>!"
+msgid "Welcome back, <b>{player}</b>!"
 msgstr ""
 
 #. Autosave banner (singular, shown when exactly 1 lantern is lit)
@@ -343,29 +343,118 @@ msgstr ""
 
 #. Map progress indicator in the pause menu
 #: ui/world_map.gd:42
-msgid "Coastline charted ({percent}%)"
+msgid "Map explored ({percent}%)"
 msgstr ""
 
-#. Harbor shopkeeper message when the player cannot afford an item
+#. Shop message when the player needs more gold
 #: ui/shop_dialog.gd:61
-msgid "You need <b>{coins}</b> more coins before I can wrap up {item} for you."
+msgid "You need <b>{coins}</b> more coins to buy {item}."
 msgstr ""
 
-#. Confirmation prompt before replacing an existing save file
+#. Warning box before overwriting a save file (max 38 chars/line, 2 lines)
 #: ui/save_menu.gd:77
-msgid "Replace save file {number} and lose the progress stored inside it?"
+msgid "Overwrite save file {number}?"
 msgstr ""
 
-#. Audio setting label in the Options menu
+#. Audio setting label in the Options menu (max 24 chars)
 #: ui/options_menu.gd:23
 msgid "Harbor music volume"
 msgstr ""
 
-#. Credits line shown on the About screen
+#. Short footer credit on the About screen
 #: ui/credits.gd:12
-msgid "Localized with care in AlgoLoc."
+msgid "Localized with AlgoLoc."
 msgstr ""
 `;
+}
+
+/**
+ * Builds an 8-row Sunstone Quest game localization .xlsx sample showcasing the
+ * multi-column picker, Context/notes column, numeric Max chars / Max lines cells,
+ * 40x2 notation, comment-based limit extraction, and a repetition row.
+ * All target cells start empty so translators translate from scratch.
+ * @returns {Promise<Uint8Array>}
+ */
+export async function buildTutorialXlsxBytes() {
+    const zip = new JSZip();
+    /** @type {string[]} */
+    const shared = [];
+    const addShared = (text) => {
+        const str = String(text);
+        const existing = shared.indexOf(str);
+        if (existing >= 0) return existing;
+        shared.push(str);
+        return shared.length - 1;
+    };
+
+    const strCell = (ref, text) => `<c r="${ref}" t="s"><v>${addShared(text)}</v></c>`;
+    const numCell = (ref, num) => `<c r="${ref}"><v>${num}</v></c>`;
+
+    const rows = [
+        // Row 1: headers
+        `<row r="1">${strCell('A1', 'Key')}${strCell('B1', 'Context')}${strCell('C1', 'Source')}${strCell('D1', 'Target')}${strCell('E1', 'Max chars')}${strCell('F1', 'Max lines')}</row>`,
+        // Row 2: title screen button with numeric char limit
+        `<row r="2">${strCell('A2', 'btn_start')}${strCell('B2', 'Title screen button (short, 1-2 words)')}${strCell('C2', 'Start quest')}${strCell('D2', '')}${numCell('E2', 16)}</row>`,
+        // Row 3: boss cutscene with 40x2 chars x lines notation
+        `<row r="3">${strCell('A3', 'boss_intro')}${strCell('B3', 'Final boss cutscene, calm warning')}${strCell('C3', 'The golden gate opens only for the brave.')}${strCell('D3', '')}${strCell('E3', '40x2')}</row>`,
+        // Row 4: blacksmith greeting (single sentence) with placeholders + numeric Max chars and Max lines
+        `<row r="4">${strCell('A4', 'npc_smith')}${strCell('B4', 'Friendly blacksmith at the village forge')}${strCell('C4', 'Bring me {gold} gold and I will forge your sword, {hero}.')}${strCell('D4', '')}${numCell('E4', 60)}${numCell('F4', 2)}</row>`,
+        // Row 5: magic sword with bold formatting tag + char limit
+        `<row r="5">${strCell('A5', 'item_sword')}${strCell('B5', 'Inventory description for a magic sword')}${strCell('C5', 'This <b>Sun Sword</b> glows bright in dark caves.')}${strCell('D5', '')}${numCell('E5', 52)}</row>`,
+        // Row 6: pause menu button (first occurrence of repeated string)
+        `<row r="6">${strCell('A6', 'hud_camp')}${strCell('B6', 'Pause menu button')}${strCell('C6', 'Rest at camp')}${strCell('D6', '')}${numCell('E6', 16)}</row>`,
+        // Row 7: comment-based limit parsed directly from Context column
+        `<row r="7">${strCell('A7', 'tip_shield')}${strCell('B7', 'Tutorial banner (max 48 chars)')}${strCell('C7', 'Raise your shield before the runes turn red.')}${strCell('D7', '')}</row>`,
+        // Row 8: repeated source string (demonstrates Repetitions in Project statistics)
+        `<row r="8">${strCell('A8', 'campfire_prompt')}${strCell('B8', 'Campfire interaction prompt')}${strCell('C8', 'Rest at camp')}${strCell('D8', '')}${numCell('E8', 16)}</row>`,
+        // Row 9: unlimited end credits thank-you message
+        `<row r="9">${strCell('A9', 'credits_note')}${strCell('B9', 'End credits thank-you message')}${strCell('C9', 'Thank you for playing Sunstone Quest!')}${strCell('D9', '')}</row>`
+    ];
+
+    const sstItems = shared
+        .map((s) => `<si><t xml:space="preserve">${escapeXml(s)}</t></si>`)
+        .join('');
+
+    zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
+</Types>`);
+
+    zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`);
+
+    zip.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>
+</Relationships>`);
+
+    zip.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="GameUI" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>`);
+
+    zip.file('xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>
+    ${rows.join('\n    ')}
+  </sheetData>
+</worksheet>`);
+
+    zip.file('xl/sharedStrings.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${shared.length}" uniqueCount="${shared.length}">
+  ${sstItems}
+</sst>`);
+
+    return zip.generateAsync({ type: 'uint8array' });
 }
 
 /**

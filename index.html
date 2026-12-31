@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "2.7.0",
+      "softwareVersion": "2.8.0",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
       "inLanguage": ["en", "es"],
@@ -159,7 +159,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.7.0</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.8.0</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -169,15 +169,13 @@
                     </span>
                     <button type="button" class="stat-lang-pair is-hidden" id="stat-lang-pair" hidden data-i18n-aria-label="project_lang_pair_chip_aria"></button>
                     <span class="stat-divider" aria-hidden="true">|</span>
-                    <span class="stat-item"><span data-i18n="editor_stat_segments">Segments:</span> <strong class="stat-value" id="stat-segments">0/0</strong></span>
-                    <span class="stat-divider" aria-hidden="true">|</span>
-                    <span class="stat-item"><span data-i18n="editor_stat_words">Words:</span> <strong class="stat-value" id="stat-words">0/0</strong></span>
-                    <span class="stat-divider" aria-hidden="true">|</span>
-                    <span class="stat-item"><span data-i18n="editor_stat_remaining">Remaining:</span> <strong class="stat-value" id="stat-remaining">0</strong></span>
-                    <div class="progress-wrapper" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="stat-progress-wrapper">
-                        <div class="progress-bar" id="stat-progress-bar"></div>
-                    </div>
-                    <span class="stat-percentage stat-value" id="stat-percentage">0%</span>
+                    <button type="button" class="stats-trigger" id="stat-summary-trigger" data-i18n-aria-label="stats_open_aria">
+                        <span class="stat-item"><strong class="stat-value" id="stat-words">0 / 0</strong> <span data-i18n="editor_stat_words_unit">words</span></span>
+                        <span class="progress-wrapper" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="stat-progress-wrapper">
+                            <span class="progress-bar" id="stat-progress-bar"></span>
+                        </span>
+                        <span class="stat-percentage stat-value" id="stat-percentage">0%</span>
+                    </button>
                 </div>
 
                 <div class="autosave-badge is-saved" id="autosave-badge" aria-live="polite" data-i18n-tooltip="editor_autosave_saved_hint">
@@ -232,7 +230,10 @@
                                 <button type="button" class="format-group" data-i18n="editor_format_documents" aria-expanded="false" aria-controls="format-note-documents">Documents</button>
                                 <div class="format-note" id="format-note-documents" hidden>
                                     <p data-i18n="format_group_documents_tip">.docx, .xlsx, .pptx, .odt, .ods, .odp, .csv, .tsv, .txt, .md, .epub</p>
-                                    <button type="button" class="format-note-sample" data-format-sample="documents" data-i18n="editor_format_sample_docx" data-i18n-aria-label="editor_format_sample_docx">Open a sample .docx</button>
+                                    <div class="format-note-samples">
+                                        <button type="button" class="format-note-sample" data-format-sample="documents" data-i18n="editor_format_sample_docx" data-i18n-aria-label="editor_format_sample_docx">Open a sample .docx</button>
+                                        <button type="button" class="format-note-sample" data-format-sample="spreadsheet" data-i18n="editor_format_sample_xlsx" data-i18n-aria-label="editor_format_sample_xlsx">Open a game .xlsx (multi-column)</button>
+                                    </div>
                                 </div>
                             </div>
                             <div class="format-chip" data-format-chip="apps">
@@ -741,12 +742,32 @@
                     <select id="sheetColumnTarget"></select>
                 </div>
             </div>
+            <details id="sheetColumnLimitsDetails" class="sheet-column-limits">
+                <summary class="sheet-column-limits-summary" data-i18n="sheet_column_limits_toggle">Optional columns (limits, context)</summary>
+                <div class="sheet-column-fields sheet-column-fields--optional">
+                    <div class="modal-field">
+                        <label for="sheetColumnMaxChars" data-i18n="sheet_column_max_chars">Max chars</label>
+                        <select id="sheetColumnMaxChars"></select>
+                    </div>
+                    <div class="modal-field">
+                        <label for="sheetColumnMaxLines" data-i18n="sheet_column_max_lines">Max lines</label>
+                        <select id="sheetColumnMaxLines"></select>
+                    </div>
+                    <div class="modal-field">
+                        <label for="sheetColumnContext" data-i18n="sheet_column_context">Context or notes</label>
+                        <select id="sheetColumnContext"></select>
+                    </div>
+                </div>
+                <p class="sheet-column-limit-hint" data-i18n="sheet_column_limit_hint">Optional. Supports numbers (40) or chars × lines (40x2).</p>
+            </details>
             <p id="sheetColumnSame" class="sheet-column-same is-hidden" data-i18n="sheet_column_same">Source and target are the same column.</p>
             <table class="sheet-column-preview">
                 <thead>
                     <tr>
                         <th id="sheetColumnPreviewSource" scope="col"></th>
                         <th id="sheetColumnPreviewTarget" scope="col"></th>
+                        <th id="sheetColumnPreviewContext" class="is-hidden" scope="col" data-i18n="sheet_column_preview_context">Context</th>
+                        <th id="sheetColumnPreviewLimit" class="is-hidden" scope="col" data-i18n="sheet_column_preview_limit">Limit</th>
                     </tr>
                 </thead>
                 <tbody id="sheetColumnPreview"></tbody>
@@ -959,6 +980,41 @@
                 </div>
                 <div id="batchRewriteBody" class="batch-rewrite-body"></div>
                 <div id="batchRewriteActions" class="modal-actions"></div>
+            </div>
+        </div>
+
+        <div id="projectStatsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="projectStatsTitle">
+            <div class="modal-content project-stats-modal-content">
+                <div class="modal-header-row">
+                    <h2 id="projectStatsTitle" data-i18n="stats_modal_title">Project statistics</h2>
+                    <button type="button" id="projectStatsCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <p id="projectStatsMeta" class="project-stats-meta"></p>
+                <div id="projectStatsSummary" class="stats-summary-grid"></div>
+                <div class="stats-leverage-header">
+                    <h3 id="projectStatsLeverageHeading" class="stats-section-heading" data-i18n="stats_leverage_heading">Translation memory and repetitions</h3>
+                    <span id="projectStatsTmCount" class="stats-tm-count is-hidden"></span>
+                </div>
+                <p id="projectStatsNoTmNote" class="stats-no-tm-note is-hidden" data-i18n="stats_no_tm_note">No translation memory loaded for this language pair. Showing repetitions and new words.</p>
+                <div class="stats-table-wrap" tabindex="0" role="region" aria-labelledby="projectStatsLeverageHeading">
+                    <table class="stats-leverage-table">
+                        <thead>
+                            <tr>
+                                <th scope="col" data-i18n="stats_col_category">Category</th>
+                                <th scope="col" class="is-num" data-i18n="stats_col_segments">Segments</th>
+                                <th scope="col" class="is-num" data-i18n="stats_col_words">Words</th>
+                                <th scope="col" class="is-num" data-i18n="stats_col_chars">Characters</th>
+                                <th scope="col" class="is-num" data-i18n="stats_col_percent">%</th>
+                            </tr>
+                        </thead>
+                        <tbody id="projectStatsTableBody"></tbody>
+                        <tfoot id="projectStatsTableFoot"></tfoot>
+                    </table>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="projectStatsCopyBtn" class="btn-modal-neutral" data-i18n="stats_copy_summary_btn">Copy summary</button>
+                    <button type="button" id="projectStatsExportCsvBtn" class="btn-modal-primary" data-i18n="stats_export_csv_btn">Export CSV</button>
+                </div>
             </div>
         </div>
 
