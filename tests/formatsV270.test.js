@@ -233,6 +233,35 @@ console.log('\n═══ Part B: 9 New v2.7.0 Non-Subtitle Formats ═══');
   </file>
 </xliff>`;
   check(isXliff2Content(x2Xml), 'xliff2: auto-detected');
+  // Prefixed version attrs (e.g. ITS / Memsource) on XLIFF 1.2 must not trigger XLIFF 2.0 detection.
+  check(
+    !isXliff2Content(`<?xml version="1.0" encoding="utf-8"?><xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:its="http://www.w3.org/2005/11/its" version="1.2" its:version="2.0"><file original="a" source-language="en" target-language="es"><body><trans-unit id="1"><source>Hi</source></trans-unit></body></file></xliff>`),
+    'xliff2: rejects XLIFF 1.2 with its:version="2.0"'
+  );
+  check(
+    !isXliff2Content(`<?xml version="1.0" encoding="utf-8"?><xliff xmlns:m="http://www.memsource.com/mxlf/2.0" xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2" m:version="2.3"><file original="a" source-language="en" target-language="es"><body><trans-unit id="1"><source>Hi</source></trans-unit></body></file></xliff>`),
+    'xliff2: rejects XLIFF 1.2 with m:version="2.3"'
+  );
+  // Direct-child target/source resolution must not read or overwrite <alt-trans><target>.
+  const altTransXml = `<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file original="f.txt" source-language="en" target-language="es" datatype="plaintext">
+    <body>
+      <trans-unit id="u1">
+        <source>Open</source>
+        <alt-trans origin="tm"><source>Open old</source><target>Abrir viejo</target></alt-trans>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`;
+  const altParsed = parseSdlXliffContent(altTransXml);
+  check(altParsed.entries.length === 1 && altParsed.entries[0].msgstr === '', 'xliff12: ignores <alt-trans><target> when direct <target> is absent');
+  setTrans(altParsed.entries[0], 'Abrir');
+  const altExported = reconstructSdlXliff(altParsed.entries, 'en', 'es', altParsed.originalXml);
+  check(
+    !hasXmlError(altExported) && altExported.includes('<target>Abrir</target>') && altExported.includes('<target>Abrir viejo</target>'),
+    'xliff12: writes direct <target> without overwriting <alt-trans><target>'
+  );
   const x2 = parseXliff2Content(x2Xml);
   check(x2.entries.length === 3 && x2.entries[0].importFuzzy === true, 'xliff2: parsed 3 units and flagged initial+target as fuzzy');
   check(renderInlineTokens(x2.entries[0].msgid, getTagProfileForFormat('xliff2'), { showSpaces: true }).includes('data-token='), 'xliff2: renders <pc> and <ph> chips without crash');

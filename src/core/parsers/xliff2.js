@@ -18,8 +18,10 @@ const ATOMIC_2_TAGS = new Set(['ph', 'sc', 'ec', 'sm', 'em']);
  */
 export function isXliff2Content(xml) {
   const head = stripBom(xml).slice(0, 2000);
-  return /urn:oasis:names:tc:xliff:document:2\.\d/i.test(head)
-    || /<xliff\b[^>]*\bversion\s*=\s*["']2\./i.test(head);
+  if (/urn:oasis:names:tc:xliff:document:2\.\d/i.test(head)) return true;
+  const openTagMatch = head.match(/<xliff\b[^>]*>/i);
+  if (!openTagMatch) return false;
+  return /\sversion\s*=\s*["']2\./i.test(openTagMatch[0]);
 }
 
 function serializeAttrs(el) {
@@ -212,9 +214,10 @@ export function reconstructXliff2(entries, sourceLang, targetLang, originalXml =
   if (originalXml) {
     const xmlDoc = new DOMParser().parseFromString(stripBom(originalXml), 'application/xml');
     if (xmlDoc.getElementsByTagName('parsererror').length === 0) {
-      let units = xmlDoc.getElementsByTagNameNS(XLIFF2_NS, 'unit');
-      const useNs = units.length > 0;
-      if (!useNs) units = xmlDoc.getElementsByTagName('unit');
+      let unitNodes = xmlDoc.getElementsByTagNameNS(XLIFF2_NS, 'unit');
+      const useNs = unitNodes.length > 0;
+      if (!useNs) unitNodes = xmlDoc.getElementsByTagName('unit');
+      const units = Array.from(unitNodes);
       const ns = useNs ? XLIFF2_NS : '';
 
       for (const entry of entries) {

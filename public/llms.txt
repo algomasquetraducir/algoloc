@@ -7,6 +7,7 @@ AlgoLoc runs completely client-side in any modern web browser, with zero install
 - **Live Web App:** https://algoloc.algomasquetraducir.com/
 - **Offline Single-File HTML:** https://github.com/algomasquetraducir/algoloc/releases/latest
 - **Source Code (GPL-3.0):** https://github.com/algomasquetraducir/algoloc
+- **Release Notes / Changelog:** https://github.com/algomasquetraducir/algoloc/blob/main/CHANGELOG.md
 - **Publication / Author:** https://algomasquetraducir.substack.com/
 
 ## Who it is for
@@ -17,7 +18,11 @@ AlgoLoc runs completely client-side in any modern web browser, with zero install
 ## Key Capabilities
 - **38 Supported Formats:** Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), OpenDocument (`.odt`, `.ods`, `.odp`), HTML, Markdown, `.txt`, `.po`/`.mo`, XLIFF 1.2/2.0, SDLXLIFF, MXLIFF, MQXLIFF/MQXLZ, JSON, CSV, TSV, Java `.properties`, `.resx`, WiX `.wxl`, Flutter `.arb`, Qt `.ts`, Android `strings.xml`, Apple `.xcstrings`/`.strings`, YAML, INI/CFG, game `.lng`, TOML, Mozilla Fluent `.ftl`, DITA (`.dita`, `.ditamap`), InDesign `.idml`, EPUB, plus `.algoloc` project bundles.
 - **Local Resources:** built-in TMX translation memory manager (concordance search, fuzzy matching, auto-propagation) and TBX/CSV glossary manager with automatic term highlighting and term extraction.
-- **QA & Utilities:** live inline tag protection, automated QA checks, character expansion counter, and customizable keyboard shortcuts.
+- **Statistics, QA & Live Preview:** project statistics and translation memory leverage analysis (`101%`, `100%`, fuzzy bands, repetitions, new words), explicit character and line limits, live inline tag protection, automated QA checks, customizable keyboard shortcuts, and 100% local Live Preview across all 38 formats (Target, Source, and side-by-side Both views, with resizable spreadsheet grids and automatic row windowing).
 - **Screenshot LQA:** drag and drop images or folders (`en/` + `es/`, `source/` + `target/`, `Source_01` + `Target_01`, or manual pairing), inspect side by side with zoom/pan, log severity-tagged issues, and export self-contained HTML reports.
-- **Optional AI (100% Local):** Built-in in-browser AI powered by Google's Gemma 4 via WebGPU (no account or API key) and optional LM Studio integration, plus local browser voice dictation and AI voice editing.
+- **Optional AI (100% Local):** Built-in in-browser AI powered by Google's Gemma 4 via WebGPU (no account or API key) and optional LM Studio, Jan, or Ollama integration, plus local browser voice dictation and AI voice editing.
 - **Extensible Interface:** ships in English and Spanish (`.po` gettext catalogs) and supports importing custom UI translations directly in Settings.
+
+## Resumen en español
+
+AlgoLoc es una herramienta TAO (traducción asistida por ordenador) gratuita, de código abierto y 100 % local que funciona directamente en el navegador, sin instalaciones, sin cuentas y sin subir archivos a ningún servidor. Admite 38 formatos de traducción y localización (Word, Excel, PowerPoint, OpenDocument, HTML, Markdown, PO/MO, XLIFF 1.2/2.0, SDLXLIFF, MXLIFF, MQXLIFF/MQXLZ, JSON, CSV, TSV, Android, Apple, YAML, INI, TOML, Fluent, DITA, IDML y EPUB, entre otros). Incluye memoria de traducción (TMX), glosarios (TBX/CSV), extracción de términos, estadísticas del proyecto con análisis de memoria, límites de caracteres y líneas, control de calidad automático, vista previa en vivo sin conexión, Revisión de capturas (LQA) con informes HTML e IA opcional 100 % local mediante WebGPU o aplicaciones locales como LM Studio, Jan y Ollama.

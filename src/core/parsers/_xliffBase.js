@@ -35,6 +35,48 @@ function readInlineText(el, ns = XLIFF_NS) {
 }
 
 /**
+ * Finds the first direct child element matching `localName` (preferring `ns` when given).
+ * Avoids descending into `<alt-trans>` or other nested elements.
+ * @param {Element|null} parent
+ * @param {string} localName
+ * @param {string} [ns]
+ * @returns {Element|null}
+ */
+function findDirectChild(parent, localName, ns = '') {
+  if (!parent) return null;
+  let fallback = null;
+  for (let i = 0; i < parent.childNodes.length; i++) {
+    const ch = parent.childNodes[i];
+    if (ch.nodeType !== 1) continue;
+    if ((ch.localName || ch.tagName) !== localName) continue;
+    if (!ns || ch.namespaceURI === ns) return ch;
+    if (!fallback) fallback = ch;
+  }
+  return fallback;
+}
+
+/**
+ * Finds all direct child elements matching `localName` (preferring `ns` when given).
+ * @param {Element|null} parent
+ * @param {string} localName
+ * @param {string} [ns]
+ * @returns {Element[]}
+ */
+function findDirectChildren(parent, localName, ns = '') {
+  if (!parent) return [];
+  const exact = [];
+  const fallback = [];
+  for (let i = 0; i < parent.childNodes.length; i++) {
+    const ch = parent.childNodes[i];
+    if (ch.nodeType !== 1) continue;
+    if ((ch.localName || ch.tagName) !== localName) continue;
+    if (!ns || ch.namespaceURI === ns) exact.push(ch);
+    else fallback.push(ch);
+  }
+  return exact.length > 0 ? exact : fallback;
+}
+
+/**
  * Finds direct/descendant `<mrk mtype="seg" mid="...">` elements inside `container`.
  * @param {Element|null} container
  * @returns {Element[]}
@@ -82,12 +124,10 @@ export function parseXliffBase(xliffContent) {
   for (let i = 0; i < transUnits.length; i++) {
     const tu = transUnits[i];
     const id = tu.getAttribute('id') || String(i + 1);
-    const sourceEl = (useNs ? tu.getElementsByTagNameNS(XLIFF_NS, 'source')[0] : null)
-      || tu.getElementsByTagName('source')[0];
-    const segSourceEl = (useNs ? tu.getElementsByTagNameNS(XLIFF_NS, 'seg-source')[0] : null)
-      || tu.getElementsByTagName('seg-source')[0];
-    const targetEl = (useNs ? tu.getElementsByTagNameNS(XLIFF_NS, 'target')[0] : null)
-      || tu.getElementsByTagName('target')[0];
+    const tuNs = useNs ? XLIFF_NS : '';
+    const sourceEl = findDirectChild(tu, 'source', tuNs);
+    const segSourceEl = findDirectChild(tu, 'seg-source', tuNs);
+    const targetEl = findDirectChild(tu, 'target', tuNs);
 
     const unitFileEl = getXliffFileElement(tu, XLIFF_NS) || (() => {
       let node = tu.parentElement;
@@ -98,7 +138,7 @@ export function parseXliffBase(xliffContent) {
       return null;
     })();
     const xliffFile = xliffFileLabelFromElement(unitFileEl);
-    const noteEls = useNs ? tu.getElementsByTagNameNS(XLIFF_NS, 'note') : tu.getElementsByTagName('note');
+    const noteEls = findDirectChildren(tu, 'note', tuNs);
     const comments = [];
     for (let n = 0; n < noteEls.length; n++) {
       const noteText = String(noteEls[n]?.textContent || '').trim();
@@ -202,12 +242,15 @@ function patchXliffInPlace(entries, originalXml, targetLang) {
   const xmlDoc = parser.parseFromString(stripBom(originalXml), 'application/xml');
   if (xmlDoc.getElementsByTagName('parsererror').length > 0) return null;
 
-  let transUnits = xmlDoc.getElementsByTagNameNS(XLIFF_NS, 'trans-unit');
-  const useNs = transUnits.length > 0;
+  let transUnitNodes = xmlDoc.getElementsByTagNameNS(XLIFF_NS, 'trans-unit');
+  const useNs = transUnitNodes.length > 0;
   if (!useNs) {
-    transUnits = xmlDoc.getElementsByTagName('trans-unit');
+    transUnitNodes = xmlDoc.getElementsByTagName('trans-unit');
   }
+  // Snapshot once before mutating so live NodeList caches never re-walk the DOM O(N^2).
+  const transUnits = Array.from(transUnitNodes);
   const ns = useNs ? XLIFF_NS : (xmlDoc.documentElement?.namespaceURI || XLIFF_NS);
+  const tuNs = useNs ? XLIFF_NS : '';
 
   const byUnit = new Map();
   let sequentialCursor = 0;
@@ -222,12 +265,9 @@ function patchXliffInPlace(entries, originalXml, targetLang) {
     const tu = transUnits[uIdx];
     if (!tu) continue;
 
-    let targetEl = (useNs ? tu.getElementsByTagNameNS(XLIFF_NS, 'target')[0] : null)
-      || tu.getElementsByTagName('target')[0];
-    const sourceEl = (useNs ? tu.getElementsByTagNameNS(XLIFF_NS, 'source')[0] : null)
-      || tu.getElementsByTagName('source')[0];
-    const segSourceEl = (useNs ? tu.getElementsByTagNameNS(XLIFF_NS, 'seg-source')[0] : null)
-      || tu.getElementsByTagName('seg-source')[0];
+    let targetEl = findDirectChild(tu, 'target', tuNs);
+    const sourceEl = findDirectChild(tu, 'source', tuNs);
+    const segSourceEl = findDirectChild(tu, 'seg-source', tuNs);
 
     const hasSegmented = unitEntries.some((e) => e._xliffSegMid != null);
     if (hasSegmented) {

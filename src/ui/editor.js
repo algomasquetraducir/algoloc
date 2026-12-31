@@ -61,7 +61,13 @@ import {
 import { updateStatsDisplay } from './stats.js';
 import { updateExportMenuState } from './export.js';
 import { showAutosaveSaving, showAutosaveSaved } from './autosave.js';
-import { applyEditorFilters, isEditorViewScoped, syncRepetitionsViewFilterOption, syncAiDraftsViewFilterOption } from './editorFilter.js';
+import {
+    applyEditorFilters,
+    refreshEditorFiltersForEditedRow,
+    isEditorViewScoped,
+    syncRepetitionsViewFilterOption,
+    syncAiDraftsViewFilterOption
+} from './editorFilter.js';
 import { commitSegmentToMainTm, resolveTmLangPair } from '../core/tmStore.js';
 import { buildSegmentNeighbors } from '../core/tmContext.js';
 import { refreshTmPanelForSegment } from './tmPanel.js';
@@ -193,24 +199,27 @@ function clearSilentSaveTimers() {
     noteSaveTimers.clear();
 }
 
-/** Runs edit side effects (unvalidate + live view-filter refresh). */
+/** Runs edit side effects (unvalidate + fast single-row filter refresh). */
 function handleSegmentEditSideEffects(row) {
     maybeUnvalidateOnEdit(row);
-    applyEditorFilters();
+    refreshEditorFiltersForEditedRow(row);
 }
 
 /**
  * Schedules a silent Dexie + documentBlocks write for a segment target edit.
  * @param {HTMLElement} row
+ * @param {{ skipSideEffects?: boolean }} [options]
  */
-function scheduleSilentSave(row) {
+function scheduleSilentSave(row, options = {}) {
     const segmentId = Number(row.dataset.segmentId);
     const blockId = Number(row.dataset.blockId);
     const sentenceIndex = Number(row.dataset.sentenceIndex);
     const targetBox = row.querySelector('.text-box.target-editor');
     if (!targetBox || !segmentId) return;
 
-    handleSegmentEditSideEffects(row);
+    if (!options.skipSideEffects) {
+        handleSegmentEditSideEffects(row);
+    }
 
     const existing = silentSaveTimers.get(segmentId);
     if (existing) clearTimeout(existing);
@@ -964,7 +973,9 @@ export function activateSegmentRow(row) {
     import('./qaPanel.js').then((module) => module.syncQaRowIndicators()).catch(() => {});
     // Focus moves onto the new target after this returns. Re-apply then so a
     // row you just left can drop out of the current segment filter.
-    queueMicrotask(() => applyEditorFilters());
+    queueMicrotask(() => {
+        if (isEditorViewScoped()) applyEditorFilters();
+    });
     void refreshActiveSegmentGlossaryHighlights();
     refreshFormatToolbarActiveState(row);
 }
@@ -1240,7 +1251,7 @@ function commitTargetEditorProjection(targetBox, row, options = {}) {
     } else {
         syncCaretTailSentinel(targetBox, plain);
     }
-    scheduleSilentSave(row);
+    scheduleSilentSave(row, { skipSideEffects: true });
     if (options.scheduleDecorate !== false) {
         scheduleWhitespaceDecorate(targetBox);
     }
@@ -1264,7 +1275,7 @@ export function applySegmentPlainFromHistory(targetBox, row, plain) {
     handleSegmentEditSideEffects(row);
     refreshSegmentStatusCorner(row);
     syncSegmentStatusA11y(row);
-    scheduleSilentSave(row);
+    scheduleSilentSave(row, { skipSideEffects: true });
 }
 
 /**

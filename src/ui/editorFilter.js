@@ -171,6 +171,10 @@ export function isEditorViewScoped() {
  * @returns {boolean}
  */
 function rowMatchesFilters(row, filters) {
+    const needNote = Boolean(filters.query) || filters.viewFilter === 'comments';
+    const note = needNote
+        ? (row.querySelector('[data-note-input]')?.value || row.dataset.savedNote || '')
+        : '';
     return segmentMatchesFilters({
         source: row.dataset.sourcePlain || '',
         target: row.dataset.targetPlain || '',
@@ -178,7 +182,7 @@ function rowMatchesFilters(row, filters) {
         // Rows store data-has-comment; keep hasNote as a legacy alias.
         hasNote: row.dataset.hasComment === 'true' || row.dataset.hasNote === 'true',
         hasReviewComment: reviewCommentSegmentIds.has(Number(row.dataset.segmentId)),
-        note: row.querySelector('[data-note-input]')?.value || row.dataset.savedNote || '',
+        note,
         repeatCount: Number(row.dataset.repeatCount) || 0,
         segmentId: Number.isFinite(Number(row.dataset.segmentId)) ? Number(row.dataset.segmentId) : undefined,
         aiDraft: row.dataset.aiDraft === 'true',
@@ -187,30 +191,39 @@ function rowMatchesFilters(row, filters) {
 }
 
 /** Updates the visible-segment count label when the view is scoped. */
-function updateVisibleCount() {
+function updateVisibleCount(visibleCount, totalCount) {
     const countEl = document.getElementById('editor-sr-visible-count');
     const container = document.getElementById('editor-container');
     if (!countEl || !container) return;
 
-    const wraps = container.querySelectorAll('.segment-row-wrap');
+    let total = totalCount;
+    let visible = visibleCount;
+    if (!Number.isInteger(total) || !Number.isInteger(visible)) {
+        const wraps = container.querySelectorAll('.segment-row-wrap');
+        total = wraps.length;
+        if (!isEditorViewScoped()) {
+            visible = total;
+        } else {
+            visible = 0;
+            wraps.forEach((wrap) => {
+                if (!wrap.classList.contains('is-filter-hidden')) visible++;
+            });
+        }
+    }
+
     if (!isEditorViewScoped()) {
         countEl.classList.add('is-hidden');
         countEl.textContent = '';
-        syncFilterEmptyHint(wraps.length, wraps.length);
+        syncFilterEmptyHint(total, total);
         return;
     }
 
-    let visible = 0;
-    wraps.forEach((wrap) => {
-        if (!wrap.classList.contains('is-filter-hidden')) visible++;
-    });
-
     countEl.textContent = formatMessage(t('editor_sr_visible_count'), {
         visible,
-        total: wraps.length
+        total
     });
     countEl.classList.remove('is-hidden');
-    syncFilterEmptyHint(visible, wraps.length);
+    syncFilterEmptyHint(visible, total);
 }
 
 /** Hint when both Source and Target search boxes are off. */
@@ -317,6 +330,27 @@ function syncClearFilterButton() {
 }
 
 /**
+ * Fast path for single-row edits: avoids scanning all segment rows on every keystroke
+ * when no filter/search can change visibility or AI draft triage counts.
+ * @param {HTMLElement | null | undefined} row
+ */
+export function refreshEditorFiltersForEditedRow(row) {
+    if (!row) {
+        applyEditorFilters();
+        return;
+    }
+    const scoped = isEditorViewScoped();
+    const isAiRow = row.dataset?.aiDraft === 'true';
+    if (!scoped && !isAiRow) {
+        return;
+    }
+    if (scoped && !isAiRow && row.contains(document.activeElement)) {
+        return;
+    }
+    applyEditorFilters();
+}
+
+/**
  * Hides non-matching segment rows and context headers with no visible segments.
  */
 export function applyEditorFilters() {
@@ -328,10 +362,12 @@ export function applyEditorFilters() {
         qaIssueSegmentIds: getSegmentIdsWithQaIssues(),
         matchReviewComments: document.body.dataset.review === 'on'
     };
+    const activeRow = document.activeElement?.closest?.('.segment-row') || null;
     const rows = container.querySelectorAll('.segment-row');
     let hasAiDrafts = false;
     let nextUntouched = 0;
     let nextEdited = 0;
+    let visibleCount = 0;
 
     rows.forEach((row) => {
         if (row.dataset.aiDraft === 'true') {
@@ -343,8 +379,9 @@ export function applyEditorFilters() {
         // A non-match stays only while the caret is in that row (Empty/Draft
         // would otherwise hide the segment mid-edit). Search and view filters
         // hide every other non-match, including the active row.
-        const editingHere = row.contains(document.activeElement);
+        const editingHere = row === activeRow;
         const visible = rowMatchesFilters(row, filters) || editingHere;
+        if (visible) visibleCount += 1;
         if (wrap) {
             wrap.classList.toggle('is-filter-hidden', !visible);
         } else {
@@ -382,7 +419,7 @@ export function applyEditorFilters() {
         }
     }
 
-    updateVisibleCount();
+    updateVisibleCount(visibleCount, rows.length);
     syncReplaceButtonState();
     syncAiRegexHelperVisibility();
     syncClearFilterButton();

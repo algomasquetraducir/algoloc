@@ -258,7 +258,9 @@ function reconstructOdsColumns(entries, originalXml, zip) {
   const xmlDoc = parser.parseFromString(originalXml, 'application/xml');
   const spreadsheet = xmlDoc.documentElement.getElementsByTagNameNS(OFFICE_NS, 'spreadsheet')[0];
   if (!spreadsheet) return zip.generateAsync({ type: 'blob' });
-  const tables = spreadsheet.getElementsByTagNameNS(TABLE_NS, 'table');
+  const tables = Array.from(spreadsheet.getElementsByTagNameNS(TABLE_NS, 'table'));
+  /** @type {Map<number, Element[]>} */
+  const rowsByTable = new Map();
 
   entries.forEach((entry) => {
     if (!Number.isInteger(entry?.odsTable) || !Number.isInteger(entry?.odsRow) || !Number.isInteger(entry?.odsCol)) return;
@@ -266,7 +268,12 @@ function reconstructOdsColumns(entries, originalXml, zip) {
     if (!hasTranslation) return;
     const table = tables[entry.odsTable];
     if (!table) return;
-    const row = table.getElementsByTagNameNS(TABLE_NS, 'table-row')[entry.odsRow];
+    let rows = rowsByTable.get(entry.odsTable);
+    if (!rows) {
+      rows = Array.from(table.getElementsByTagNameNS(TABLE_NS, 'table-row'));
+      rowsByTable.set(entry.odsTable, rows);
+    }
+    const row = rows[entry.odsRow];
     if (!row) return;
     const cell = isolateOdsCell(row, entry.odsCol, xmlDoc);
     if (!cell || isFormulaCell(cell)) return;

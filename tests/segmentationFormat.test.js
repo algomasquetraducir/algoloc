@@ -113,6 +113,25 @@ console.log('\nensureLabelColonSpacing');
     assert(`${labelTarget}35 minutes.`.includes('talk: </b>35'), 'label+value join preserves boundary');
 }
 
+console.log('\npaired inline tags across sentence boundaries');
+{
+    const spanned = '<b>First sentence. Second sentence.</b>';
+    const spannedSegs = segmentBlock(spanned, 'en');
+    assertEqual(spannedSegs.length, 1, 'keeps balanced tag spanning two sentences together');
+    assertRoundTrip(spanned, 'en', 'spanned bold');
+
+    const separate = '<b>First sentence.</b> Second sentence. Third sentence.';
+    const separateSegs = segmentBlock(separate, 'en');
+    assertEqual(separateSegs.length, 2, 'still splits later sentence after closed tag');
+    assert(!separateSegs.some((s) => (s.original.match(/<b>/g) || []).length !== (s.original.match(/<\/b>/g) || []).length), 'every split segment has balanced bold tags');
+    assertRoundTrip(separate, 'en', 'separate bold');
+
+    const unclosed = '<b>First sentence. Second sentence.';
+    const unclosedSegs = segmentBlock(unclosed, 'en');
+    assertEqual(unclosedSegs.length, 2, 'does not swallow unrelated sentences when closer is missing');
+    assertRoundTrip(unclosed, 'en', 'unclosed bold');
+}
+
 console.log(`\n${'─'.repeat(40)}`);
 console.log(`Segmentation format tests: ${passed}/${total} passed${failed ? `, ${failed} FAILED` : ''}`);
 

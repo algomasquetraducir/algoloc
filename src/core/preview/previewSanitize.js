@@ -266,11 +266,15 @@ img { max-width: 100%; height: auto; }
 .al-col-resizer.is-resizing {
   background: rgba(110, 74, 134, 0.45);
 }
+.al-sheet-table th.al-col-head:last-child .al-col-resizer {
+  right: 0;
+  width: 6px;
+}
 .al-sheet-window-note {
-  margin: 10px 0 2px;
+  margin: 0 0 8px;
   font-size: 0.82em;
   color: #5c5a53;
-  text-align: right;
+  text-align: left;
 }
 .al-theme-dark .al-sheet-window-note {
   color: #b5b0a6;
