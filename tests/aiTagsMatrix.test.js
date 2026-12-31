@@ -20,6 +20,7 @@ import {
     PO_TAG_PROFILE,
     XLIFF_TAG_PROFILE,
     OFFICE_TAG_PROFILE,
+    SPREADSHEET_TAG_PROFILE,
     getTagProfileForFormat
 } from '../src/core/tags/tagProfiles.js';
 
@@ -230,6 +231,12 @@ console.log('\naiTagsMatrix — Office 6-tag segment & literal-tag mode');
 
     const docxSeg3 = 'Formatting carries meaning in Word files, so pay attention to <b>bold</b>, <i>italic</i>, and <u>underlined</u> words as you shape each sentence.';
     assert(shouldUseLiteralTagsByDefault(OFFICE_TAG_PROFILE, ['<b>', '</b>']), 'office profile defaults to literal tags');
+    assert(shouldUseLiteralTagsByDefault(SPREADSHEET_TAG_PROFILE, ['<b>', '</b>']), 'spreadsheet profile defaults to literal tags for pure Office tags');
+    assert(!shouldUseLiteralTagsByDefault(SPREADSHEET_TAG_PROFILE, ['{gold}', '{hero}']), 'spreadsheet profile masks brace placeholders');
+    assert(!shouldUseLiteralTagsByDefault(SPREADSHEET_TAG_PROFILE, ['<b>', '{gold}', '</b>']), 'spreadsheet profile masks mixed Office + placeholder segments');
+    assert(!shouldUseLiteralTagsByDefault(SPREADSHEET_TAG_PROFILE, ['%1$s']), 'spreadsheet profile masks printf placeholders');
+    assert(!shouldUseLiteralTagsByDefault(SPREADSHEET_TAG_PROFILE, ['<color=#ff0000>', '</color>']), 'spreadsheet profile masks non-Office angle tags');
+    assert(!shouldUseLiteralTagsByDefault(SPREADSHEET_TAG_PROFILE, []), 'spreadsheet profile returns false for empty tokens');
     assert(!shouldUseLiteralTagsByDefault(HTML_TAG_PROFILE, ['<b>', '</b>']), 'html profile keeps masked default on attempt 1');
     assert(!shouldUseLiteralTagsByDefault(PO_TAG_PROFILE, ['{name}']), 'po profile keeps masked default on attempt 1');
     assert(!shouldUseLiteralTagsByDefault(XLIFF_TAG_PROFILE, ['<ph id="1"/>']), 'xliff profile keeps masked default on attempt 1');

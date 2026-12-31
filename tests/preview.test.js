@@ -38,6 +38,10 @@ const { parseDocxContent } = await import('../src/core/parsers/docx.js');
 const { parsePptxContent } = await import('../src/core/parsers/pptx.js');
 const { parseEpubContent } = await import('../src/core/parsers/epub.js');
 const { parsePoContent } = await import('../src/core/parsers/po.js');
+const { buildTutorialXlsxBytes } = await import('../src/core/startSampleContent.js');
+const { readXlsxColumnGrid, entriesFromXlsxColumns, reconstructXlsx } = await import('../src/core/parsers/xlsx.js');
+const { readOdsColumnGrid, entriesFromOdsColumns } = await import('../src/core/parsers/ods.js');
+const { guessColumnRoles } = await import('../src/core/spreadsheetColumns.js');
 const { parseDitaContent } = await import('../src/core/parsers/dita.js');
 const { parseTxtContent } = await import('../src/core/parsers/txt.js');
 const {
@@ -333,6 +337,167 @@ console.log('\npreview — CSV grid, DITA, TXT, and PO Reading pass');
         ]
     }, 2, 1, 'target', 'html');
     assert(span.includes('data-al-block="2" data-al-seg="1"') && span.includes('Hola'), 'renderSegmentSpanHtml emits exact block/seg anchors');
+}
+
+console.log('\npreview — column-mode XLSX real worksheet grid + fallback + round-trip');
+{
+    const bytes = await buildTutorialXlsxBytes();
+    const grid = await readXlsxColumnGrid(bytes);
+    const roles = guessColumnRoles(grid.previewRows);
+    const entries = entriesFromXlsxColumns(grid.sheets, roles);
+    entries[0].sentenceSegments[0].translation = 'Iniciar misión';
+    entries[2].sentenceSegments[0].translation = 'Tráeme {gold} de oro, {hero}.';
+    entries[3].sentenceSegments[0].translation = 'Esta <b>Espada Solar</b> brilla.';
+
+    const targetPrev = await buildPreviewDocument({
+        fileType: 'xlsx',
+        documentBlocks: entries,
+        state: { xlsxOriginalXml: grid.originalXml },
+        binaryZip: grid.zip,
+        mode: 'target',
+        theme: 'light'
+    });
+    assert(targetPrev.html.includes('Key') && targetPrev.html.includes('Max lines'), 'XLSX column-mode preview shows real worksheet headers');
+    assert(targetPrev.html.includes('>A<span') && targetPrev.html.includes('>F<span'), 'XLSX column-mode preview renders real columns A-F');
+    assert(!targetPrev.html.includes('GameUI!C2'), 'XLSX column-mode preview does not show synthetic GameUI!C2 cells');
+    assert(targetPrev.html.includes('Iniciar misión'), 'XLSX column-mode preview renders live target translation');
+    assert(targetPrev.html.includes('<b>Sun Sword</b>') || targetPrev.html.includes('<b>Espada Solar</b>'), 'XLSX column-mode preview renders bold Office tag');
+    assert(targetPrev.html.includes('{gold}') && targetPrev.html.includes('{hero}'), 'XLSX column-mode preview preserves placeholder text');
+
+    const parsedTarget = new DOMParser().parseFromString(targetPrev.html, 'text/html');
+    const row2Cells = parsedTarget.querySelectorAll('tbody tr:nth-child(2) td');
+    assert(row2Cells.length >= 4, 'XLSX target row 2 has >= 4 real columns');
+    assert(row2Cells[3]?.querySelector('[data-al-block="0"][data-al-seg="0"]') !== null, 'XLSX target mode anchors live span in column D');
+
+    const sourcePrev = await buildPreviewDocument({
+        fileType: 'xlsx',
+        documentBlocks: entries,
+        state: { xlsxOriginalXml: grid.originalXml },
+        binaryZip: grid.zip,
+        mode: 'source',
+        theme: 'light'
+    });
+    const parsedSource = new DOMParser().parseFromString(sourcePrev.html, 'text/html');
+    const srcRow2Cells = parsedSource.querySelectorAll('tbody tr:nth-child(2) td');
+    assert(srcRow2Cells[2]?.querySelector('[data-al-block="0"][data-al-seg="0"]') !== null, 'XLSX source mode anchors live span in column C');
+
+    // Fallback without binaryZip uses clean semantic headers + bare C2 (no fake A/B or GameUI! prefix)
+    const fallbackPrev = await buildPreviewDocument({
+        fileType: 'xlsx',
+        documentBlocks: entries,
+        state: {},
+        binaryZip: null,
+        mode: 'target',
+        labels: { cell: 'Cell', source: 'Source', target: 'Target' }
+    });
+    assert(fallbackPrev.html.includes('>Cell<span') && fallbackPrev.html.includes('>Target<span'), 'XLSX fallback uses semantic Cell/Target headers');
+    assert(!fallbackPrev.html.includes('<th class="al-row-head">'), 'XLSX fallback omits fake Excel row numbers');
+    assert(!fallbackPrev.html.includes('GameUI!C2') && fallbackPrev.html.includes('>C2</td>'), 'XLSX fallback strips GameUI! prefix to bare C2');
+
+    assert(parsedTarget.querySelectorAll('thead th.al-col-text').length === 2, 'XLSX preview marks Source and Target columns as wide text columns');
+    assert(parsedTarget.querySelectorAll('thead th [data-al-resize-col]').length === 6, 'XLSX preview renders column resize handles');
+
+    // Large CSV windowing (> 200 rows) keeps header pinned and centers around activeBlockIndex
+    const bigCsvRows = [['ID', 'Source', 'Target']];
+    const bigCsvBlocks = [];
+    for (let r = 1; r <= 260; r++) {
+        bigCsvRows.push([`k${r}`, `Source ${r}`, '']);
+        bigCsvBlocks.push({
+            msgid: `Source ${r}`,
+            msgstr: r === 230 ? 'Objetivo 230' : '',
+            isHeader: false,
+            sentenceSegments: [{ original: `Source ${r}`, translation: r === 230 ? 'Objetivo 230' : '', isTranslated: r === 230 }]
+        });
+    }
+    const bigCsvPrev = await buildPreviewDocument({
+        fileType: 'csv',
+        documentBlocks: bigCsvBlocks,
+        state: { spreadsheetGrid: { rows: bigCsvRows, headerRow: true, sourceCol: 1, targetCol: 2, contextCol: -1, maxCharsCol: -1, maxLinesCol: -1 } },
+        mode: 'target',
+        activeBlockIndex: 229
+    });
+    const parsedBigCsv = new DOMParser().parseFromString(bigCsvPrev.html, 'text/html');
+    assert(parsedBigCsv.querySelectorAll('tbody tr').length === 200, 'Large CSV preview caps rendered rows to 200');
+    assert(parsedBigCsv.querySelector('tbody tr:first-child td:first-of-type')?.textContent === 'ID', 'Large CSV preview pins header row');
+    assert(parsedBigCsv.querySelector('[data-al-block="229"]') !== null, 'Large CSV preview windows around active block 229 (row 230)');
+    assert(parsedBigCsv.querySelector('.al-sheet-window-note') !== null, 'Large CSV preview displays window note');
+
+    // Large column-mode XLSX windowing (> 200 rows)
+    const bigXZip = new JSZip();
+    const bigShared = ['Key', 'Source', 'Target'];
+    const bigRowsXml = [`<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>`];
+    for (let r = 2; r <= 250; r++) {
+        bigShared.push(`k_${r}`, `Text ${r}`);
+        const kIdx = bigShared.length - 2;
+        const sIdx = bigShared.length - 1;
+        bigRowsXml.push(`<row r="${r}"><c r="A${r}" t="s"><v>${kIdx}</v></c><c r="B${r}" t="s"><v>${sIdx}</v></c></row>`);
+    }
+    bigXZip.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Big" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+    bigXZip.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`);
+    bigXZip.file('xl/sharedStrings.xml', `<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${bigShared.map((t) => `<si><t>${t}</t></si>`).join('')}</sst>`);
+    bigXZip.file('xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${bigRowsXml.join('')}</sheetData></worksheet>`);
+    const bigXGrid = await readXlsxColumnGrid(await bigXZip.generateAsync({ type: 'arraybuffer' }));
+    const bigXEntries = entriesFromXlsxColumns(bigXGrid.sheets, guessColumnRoles(bigXGrid.previewRows));
+    const bigXPrev = await buildPreviewDocument({
+        fileType: 'xlsx',
+        documentBlocks: bigXEntries,
+        state: { xlsxOriginalXml: bigXGrid.originalXml },
+        binaryZip: bigXGrid.zip,
+        mode: 'target',
+        activeBlockIndex: 230
+    });
+    const parsedBigX = new DOMParser().parseFromString(bigXPrev.html, 'text/html');
+    assert(parsedBigX.querySelectorAll('tbody tr').length === 200, 'Large XLSX preview caps rendered rows to 200');
+    assert(parsedBigX.querySelector('tbody tr:first-child td:first-of-type')?.textContent === 'Key', 'Large XLSX preview pins header row');
+    assert(parsedBigX.querySelector('[data-al-block="230"]') !== null, 'Large XLSX preview windows around active block 230');
+    assert(parsedBigX.querySelector('.al-sheet-window-note') !== null, 'Large XLSX preview displays window note');
+
+    // Round-trip export preserves {gold}, <color=#ff0000>, and <b>Espada Solar</b>
+    entries[2].sentenceSegments[0].translation = 'Tráeme {gold} <color=#ff0000>oro</color>, {hero}.';
+    const exportedBlob = await reconstructXlsx(entries, grid.originalXml, grid.zip);
+    const reRead = await readXlsxColumnGrid(await exportedBlob.arrayBuffer());
+    const reEntries = entriesFromXlsxColumns(reRead.sheets, guessColumnRoles(reRead.previewRows));
+    assert(reEntries[2].msgstr === 'Tráeme {gold} <color=#ff0000>oro</color>, {hero}.', 'reconstructXlsx round-trips {gold}, <color=...>, and {hero}');
+    assert(reEntries[3].msgstr === 'Esta <b>Espada Solar</b> brilla.', 'reconstructXlsx round-trips <b> Office formatting tag');
+}
+
+console.log('\npreview — column-mode ODS real worksheet grid (skips 1024 repeated blank cols)');
+{
+    const odsZip = new JSZip();
+    const odsXml = `<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Dialogue">
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>Key</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"><text:p>Source</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"><text:p>Target</text:p></table:table-cell>
+        <table:table-cell table:number-columns-repeated="1024"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>greet</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"><text:p>Hello &lt;b&gt;{hero}&lt;/b&gt;</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"/>
+        <table:table-cell table:number-columns-repeated="1024"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>`;
+    odsZip.file('content.xml', odsXml);
+    const odsGrid = await readOdsColumnGrid(await odsZip.generateAsync({ type: 'arraybuffer' }));
+    const odsEntries = entriesFromOdsColumns(odsGrid.sheets, guessColumnRoles(odsGrid.previewRows));
+    odsEntries[0].sentenceSegments[0].translation = 'Hola <b>{hero}</b>';
+    const odsPrev = await buildPreviewDocument({
+        fileType: 'ods',
+        documentBlocks: odsEntries,
+        state: { odsOriginalXml: odsGrid.originalXml },
+        binaryZip: odsGrid.zip,
+        mode: 'target'
+    });
+    const parsedOds = new DOMParser().parseFromString(odsPrev.html, 'text/html');
+    assert(parsedOds.querySelectorAll('thead th.al-col-head').length === 3, 'ODS preview caps trailing repeated blank cells to 3 real columns');
+    assert(odsPrev.html.includes('<b>{hero}</b>'), 'ODS preview renders bold formatting with {hero}');
+    assert(parsedOds.querySelector('tbody tr:nth-child(2) td:nth-child(4) [data-al-block="0"]') !== null, 'ODS target mode anchors live span in column C');
 }
 
 console.log('\npreview — shortcut registry');

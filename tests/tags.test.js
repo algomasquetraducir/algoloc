@@ -7,6 +7,7 @@ import {
     HTML_TAG_PROFILE,
     XLIFF_TAG_PROFILE,
     OFFICE_TAG_PROFILE,
+    SPREADSHEET_TAG_PROFILE,
     getTagProfileForFormat,
     compileTokenPattern
 } from '../src/core/tags/tagProfiles.js';
@@ -207,6 +208,47 @@ console.log('\nrenderInlineTokens — chip metadata (PO default)');
     assert(html.includes('data-tag-id="name"'), 'var id attr');
     assert(html.includes('data-tag-kind="tag-open"'), 'tag-open kind');
     assert(html.includes('data-tag-id="color"'), 'color tag id');
+}
+
+console.log('\nextractTags — Spreadsheet profile (XLSX / ODS)');
+{
+    assertEqual(getTagProfileForFormat('xlsx'), SPREADSHEET_TAG_PROFILE, 'xlsx resolves SPREADSHEET_TAG_PROFILE');
+    assertEqual(getTagProfileForFormat('ods'), SPREADSHEET_TAG_PROFILE, 'ods resolves SPREADSHEET_TAG_PROFILE');
+    assertEqual(getTagProfileForFormat('docx'), OFFICE_TAG_PROFILE, 'docx stays OFFICE_TAG_PROFILE');
+    assertEqual(getTagProfileForFormat('pptx'), OFFICE_TAG_PROFILE, 'pptx stays OFFICE_TAG_PROFILE');
+    assertEqual(getTagProfileForFormat('odt'), OFFICE_TAG_PROFILE, 'odt stays OFFICE_TAG_PROFILE');
+    assertEqual(getTagProfileForFormat('odp'), OFFICE_TAG_PROFILE, 'odp stays OFFICE_TAG_PROFILE');
+
+    const rich = 'Give {gold} and {{name}} (%1$s, %(count)d) in <b>Sun</b> <color=#ff0000>fire</color><br/>!';
+    const tags = extractTags(rich, SPREADSHEET_TAG_PROFILE);
+    assertEqual(
+        JSON.stringify(tags.map((t) => t.token)),
+        JSON.stringify(['{gold}', '{{name}}', '%1$s', '%(count)d', '<b>', '</b>', '<color=#ff0000>', '</color>', '<br/>']),
+        'spreadsheet profile extracts braces, printf, Office format, and angle tags'
+    );
+    assertEqual(tags[0].kind, 'var', '{gold} is var');
+    assertEqual(tags[0].tagId, 'gold', '{gold} tagId is gold');
+    assertEqual(tags[1].kind, 'var', '{{name}} is var');
+    assertEqual(tags[1].tagId, 'name', '{{name}} tagId is name');
+    assertEqual(tags[2].kind, 'var', '%1$s is var');
+    assertEqual(tags[3].kind, 'var', '%(count)d is var');
+    assertEqual(tags[4].tagClass, 'format', '<b> stays format class');
+    assertEqual(tags[5].tagClass, 'format', '</b> stays format class');
+    assertEqual(tags[6].tagClass, 'structural', '<color=#ff0000> is structural');
+    assertEqual(tags[6].kind, 'tag-open', '<color=#ff0000> is tag-open');
+    assertEqual(tags[7].kind, 'tag-close', '</color> is tag-close');
+    assertEqual(tags[8].kind, 'self-closing', '<br/> is self-closing');
+    assert(SPREADSHEET_TAG_PROFILE.supportsFormatting, 'spreadsheet profile supports B/I/U/sup toolbar');
+    assert(SPREADSHEET_TAG_PROFILE.formattingTags.includes('b'), 'b in spreadsheet formattingTags');
+
+    // Ensure unsafe/translatable patterns are NOT chipped
+    const nonChips = '[Optional] [laughs] 50% off, x < 10 and a < b > c, %sale, {unclosed\nline}';
+    assertEqual(extractTags(nonChips, SPREADSHEET_TAG_PROFILE).length, 0, 'brackets, percentages, math, and multiline braces are NOT chipped');
+
+    // Ensure single-capture-group split safety (no undefined entries)
+    const parts = rich.split(compileTokenPattern(SPREADSHEET_TAG_PROFILE));
+    assert(parts.every((p) => typeof p === 'string'), 'split emits strings only (no undefined inner capture groups)');
+    assertEqual(parts.join(''), rich, 'split rejoins losslessly');
 }
 
 console.log('\ncompileTokenPattern — fresh instances');

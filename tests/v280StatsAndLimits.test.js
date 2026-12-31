@@ -25,6 +25,7 @@ const {
     parseCommentLengthLimit,
     resolveBlockLengthLimit,
     stripMarkupForLimitCount,
+    countVisibleChars,
     evaluateLengthLimit,
     formatCharCountReadout,
     buildLimitTooltipText
@@ -48,7 +49,7 @@ const { flattenBlocksToSegments } = await import('../src/core/projectStore.js');
 const { resolveContextLabel } = await import('../src/core/contextLabel.js');
 const { runQaOnSegment } = await import('../src/core/qaChecks.js');
 const { QA_CHECK_IDS } = await import('../src/core/qaPrefs.js');
-const { HTML_TAG_PROFILE, PO_TAG_PROFILE, OFFICE_TAG_PROFILE } = await import('../src/core/tags/tagProfiles.js');
+const { HTML_TAG_PROFILE, PO_TAG_PROFILE, OFFICE_TAG_PROFILE, SPREADSHEET_TAG_PROFILE } = await import('../src/core/tags/tagProfiles.js');
 
 let passed = 0;
 let failed = 0;
@@ -170,6 +171,12 @@ console.log('\n═══ v2.8.0: Markup stripping, evaluation & formatting ═�
     assertEqual(stripMarkupForLimitCount('Hello <b>{name}</b>!', PO_TAG_PROFILE), 'Hello {name}!', 'PO keeps {name}, strips <b>');
     assertEqual(stripMarkupForLimitCount('Hi %s<br/>Bye', PO_TAG_PROFILE), 'Hi %s\nBye', 'PO keeps %s and turns <br/> into newline');
     assertEqual(stripMarkupForLimitCount('Click <b>here</b>', OFFICE_TAG_PROFILE), 'Click here', 'Office strips <b>');
+    assertEqual(stripMarkupForLimitCount('Bring me {gold} gold and I will forge your sword, {hero}.', SPREADSHEET_TAG_PROFILE).length, 57, 'Spreadsheet keeps {gold} and {hero} counted (57 chars)');
+    assertEqual(stripMarkupForLimitCount('This <b>Sun Sword</b> glows bright in dark caves.', SPREADSHEET_TAG_PROFILE).length, 42, 'Spreadsheet strips <b> and </b> (42 chars)');
+    assertEqual(countVisibleChars('Bring me {gold} gold and I will forge your sword, {hero}.', SPREADSHEET_TAG_PROFILE), 57, 'countVisibleChars keeps {gold} and {hero}');
+    assertEqual(countVisibleChars('This <b>Sun Sword</b> glows bright in dark caves.', SPREADSHEET_TAG_PROFILE), 42, 'countVisibleChars strips <b> and </b>');
+    assertEqual(countVisibleChars('Hello\n', SPREADSHEET_TAG_PROFILE), 5, 'countVisibleChars ignores single trailing newline');
+    assertEqual(countVisibleChars('<a href="https://example.com">Go</a>', HTML_TAG_PROFILE), 2, 'countVisibleChars strips HTML link attributes');
     assertEqual(stripMarkupForLimitCount('<a href="https://x.test">Go</a>', HTML_TAG_PROFILE), 'Go', 'HTML strips <a>');
 
     const ev1 = evaluateLengthLimit('<b>Hello</b> {name}', { maxChars: 15 }, PO_TAG_PROFILE);

@@ -80,7 +80,7 @@ const sourceBox = document.createElement('div');
 sourceBox.className = 'text-box source-readonly';
 const box = document.createElement('div');
 box.className = 'text-box target-editor';
-box.contentEditable = 'true';
+box.setAttribute('contenteditable', 'true');
 row.appendChild(sourceBox);
 row.appendChild(box);
 container.appendChild(row);
@@ -379,6 +379,175 @@ console.log('\neditor session — canonical model the handlers rely on');
         'canonical backspace removes one tag'
     );
     assert(insertNextSourceTagAtCaret(row, box) === true || text().includes('<b>'), 'next-tag helper still inserts');
+}
+
+console.log('\neditor session — copy / cut / paste inline tags (Show spaces ON & OFF)');
+{
+    const { INLINE_CLIPBOARD_MIME, measureCanonicalOffset } = await import('../src/core/inlineTokens.js');
+
+    function makeClipboardEvent(type, initial = {}) {
+        const store = new Map(Object.entries(initial));
+        const ev = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'clipboardData', {
+            value: {
+                getData: (mime) => store.get(mime) || '',
+                setData: (mime, val) => store.set(mime, String(val)),
+                _store: store
+            }
+        });
+        return ev;
+    }
+
+    for (const ss of [false, true]) {
+        global.localStorage.setItem('algoloc_show_spaces', ss ? 'true' : 'false');
+        const label = ss ? 'showSpaces=ON' : 'showSpaces=OFF';
+
+        // 1. measureCanonicalOffset inside a chip text node stops instead of counting tail
+        sourceBox.innerHTML = renderInlineTokens('A <b>Duración</b> Z', profile, { showSpaces: ss });
+        const srcChips = sourceBox.querySelectorAll('.inline-tag');
+        const openChipText = srcChips[0].firstChild;
+        assertEqual(
+            measureCanonicalOffset(sourceBox, openChipText, 0, profile),
+            2,
+            `${label}: boundary at chip text start measures chip start`
+        );
+        assertEqual(
+            measureCanonicalOffset(sourceBox, openChipText, 2, profile),
+            5,
+            `${label}: boundary inside chip text snaps to chip end`
+        );
+
+        // 2. Copy from .source-readonly spanning <b>Duración</b> (including boundary inside chip text)
+        const srcSel = window.getSelection();
+        const srcRange = document.createRange();
+        srcRange.setStart(openChipText, 0);
+        srcRange.setEnd(srcChips[1].firstChild, 4);
+        srcSel.removeAllRanges();
+        srcSel.addRange(srcRange);
+        const srcCopyEv = makeClipboardEvent('copy');
+        sourceBox.dispatchEvent(srcCopyEv);
+        assertEqual(
+            srcCopyEv.clipboardData.getData('text/plain'),
+            '<b>Duración</b>',
+            `${label}: copy from source-readonly exports canonical text/plain`
+        );
+        assertEqual(
+            srcCopyEv.clipboardData.getData(INLINE_CLIPBOARD_MIME),
+            '<b>Duración</b>',
+            `${label}: copy from source-readonly exports INLINE_CLIPBOARD_MIME`
+        );
+
+        // 3. Paste tagged text (external text/plain-only) renders real chips immediately
+        setPlain('Hi ', 3);
+        const extPasteEv = makeClipboardEvent('paste', { 'text/plain': '<b>Duración</b>' });
+        box.dispatchEvent(extPasteEv);
+        assertEqual(text(), 'Hi <b>Duración</b>', `${label}: external text/plain paste preserves tag text`);
+        assertEqual(box.querySelectorAll('.inline-tag').length, 2, `${label}: external text/plain paste renders 2 tag chips immediately`);
+
+        // 4. Paste with INLINE_CLIPBOARD_MIME renders chips and undoes cleanly
+        setPlain('Go ', 3);
+        const intPasteEv = makeClipboardEvent('paste', {
+            'text/plain': '<b>now</b>',
+            [INLINE_CLIPBOARD_MIME]: '<b>now</b>'
+        });
+        box.dispatchEvent(intPasteEv);
+        assertEqual(text(), 'Go <b>now</b>', `${label}: internal MIME paste preserves tags`);
+        assertEqual(box.querySelectorAll('.inline-tag').length, 2, `${label}: internal MIME paste renders tag chips`);
+        key({ key: 'z', code: 'KeyZ', metaKey: true });
+        await tick();
+        await tick();
+        assertEqual(text(), 'Go ', `${label}: undo after tag paste restores prior text`);
+
+        // 5. Paste closing tag next to opener & paste empty pair keeps format pair until blur
+        setPlain('Z<b>', 4);
+        box.dispatchEvent(makeClipboardEvent('paste', { 'text/plain': '</b>' }));
+        assertEqual(text(), 'Z<b></b>', `${label}: pasting </b> next to <b> keeps empty pair`);
+        assertEqual(box.querySelectorAll('.inline-tag').length, 2, `${label}: kept pair renders 2 chips`);
+
+        setPlain('Z', 1);
+        box.dispatchEvent(makeClipboardEvent('paste', { 'text/plain': '<b></b>' }));
+        assertEqual(text(), 'Z<b></b>', `${label}: pasting <b></b> keeps empty pair`);
+
+        // 6. Cut tagged selection puts canonical tags on clipboard and undoes cleanly
+        setPlain('A <b>bold</b> Z', 2);
+        for (let i = 0; i < 6; i += 1) arrow('ArrowRight', { shiftKey: true });
+        const cutEv = makeClipboardEvent('cut');
+        box.dispatchEvent(cutEv);
+        assertEqual(cutEv.clipboardData.getData('text/plain'), '<b>bold</b>', `${label}: cut exports canonical tags`);
+        assertEqual(cutEv.clipboardData.getData(INLINE_CLIPBOARD_MIME), '<b>bold</b>', `${label}: cut exports INLINE_CLIPBOARD_MIME`);
+        assertEqual(text(), 'A  Z', `${label}: cut removes selected tags`);
+        key({ key: 'z', code: 'KeyZ', metaKey: true });
+        await tick();
+        await tick();
+        assertEqual(text(), 'A <b>bold</b> Z', `${label}: undo after tag cut restores tags`);
+
+        // 7. Double-clicking source chip inserts at exact middle cursor position (never at 0)
+        row.dataset.sourcePlain = '<b>Duración</b>';
+        sourceBox.innerHTML = renderInlineTokens(row.dataset.sourcePlain, profile, { showSpaces: ss });
+        const srcOpen = [...sourceBox.querySelectorAll('.inline-tag')].find((c) => c.getAttribute('data-token') === '<b>');
+        const srcClose = [...sourceBox.querySelectorAll('.inline-tag')].find((c) => c.getAttribute('data-token') === '</b>');
+
+        setPlain('Hola mundo', 5);
+        srcOpen.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        srcOpen.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+        assertEqual(text(), 'Hola <b>mundo', `${label}: double-click opener inserts at caret offset 5 (not 0)`);
+        assertEqual(caret().end, 8, `${label}: caret advances right after inserted <b>`);
+
+        srcClose.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        srcClose.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+        assertEqual(text(), 'Hola <b></b>mundo', `${label}: second double-click inserts closer after opener`);
+        assertEqual(caret().end, 8, `${label}: caret sits between empty pair <b>|</b>`);
+
+        // 8. Double-clicking source chip after target blur still uses remembered caret (not 0)
+        setPlain('Hola mundo', 5);
+        box.dispatchEvent(new Event('focusout', { bubbles: true }));
+        window.getSelection()?.removeAllRanges();
+        srcOpen.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+        assertEqual(text(), 'Hola <b>mundo', `${label}: double-click after target blur inserts at remembered offset 5`);
+
+        // 8b. Tab blur moves focus to a sibling button AND leaves a stale selection at 0 — remembered caret offset 5 still wins
+        const tabSiblingBtn = document.createElement('button');
+        tabSiblingBtn.type = 'button';
+        row.appendChild(tabSiblingBtn);
+        setPlain('Hola mundo', 5);
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true }));
+        setCanonicalCaretOffset(box, 0, profile);
+        box.dispatchEvent(new Event('focusout', { bubbles: true }));
+        tabSiblingBtn.focus();
+        srcOpen.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        srcOpen.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+        assertEqual(text(), 'Hola <b>mundo', `${label}: double-click after Tab blur to sibling button inserts at remembered offset 5 (not 0)`);
+        tabSiblingBtn.remove();
+
+        // 9. Copy event dispatched on document.body (non-focusable source selection in Chromium)
+        const srcSelBody = window.getSelection();
+        const srcRangeBody = document.createRange();
+        srcRangeBody.setStart(srcOpen.firstChild, 0);
+        srcRangeBody.setEnd(srcClose.firstChild, 4);
+        srcSelBody.removeAllRanges();
+        srcSelBody.addRange(srcRangeBody);
+        const bodyCopyEv = makeClipboardEvent('copy');
+        document.body.dispatchEvent(bodyCopyEv);
+        assertEqual(
+            bodyCopyEv.clipboardData.getData('text/plain'),
+            '<b>Duración</b>',
+            `${label}: copy on document.body captures canonical source tags`
+        );
+        assertEqual(
+            bodyCopyEv.clipboardData.getData(INLINE_CLIPBOARD_MIME),
+            '<b>Duración</b>',
+            `${label}: copy on document.body sets INLINE_CLIPBOARD_MIME`
+        );
+        setPlain('', 0);
+        box.dispatchEvent(makeClipboardEvent('paste', {
+            'text/plain': bodyCopyEv.clipboardData.getData('text/plain'),
+            [INLINE_CLIPBOARD_MIME]: bodyCopyEv.clipboardData.getData(INLINE_CLIPBOARD_MIME)
+        }));
+        assertEqual(text(), '<b>Duración</b>', `${label}: pasting body-copied source tags preserves tags`);
+        assertEqual(box.querySelectorAll('.inline-tag').length, 2, `${label}: pasted source tags render as 2 chips`);
+    }
+
+    global.localStorage.setItem('algoloc_show_spaces', 'true');
 }
 
 console.log(`\n${'─'.repeat(40)}`);

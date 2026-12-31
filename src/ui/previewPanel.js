@@ -92,6 +92,10 @@ function getPreviewLabels() {
         notes: t('preview_notes_label'),
         chapter: (index) => t('preview_chapter_label', { index }),
         sheet: (index) => t('preview_sheet_label', { index }),
+        sheetWindow: (start, end, total) => t('preview_sheet_window_note', { start, end, total }),
+        cell: t('preview_sheet_cell_col'),
+        source: t('preview_mode_source'),
+        target: t('preview_mode_target'),
         missingImage: t('preview_missing_image')
     };
 }
@@ -226,9 +230,56 @@ function wireIframeInteractions(iframe, role) {
     }
     if (!innerDoc) return;
 
+    innerDoc.addEventListener('mousedown', (event) => {
+        const resizer = event.target?.closest?.('[data-al-resize-col]');
+        if (!resizer) return;
+        const th = resizer.closest('th');
+        const table = th?.closest('table');
+        if (!th || !table) return;
+        event.preventDefault();
+        event.stopPropagation();
+
+        const startTableWidth = Math.round(table.getBoundingClientRect().width);
+        if (table.style.tableLayout !== 'fixed') {
+            const headerCells = Array.from(table.querySelectorAll('thead th'));
+            const measured = headerCells.map((cell) => cell.getBoundingClientRect().width);
+            headerCells.forEach((cell, idx) => {
+                cell.style.width = `${measured[idx]}px`;
+            });
+            table.style.width = `${measured.reduce((sum, w) => sum + w, 0)}px`;
+            table.style.tableLayout = 'fixed';
+        }
+
+        const startX = event.clientX;
+        const startWidth = th.getBoundingClientRect().width;
+        const fixedTableWidth = parseFloat(table.style.width) || startTableWidth;
+        const win = innerDoc.defaultView;
+        resizer.classList.add('is-resizing');
+        innerDoc.body.style.cursor = 'col-resize';
+        innerDoc.body.style.userSelect = 'none';
+
+        const onMove = (moveEvent) => {
+            const nextWidth = Math.max(48, startWidth + (moveEvent.clientX - startX));
+            th.style.width = `${Math.round(nextWidth)}px`;
+            table.style.width = `${Math.round(fixedTableWidth + (nextWidth - startWidth))}px`;
+        };
+        const cleanup = () => {
+            resizer.classList.remove('is-resizing');
+            innerDoc.body.style.cursor = '';
+            innerDoc.body.style.userSelect = '';
+            innerDoc.removeEventListener('mousemove', onMove);
+            innerDoc.removeEventListener('mouseup', cleanup);
+            win?.removeEventListener('blur', cleanup);
+        };
+        innerDoc.addEventListener('mousemove', onMove);
+        innerDoc.addEventListener('mouseup', cleanup);
+        win?.addEventListener('blur', cleanup);
+    });
+
     innerDoc.addEventListener('click', (event) => {
         const target = event.target;
         if (!target || typeof target.closest !== 'function') return;
+        if (target.closest('[data-al-resize-col]')) return;
 
         const segEl = target.closest('[data-al-block]');
         if (!segEl) return;
@@ -374,7 +425,8 @@ export async function renderPreview() {
             sourceLang,
             targetLang,
             onObjectUrl: trackUrl,
-            labels
+            labels,
+            activeBlockIndex
         });
         results.push({ role, res });
     }
@@ -579,6 +631,22 @@ export function syncPreviewActiveSegment(entryIndex, segIndex) {
         currentSectionId = targetSection;
         void renderPreview();
         return;
+    }
+
+    const fileType = getState('currentFileType') || '';
+    if (activeBlockIndex >= 0 && (fileType === 'xlsx' || fileType === 'ods' || fileType === 'csv' || fileType === 'tsv')) {
+        const iframes = getActiveIframes();
+        const foundInFrame = iframes.some(({ iframe }) => {
+            try {
+                return Boolean(iframe.contentDocument?.querySelector(`[data-al-block="${activeBlockIndex}"]`));
+            } catch {
+                return false;
+            }
+        });
+        if (iframes.length > 0 && !foundInFrame) {
+            void renderPreview();
+            return;
+        }
     }
 
     applyActiveHighlightInIframes({ scroll: true });

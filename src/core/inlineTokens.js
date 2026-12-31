@@ -369,7 +369,7 @@ export function renderInlineTokens(text, profile = DEFAULT_TAG_PROFILE, options 
     const resolved = resolveProfile(profile);
     const showSpaces = options.showSpaces ?? getShowSpaces();
     const plain = collapseSpacesAroundTabs(text);
-    return renderChipMode(
+    const html = renderChipMode(
         plain,
         resolved,
         showSpaces,
@@ -377,6 +377,7 @@ export function renderInlineTokens(text, profile = DEFAULT_TAG_PROFILE, options 
         options.chipTitle,
         options.buildChipAriaLabel
     );
+    return plain.endsWith('\n') ? `${html}<br data-caret-tail="1">` : html;
 }
 
 /**
@@ -506,7 +507,10 @@ function normalizeCollapsedCaretBoundary(node, offset) {
 
     const parent = node;
     const children = parent.childNodes;
-    const clamped = Math.max(0, Math.min(offset, children.length));
+    let clamped = Math.max(0, Math.min(offset, children.length));
+    while (clamped > 0 && isSentinelBrNode(children[clamped - 1], parent)) {
+        clamped -= 1;
+    }
     const before = clamped > 0 ? children[clamped - 1] : null;
     const after = clamped < children.length ? children[clamped] : null;
 
@@ -557,6 +561,96 @@ function isVisibleWhitespaceNode(node) {
             || node.classList?.contains('vis-tab')
             || node.classList?.contains('vis-join'))
     );
+}
+
+/**
+ * True for AlgoLoc's zero-canonical-length trailing-newline sentinel `<br data-caret-tail="1">`.
+ * @param {Node|null|undefined} node
+ * @returns {boolean}
+ */
+function isCaretTailBr(node) {
+    return Boolean(
+        node
+        && node.nodeType === Node.ELEMENT_NODE
+        && node.tagName === 'BR'
+        && node.getAttribute?.('data-caret-tail') === '1'
+    );
+}
+
+/**
+ * True when a `<br>` node is a zero-canonical-length visual sentinel rather than real content:
+ * - Any `<br data-caret-tail="1">` anywhere in the editor.
+ * - Any browser-injected trailing placeholder `<br>` directly under `root` followed only by
+ *   empty/ZWSP text nodes or `<br data-caret-tail="1">`.
+ * @param {Node|null|undefined} node
+ * @param {Node|null} [root=null]
+ * @returns {boolean}
+ */
+function isSentinelBrNode(node, root = null) {
+    if (!node || node.nodeType !== Node.ELEMENT_NODE || node.tagName !== 'BR') {
+        return false;
+    }
+    if (isCaretTailBr(node)) return true;
+    if (root && node.parentNode === root) {
+        let next = node.nextSibling;
+        while (next) {
+            if (next.nodeType === Node.TEXT_NODE && stripCaretSinkChars(next.textContent ?? '') === '') {
+                next = next.nextSibling;
+                continue;
+            }
+            if (isCaretTailBr(next)) {
+                next = next.nextSibling;
+                continue;
+            }
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Keeps a single `<br data-caret-tail="1">` at the end of `element` iff canonical `plain` ends
+ * with `\n`, and removes browser-injected bogus trailing `<br>` placeholders.
+ * Safe to call when Show spaces is OFF without rebuilding `innerHTML`.
+ * @param {HTMLElement|null|undefined} element
+ * @param {string} plain
+ */
+export function syncCaretTailSentinel(element, plain) {
+    if (!element || typeof document === 'undefined') return;
+
+    // Remove bare browser-injected trailing sentinel <br> nodes (never mid-text <br>).
+    let cursor = element.lastChild;
+    while (cursor) {
+        const prev = cursor.previousSibling;
+        if (cursor.nodeType === Node.TEXT_NODE && stripCaretSinkChars(cursor.textContent ?? '') === '') {
+            cursor = prev;
+            continue;
+        }
+        if (isSentinelBrNode(cursor, element) && !isCaretTailBr(cursor)) {
+            cursor.remove();
+            cursor = element.lastChild;
+            continue;
+        }
+        break;
+    }
+
+    const tails = [...element.querySelectorAll('br[data-caret-tail="1"]')];
+    const needsTail = String(plain ?? '').endsWith('\n');
+
+    if (!needsTail) {
+        for (const tail of tails) tail.remove();
+        return;
+    }
+
+    if (tails.length === 1 && element.lastChild === tails[0]) {
+        return;
+    }
+
+    for (const tail of tails) tail.remove();
+    const br = document.createElement('br');
+    br.setAttribute('data-caret-tail', '1');
+    element.appendChild(br);
 }
 
 /**
@@ -627,7 +721,9 @@ export function extractPlainTextFromElement(element, profile = DEFAULT_TAG_PROFI
                         output += child.getAttribute('data-close-token') || '';
                     }
                 } else if (child.tagName === 'BR') {
-                    output += '\n';
+                    if (!isSentinelBrNode(child, element)) {
+                        output += '\n';
+                    }
                 } else {
                     output += walk(child);
                 }
@@ -655,9 +751,10 @@ function measureVisibleWhitespaceCanonicalLength(node) {
  * Canonical plain length of one DOM subtree (full node, not a boundary).
  * @param {Node} node
  * @param {import('./tags/tagProfiles.js').TagProfile} profile
+ * @param {Node|null} [root=null]
  * @returns {number}
  */
-function measureSubtreeCanonicalLength(node, profile) {
+function measureSubtreeCanonicalLength(node, profile, root = null) {
     if (node.nodeType === Node.TEXT_NODE) {
         return stripCaretSinkChars(node.textContent ?? '').length;
     }
@@ -675,19 +772,19 @@ function measureSubtreeCanonicalLength(node, profile) {
     if (isInlineFormatNode(node)) {
         let len = (node.getAttribute('data-open-token') || '').length;
         node.childNodes.forEach((child) => {
-            len += measureSubtreeCanonicalLength(child, profile);
+            len += measureSubtreeCanonicalLength(child, profile, root);
         });
         len += (node.getAttribute('data-close-token') || '').length;
         return len;
     }
 
     if (node.tagName === 'BR') {
-        return 1;
+        return isSentinelBrNode(node, root) ? 0 : 1;
     }
 
     let len = 0;
     node.childNodes.forEach((child) => {
-        len += measureSubtreeCanonicalLength(child, profile);
+        len += measureSubtreeCanonicalLength(child, profile, root);
     });
     return len;
 }
@@ -706,7 +803,7 @@ export function measureCanonicalOffset(root, boundaryNode, boundaryOffset, profi
         const children = root.childNodes;
         const limit = Math.min(boundaryOffset, children.length);
         for (let i = 0; i < limit; i += 1) {
-            count += measureSubtreeCanonicalLength(children[i], profile);
+            count += measureSubtreeCanonicalLength(children[i], profile, root);
         }
         return count;
     }
@@ -755,13 +852,21 @@ export function measureCanonicalOffset(root, boundaryNode, boundaryOffset, profi
                 }
                 count += measureVisibleWhitespaceCanonicalLength(node);
             } else if (isInlineChipNode(node)) {
-                count += (node.getAttribute('data-token') || node.textContent || '').length;
+                const tokenLen = (node.getAttribute('data-token') || node.textContent || '').length;
+                if (node.contains(boundaryNode) && boundaryNode !== node) {
+                    if (boundaryOffset > 0) count += tokenLen;
+                    done = true;
+                    return;
+                }
+                count += tokenLen;
             } else if (isInlineFormatNode(node)) {
                 count += (node.getAttribute('data-open-token') || '').length;
                 node.childNodes.forEach((child) => walk(child));
                 count += (node.getAttribute('data-close-token') || '').length;
             } else if (node.tagName === 'BR') {
-                count += 1;
+                if (!isSentinelBrNode(node, root)) {
+                    count += 1;
+                }
             } else {
                 node.childNodes.forEach((child) => walk(child));
             }
@@ -950,6 +1055,7 @@ export function setCanonicalCaretOffset(element, offset, profile = DEFAULT_TAG_P
         }
 
         if (node.tagName === 'BR') {
+            if (isSentinelBrNode(node, element)) return;
             if (remaining <= 0) {
                 targetNode = node.parentNode;
                 targetOffset = node.parentNode ? Array.prototype.indexOf.call(node.parentNode.childNodes, node) : 0;
@@ -966,6 +1072,10 @@ export function setCanonicalCaretOffset(element, offset, profile = DEFAULT_TAG_P
 
     let boundaryNode = targetNode;
     let boundaryOffset = targetOffset;
+    if (!boundaryNode && isSentinelBrNode(element.lastChild, element)) {
+        boundaryNode = element;
+        boundaryOffset = Math.max(0, element.childNodes.length - 1);
+    }
     if (boundaryNode) {
         const normalized = normalizeCollapsedCaretBoundary(boundaryNode, boundaryOffset);
         boundaryNode = normalized.node;
@@ -1040,7 +1150,7 @@ function findChipInteriorAtOffset(root, targetOffset, profile) {
         }
 
         if (node.tagName === 'BR') {
-            pos += 1;
+            if (!isSentinelBrNode(node, root)) pos += 1;
             return;
         }
 
@@ -1277,6 +1387,7 @@ function locateCanonicalOffset(element, targetOffset, profile) {
         }
 
         if (node.tagName === 'BR') {
+            if (isSentinelBrNode(node, element)) return;
             if (remaining <= 0) {
                 targetNode = node.parentNode;
                 targetNodeOffset = node.parentNode ? Array.prototype.indexOf.call(node.parentNode.childNodes, node) : 0;
@@ -1293,6 +1404,10 @@ function locateCanonicalOffset(element, targetOffset, profile) {
 
     if (targetNode) {
         return { node: targetNode, offset: targetNodeOffset };
+    }
+
+    if (isSentinelBrNode(element.lastChild, element)) {
+        return { node: element, offset: Math.max(0, element.childNodes.length - 1) };
     }
 
     return { node: element, offset: element.childNodes.length };
@@ -1395,9 +1510,21 @@ export function getCanonicalOffsetClientRect(element, offset, profile = DEFAULT_
     range.setStart(bound.node, bound.offset);
     range.collapse(true);
 
+    const atTrailingNewlineSentinel = bound.node.nodeType === Node.TEXT_NODE
+        && bound.offset === (bound.node.textContent ?? '').length
+        && (bound.node.textContent ?? '').endsWith('\n')
+        && isSentinelBrNode(bound.node.nextSibling, element);
+
     if (typeof range.getClientRects === 'function') {
         const rects = range.getClientRects();
-        if (rects.length > 0) return rects[0];
+        if (rects.length > 0 && (!atTrailingNewlineSentinel || rects[0].height > 0)) {
+            return rects[0];
+        }
+    }
+
+    if (atTrailingNewlineSentinel && typeof bound.node.nextSibling.getBoundingClientRect === 'function') {
+        const sentinelRect = bound.node.nextSibling.getBoundingClientRect();
+        if (sentinelRect.width || sentinelRect.height) return sentinelRect;
     }
 
     if (typeof range.getBoundingClientRect === 'function') {
@@ -2038,7 +2165,7 @@ export function getChipCanonicalOffset(chip, element, profile = DEFAULT_TAG_PROF
                 node.childNodes.forEach((child) => walk(child));
                 offset += (node.getAttribute('data-close-token') || '').length;
             } else if (node.tagName === 'BR') {
-                offset += 1;
+                if (!isSentinelBrNode(node, element)) offset += 1;
             } else {
                 node.childNodes.forEach((child) => walk(child));
             }
@@ -2115,7 +2242,10 @@ export function refreshInlineTokensInElement(element, profile = DEFAULT_TAG_PROF
         || plain.includes('<')
         || showSpaces;
 
-    if (!needsRerender) return;
+    if (!needsRerender) {
+        syncCaretTailSentinel(element, plain);
+        return;
+    }
 
     element.innerHTML = renderInlineTokens(plain, resolved, options);
 }

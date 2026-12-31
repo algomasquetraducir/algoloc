@@ -18,6 +18,7 @@ const SYSTEM_PROMPT = [
     'Rules:',
     '- Write raw JavaScript RegExp syntax on the FIND line (single backslashes like \\d, \\b, \\s, NO JSON escaping, NO surrounding /.../ slashes).',
     '- Use $1, $2, etc. (numbered capture groups, not named groups or $0) in REPLACE.',
+    '- Make sure REPLACE actually transforms the matched text (never return a no-op like REPLACE: $1 that leaves the match unchanged).',
     '- When replacing paired delimiters like quotes, match the whole pair with a capture group, e.g. FIND: "([^"]+)" and REPLACE: «$1».',
     '- Use CASE: sensitive only if the request explicitly requires matching case; otherwise CASE: insensitive.',
     '- Never match HTML/XML tags or placeholders like {name} or %s.',

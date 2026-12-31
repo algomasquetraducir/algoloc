@@ -226,7 +226,12 @@ function maskWithSourceMap(text, placeholderMap, profile) {
  * @returns {boolean}
  */
 export function shouldUseLiteralTagsByDefault(profile, tokens) {
-    return profile?.id === 'office' && Array.isArray(tokens) && tokens.length > 0;
+    if (!Array.isArray(tokens) || tokens.length === 0) return false;
+    if (profile?.id === 'office') return true;
+    if (profile?.id === 'spreadsheet') {
+        return tokens.every((tok) => /^<\/?(?:b|i|u|sup)>$/.test(tok));
+    }
+    return false;
 }
 
 /** Curated English language names for SalamandraTA v3 ChatML prompts. */
