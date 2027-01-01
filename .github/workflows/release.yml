@@ -153,6 +153,16 @@ jobs:
             local remote_path="$2"
             local max_time="$3"
             local create_dirs="$4"
+            local remote_dir remote_base tmp_base tmp_remote
+            remote_dir="$(dirname "$remote_path")"
+            remote_base="$(basename "$remote_path")"
+            tmp_base=".deploy-tmp-${remote_base}"
+            if [ "$remote_dir" = "." ]; then
+              tmp_remote="$tmp_base"
+            else
+              tmp_remote="${remote_dir}/${tmp_base}"
+            fi
+
             local rc=0
             local -a extra_args=()
             if [ "$create_dirs" = "1" ]; then
@@ -164,7 +174,9 @@ jobs:
               --resolve "${TLS_HOST}:21:${SERVER_IP}" \
               --config "$CURL_CFG" \
               -T "$local_path" \
-              "ftp://${TLS_HOST}/${remote_path}" 2>"$CURL_ERR" || rc=$?
+              -Q "-RNFR ${tmp_base}" \
+              -Q "-RNTO ${remote_base}" \
+              "ftp://${TLS_HOST}/${tmp_remote}" 2>"$CURL_ERR" || rc=$?
 
             if [ "$rc" -ne 0 ]; then
               SERVER_IP="$SERVER_IP" python3 - <<'PY' "$CURL_ERR" >&2
@@ -186,7 +198,7 @@ jobs:
               ) if s
           ]
           keep_re = re.compile(
-              r"^(?:< \d{3}\b|> (?:AUTH|PBSZ|PROT|PWD|CWD|MKD|TYPE|PASV|EPSV|STOR|DELE|SIZE|QUIT)\b|curl:)"
+              r"^(?:< \d{3}\b|> (?:AUTH|PBSZ|PROT|PWD|CWD|MKD|TYPE|PASV|EPSV|STOR|RNFR|RNTO|DELE|SIZE|QUIT)\b|curl:)"
           )
           for line in text.splitlines():
               if not keep_re.match(line):
