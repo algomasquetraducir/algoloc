@@ -124,7 +124,7 @@ msgstr "Figtree y Fraunces (SIL Open Font License 1.1): tipografía."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v2.8.2"
+msgstr "v2.9.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -2391,11 +2391,6 @@ msgstr "Columna de destino"
 msgctxt "sheet_column_open"
 msgid "Open"
 msgstr "Abrir"
-
-#. Spreadsheet column picker dialog: label or message.
-msgctxt "sheet_column_same"
-msgid "Source and target are the same column."
-msgstr "Origen y destino son la misma columna."
 
 #. Spreadsheet column picker dialog: label or message.
 msgctxt "sheet_column_empty"
@@ -6221,13 +6216,18 @@ msgstr "Ninguna"
 
 #. Helper note under optional limit selectors in the spreadsheet setup dialog.
 msgctxt "sheet_column_limit_hint"
-msgid "Optional. Supports numbers (40) or chars × lines (40x2)."
-msgstr "Opcional. Admite números (40) o caracteres × líneas (40x2)."
+msgid "Supports numbers (40) or chars × lines (40x2)."
+msgstr "Admite números (40) o caracteres × líneas (40x2)."
 
 #. Summary toggle for the collapsible optional columns section in the spreadsheet setup dialog.
 msgctxt "sheet_column_limits_toggle"
 msgid "Optional columns (limits, context)"
 msgstr "Columnas opcionales (límites, contexto)"
+
+#. Role option for a stable string identifier column in the spreadsheet setup modal.
+msgctxt "sheet_column_key"
+msgid "String ID"
+msgstr "ID de cadena"
 
 #. Optional column dropdown label for client or developer notes in the spreadsheet setup dialog.
 msgctxt "sheet_column_context"
@@ -6317,3 +6317,163 @@ msgstr[1] "{done} / {total} segmentos"
 msgctxt "stats_open_tooltip_live"
 msgid "{wordsLeft} · {segments} · Click for statistics"
 msgstr "{wordsLeft} · {segments} · Haz clic para ver estadísticas"
+
+
+#. Toast shown when jumping to a QA or preview segment clears an active editor filter. Keep {num}.
+msgctxt "editor_nav_filter_cleared"
+msgid "Filter cleared to show segment {num}."
+msgstr "Se ha borrado el filtro para mostrar el segmento {num}."
+
+#. Short muted tag appended to hidden spreadsheet sheets or hidden columns.
+msgctxt "sheet_hidden_tag"
+msgid "hidden"
+msgstr "oculta"
+
+#. Label for the sheet selector inside the spreadsheet setup modal.
+msgctxt "sheet_column_preview_sheet"
+msgid "Preview sheet"
+msgstr "Vista previa de la hoja"
+
+#. Checkbox in spreadsheet setup modal opting in to translating hidden sheets. Keep {count}.
+msgctxt "sheet_column_include_hidden"
+msgid "Include hidden sheet ({count})"
+msgid_plural "Include hidden sheets ({count})"
+msgstr[0] "Incluir hoja oculta ({count})"
+msgstr[1] "Incluir hojas ocultas ({count})"
+
+#. Role option in a spreadsheet column header dropdown leaving that column untouched.
+msgctxt "sheet_column_role_skip"
+msgid "Skip"
+msgstr "Omitir"
+
+#. Accessible label for the per-column role dropdown inside the spreadsheet setup modal. Keep {col}.
+msgctxt "sheet_column_role_picker_aria"
+msgid "Role for column {col}"
+msgstr "Función de la columna {col}"
+
+#. Short prompt shown inside the Source or Target summary chip when unassigned.
+msgctxt "sheet_column_choose_missing"
+msgid "Choose a column"
+msgstr "Elige una columna"
+
+#. Quiet footer notice shown when Source or Target is unassigned in the spreadsheet setup modal.
+msgctxt "sheet_column_missing_roles"
+msgid "Select both a source and a target column."
+msgstr "Selecciona una columna de origen y otra de destino."
+
+#. Footer summary showing how many non-empty segments will be imported from the spreadsheet. Keep {count}.
+msgctxt "sheet_column_footer_segments"
+msgid "{count} segment to import"
+msgid_plural "{count} segments to import"
+msgstr[0] "{count} segmento para importar"
+msgstr[1] "{count} segmentos para importar"
+
+#. Footer summary showing how many segments will be imported across multiple sheets. Keep {count} and {sheets}.
+msgctxt "sheet_column_footer_segments_sheets"
+msgid "{count} segment across {sheets} sheets"
+msgid_plural "{count} segments across {sheets} sheets"
+msgstr[0] "{count} segmento en {sheets} hojas"
+msgstr[1] "{count} segmentos en {sheets} hojas"
+
+#. Footer summary suffix showing how many rows in the target column already have text. Keep {count}.
+msgctxt "sheet_column_footer_translated"
+msgid "{count} translated"
+msgid_plural "{count} translated"
+msgstr[0] "{count} traducido"
+msgstr[1] "{count} traducidos"
+
+#. Footer summary suffix noting how many hidden sheets are skipped by default. Keep {count}.
+msgctxt "sheet_column_footer_hidden_skipped"
+msgid "{count} hidden sheet skipped"
+msgid_plural "{count} hidden sheets skipped"
+msgstr[0] "{count} hoja oculta omitida"
+msgstr[1] "{count} hojas ocultas omitidas"
+
+#. Short role pill labeling the assigned source column in the all-columns preview grid.
+msgctxt "sheet_column_role_source"
+msgid "Source"
+msgstr "Origen"
+
+#. Short role pill labeling the assigned target column in the all-columns preview grid.
+msgctxt "sheet_column_role_target"
+msgid "Target"
+msgstr "Destino"
+
+#. Quiet note below the all-columns mini-grid when a sheet has more than 30 columns. Keep {count}.
+msgctxt "sheet_column_more_cols"
+msgid "And {count} more column not shown in this preview."
+msgid_plural "And {count} more columns not shown in this preview."
+msgstr[0] "Y {count} columna más no se muestra en esta vista previa."
+msgstr[1] "Y {count} columnas más no se muestran en esta vista previa."
+
+#. Accessible label and tooltip for the hover-only column hide button in Live Preview. Keep {col}.
+msgctxt "preview_hide_column_aria"
+msgid "Hide column {col}"
+msgstr "Ocultar columna {col}"
+
+#. Quiet link in the Live Preview status strip restoring hidden spreadsheet columns.
+msgctxt "preview_show_all_columns"
+msgid "Show all columns"
+msgstr "Mostrar todas las columnas"
+
+#. Tooltip and accessible label for the Live Preview toolbar eye icon that restores hidden spreadsheet columns. Keep {count}.
+msgctxt "preview_show_all_cols_count"
+msgid "Show all columns ({count} hidden)"
+msgid_plural "Show all columns ({count} hidden)"
+msgstr[0] "Mostrar todas las columnas ({count} oculta)"
+msgstr[1] "Mostrar todas las columnas ({count} ocultas)"
+
+#. Loading overlay message shown while cancelling an in-progress large-file load.
+msgctxt "loading_cancelling"
+msgid "Cancelling…"
+msgstr "Cancelando…"
+
+#. Loading overlay detail line while reading XLSX worksheets. Keep {current} and {total}.
+msgctxt "loading_reading_sheet"
+msgid "Reading sheet {current} of {total}…"
+msgstr "Leyendo hoja {current} de {total}…"
+
+#. Loading overlay detail line while parsing large XML translation units. Keep {current} and {total}.
+msgctxt "loading_parsing_units"
+msgid "Parsing {current} of {total} units…"
+msgstr "Analizando {current} de {total} unidades…"
+
+#. Loading overlay detail line while segmenting large files. Keep {current} and {total}.
+msgctxt "loading_preparing_segments"
+msgid "Preparing {current} of {total} entries…"
+msgstr "Preparando {current} de {total} entradas…"
+
+#. Loading overlay detail line while loading segments into local storage in chunks. Keep {current} and {total}.
+msgctxt "loading_saving_segments"
+msgid "Loading {current} of {total} segments…"
+msgstr "Cargando {current} de {total} segmentos…"
+
+#. Tailored hint shown when a user drops a legacy binary .xls workbook.
+msgctxt "editor_drop_legacy_xls"
+msgid "Legacy .xls files are not supported. Save it as .xlsx, .ods, or .csv in Excel or LibreOffice Calc, then open it here."
+msgstr "Los archivos .xls antiguos no son compatibles. Guárdalo como .xlsx, .ods o .csv en Excel o LibreOffice Calc y ábrelo aquí."
+
+#. Tailored hint shown when a user drops a legacy binary .doc document.
+msgctxt "editor_drop_legacy_doc"
+msgid "Legacy .doc files are not supported. Save it as .docx or .odt in Word or LibreOffice Writer, then open it here."
+msgstr "Los archivos .doc antiguos no son compatibles. Guárdalo como .docx o .odt en Word o LibreOffice Writer y ábrelo aquí."
+
+#. Tailored hint shown when a user drops a proprietary Trados .sdltm memory.
+msgctxt "editor_drop_legacy_sdltm"
+msgid "Proprietary .sdltm memories cannot be read directly. Export it as .tmx from Trados Studio, then import it in the TM panel."
+msgstr "Las memorias .sdltm propias de Trados no se pueden leer directamente. Expórtala como .tmx desde Trados Studio e impórtala en el panel de MT."
+
+#. Tailored hint shown when a user drops a legacy Trados TagEditor .ttx file.
+msgctxt "editor_drop_legacy_ttx"
+msgid "Legacy .ttx files are not supported. Convert or export it as .sdlxliff or .xliff first."
+msgstr "Los archivos .ttx antiguos no son compatibles. Conviértelo o expórtalo primero como .sdlxliff o .xliff."
+
+#. Tailored hint shown when a user drops a legacy binary .ppt presentation.
+msgctxt "editor_drop_legacy_ppt"
+msgid "Legacy .ppt files are not supported. Save it as .pptx or .odp first, then open it here."
+msgstr "Los archivos .ppt antiguos no son compatibles. Guárdalo primero como .pptx o .odp y ábrelo aquí."
+
+#. Tailored hint shown when a user drops an .rtf document.
+msgctxt "editor_drop_legacy_rtf"
+msgid "Rich Text (.rtf) files are not supported yet. Save it as .docx or .odt first, then open it here."
+msgstr "Los archivos de texto enriquecido (.rtf) aún no son compatibles. Guárdalo primero como .docx o .odt y ábrelo aquí."

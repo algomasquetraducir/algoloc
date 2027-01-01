@@ -542,6 +542,36 @@ export function applySentenceSegmentation(blocks, options = {}) {
 }
 
 /**
+ * Chunked async sentence segmentation for large files with progress + cancellation.
+ * @param {Array<object>} blocks
+ * @param {{ sourceLang?: string, targetLang?: string }} [options]
+ * @param {{ signal?: AbortSignal, onProgress?: (info: { phase: string, current: number, total: number }) => void, chunkSize?: number }} [control]
+ * @returns {Promise<Array<object>>}
+ */
+export async function applySentenceSegmentationAsync(blocks, options = {}, control = {}) {
+    if (!Array.isArray(blocks)) return blocks;
+    const { signal, onProgress, chunkSize = 1000 } = control || {};
+    const defaults = getDefaultLangPair();
+    const sourceLang = options.sourceLang || defaults.sourceLang;
+    const targetLang = options.targetLang || defaults.targetLang;
+    const total = blocks.length;
+
+    for (let i = 0; i < total; i++) {
+        if (i > 0 && i % chunkSize === 0) {
+            if (onProgress) onProgress({ phase: 'segment', current: i, total });
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            if (signal?.aborted) {
+                const err = new Error('Operation cancelled');
+                err.name = 'AbortError';
+                throw err;
+            }
+        }
+        normalizeBlockSegments(blocks[i], sourceLang, targetLang);
+    }
+    return blocks;
+}
+
+/**
  * Joins segment originals back into the block source string (round-trip check helper).
  * @param {Array<{ original: string }>} segments
  * @returns {string}

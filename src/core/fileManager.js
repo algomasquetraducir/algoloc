@@ -12,7 +12,8 @@ import { parseTxtContent, reconstructTxt } from './parsers/txt.js';
 import { parseOdpContent, reconstructOdp } from './parsers/odp.js';
 import { parsePptxContent, reconstructPptx } from './parsers/pptx.js';
 import { parseXliffContent, reconstructXliff } from './parsers/xliff.js';
-import { isXliff2Content, parseXliff2Content, reconstructXliff2 } from './parsers/xliff2.js';
+import { isXliff2Content, parseXliff2Content, parseXliff2ContentAsync, reconstructXliff2 } from './parsers/xliff2.js';
+import { parseXliffBaseAsync } from './parsers/_xliffBase.js';
 import { parseCsvContent, reconstructCsv } from './parsers/csv.js';
 import { parseTsvContent, parseTsvGrid, reconstructTsv } from './parsers/tsv.js';
 import { parseCsvGrid, needsColumnSetup, buildColumnEntries } from './spreadsheetColumns.js';
@@ -39,8 +40,9 @@ import { parseMdContent, reconstructMd } from './parsers/md.js';
 import { parseIdmlContent, reconstructIdml, reconstructIdmlZip } from './parsers/idml.js';
 import { parseDitaContent, parseDitamapContent, reconstructDita } from './parsers/dita.js';
 import { parseEpubContent, reconstructEpub } from './parsers/epub.js';
-import { applySentenceSegmentation } from './segmentation.js';
+import { applySentenceSegmentation, applySentenceSegmentationAsync } from './segmentation.js';
 import { getPendingLoadLangPair } from './pendingLoadLangs.js';
+import { getDefaultLangPair } from './langDefaults.js';
 import { isValidAlgolocZipBytes } from './algolocSchema.js';
 import { commitLoadedDocument, persistSegmentFieldsFromDocumentBlocks, setPendingSourceBlob, saveProjectWorkingCopy, isResumableProject, syncDocumentBlocksFromDexie } from './projectStore.js';
 import { applyFormatState } from './formatState.js';
@@ -64,27 +66,56 @@ import {
  * @param {{ sourceLang?: string, targetLang?: string }} [langOptions]
  * @returns {Array<object>}
  */
+const CHUNKED_XML_BYTES = 512 * 1024;
+
+let activeLoadGen = 0;
+/** @type {(() => void) | null} */
+let activeCancelHandler = null;
+
+function isAbortError(error) {
+    return error?.name === 'AbortError';
+}
+
 /**
  * Column setup sits on top of the page, so the loading veil has to step aside.
  * @param {string[][]} rows
- * @param {number} [sheetCount]
- * @returns {Promise<{ sourceCol: number, targetCol: number, headerRow: boolean } | null>}
+ * @param {number|object} [sheetCountOrOpts]
+ * @returns {Promise<{ sourceCol: number, targetCol: number, headerRow: boolean, includeHiddenSheets?: boolean } | null>}
  */
-async function chooseSpreadsheetColumns(rows, sheetCount = 1) {
+async function chooseSpreadsheetColumns(rows, sheetCountOrOpts = 1) {
     hideLoadingOverlay();
-    const choice = await askSpreadsheetColumns(rows, { sheetCount });
-    if (choice) showLoadingOverlay(t('loading_file'));
+    const pending = getPendingLoadLangPair();
+    const defaults = getDefaultLangPair();
+    const opts = typeof sheetCountOrOpts === 'object' && sheetCountOrOpts !== null
+        ? {
+            sourceLang: pending.sourceLang || defaults.sourceLang,
+            targetLang: pending.targetLang || defaults.targetLang,
+            ...sheetCountOrOpts
+        }
+        : {
+            sheetCount: sheetCountOrOpts || 1,
+            sourceLang: pending.sourceLang || defaults.sourceLang,
+            targetLang: pending.targetLang || defaults.targetLang
+        };
+    const choice = await askSpreadsheetColumns(rows, opts);
+    if (choice) {
+        showLoadingOverlay(t('loading_file'), { onCancel: activeCancelHandler || undefined });
+    }
     return choice;
 }
 
 /**
  * @param {ArrayBuffer} arrayBuffer
+ * @param {{ signal?: AbortSignal, onProgress?: (info: { phase: string, current: number, total: number }) => void }} [options]
  * @returns {Promise<{ entries: Array<object>, zip: import('jszip'), originalXml: string, inlineData: object } | null>}
  */
-async function prepareXlsxBuffer(arrayBuffer) {
-    const grid = await readXlsxColumnGrid(arrayBuffer);
+async function prepareXlsxBuffer(arrayBuffer, options = {}) {
+    const grid = await readXlsxColumnGrid(arrayBuffer, options);
     if (grid.needsSetup) {
-        const choice = await chooseSpreadsheetColumns(grid.previewRows, grid.sheetCount);
+        const choice = await chooseSpreadsheetColumns(grid.previewRows, {
+            sheetCount: grid.sheetCount,
+            sheets: grid.sheets
+        });
         if (!choice) return null;
         return {
             entries: entriesFromXlsxColumns(grid.sheets, choice),
@@ -109,7 +140,10 @@ async function prepareXlsxBuffer(arrayBuffer) {
 async function prepareOdsBuffer(arrayBuffer) {
     const grid = await readOdsColumnGrid(arrayBuffer);
     if (grid.needsSetup) {
-        const choice = await chooseSpreadsheetColumns(grid.previewRows, grid.sheetCount);
+        const choice = await chooseSpreadsheetColumns(grid.previewRows, {
+            sheetCount: grid.sheetCount,
+            sheets: grid.sheets
+        });
         if (!choice) return null;
         return {
             entries: entriesFromOdsColumns(grid.sheets, choice),
@@ -134,12 +168,22 @@ function prepareLoadedEntries(entries, langOptions = {}) {
     return entries;
 }
 
+async function prepareLoadedEntriesAsync(entries, langOptions = {}, control = {}) {
+    const pending = getPendingLoadLangPair();
+    await applySentenceSegmentationAsync(entries, {
+        sourceLang: langOptions.sourceLang || pending.sourceLang,
+        targetLang: langOptions.targetLang || pending.targetLang
+    }, control);
+    return entries;
+}
+
 /**
  * Persists loaded blocks to Dexie and reveals the editor workspace.
+ * @param {{ signal?: AbortSignal, onProgress?: (info: { phase: string, current: number, total: number }) => void }} [options]
  * @returns {Promise<number|null>} Dexie project id when committed
  */
-async function finalizeDocumentLoad() {
-    const projectId = await commitLoadedDocument();
+async function finalizeDocumentLoad(options = {}) {
+    const projectId = await commitLoadedDocument(options);
     if (!projectId) return null;
 
     await onEditorProjectReady();
@@ -388,19 +432,56 @@ export async function confirmReplaceOpenProject() {
     return true;
 }
 
-export function showLoadingOverlay(message) {
+export function showLoadingOverlay(message, options = {}) {
     const loadingMessage = document.getElementById('loadingMessage');
+    const loadingDetail = document.getElementById('loadingDetail');
+    const loadingCancelBtn = document.getElementById('loadingCancelBtn');
     const loadingOverlay = document.getElementById('loadingOverlay');
-    if (loadingMessage && loadingOverlay) {
-        loadingMessage.textContent = message;
-        loadingOverlay.classList.remove('hidden');
+    if (loadingMessage) loadingMessage.textContent = message;
+    if (loadingDetail) {
+        const detail = String(options?.detail || '');
+        loadingDetail.textContent = detail;
+        loadingDetail.classList.toggle('is-hidden', !detail);
+    }
+    if (loadingCancelBtn instanceof HTMLButtonElement) {
+        const onCancel = typeof options?.onCancel === 'function' ? options.onCancel : null;
+        loadingCancelBtn.classList.toggle('is-hidden', !onCancel);
+        loadingCancelBtn.disabled = false;
+        loadingCancelBtn.onclick = onCancel
+            ? () => {
+                loadingCancelBtn.disabled = true;
+                updateLoadingOverlay(t('loading_cancelling'), '');
+                onCancel();
+            }
+            : null;
+    }
+    if (loadingOverlay) loadingOverlay.classList.remove('hidden');
+}
+
+export function updateLoadingOverlay(message, detail = '') {
+    const loadingMessage = document.getElementById('loadingMessage');
+    const loadingDetail = document.getElementById('loadingDetail');
+    if (loadingMessage && message) loadingMessage.textContent = message;
+    if (loadingDetail) {
+        const text = String(detail || '');
+        loadingDetail.textContent = text;
+        loadingDetail.classList.toggle('is-hidden', !text);
     }
 }
 
 export function hideLoadingOverlay() {
     const loadingOverlay = document.getElementById('loadingOverlay');
-    if (loadingOverlay) {
-        loadingOverlay.classList.add('hidden');
+    const loadingDetail = document.getElementById('loadingDetail');
+    const loadingCancelBtn = document.getElementById('loadingCancelBtn');
+    if (loadingOverlay) loadingOverlay.classList.add('hidden');
+    if (loadingDetail) {
+        loadingDetail.textContent = '';
+        loadingDetail.classList.add('is-hidden');
+    }
+    if (loadingCancelBtn instanceof HTMLButtonElement) {
+        loadingCancelBtn.classList.add('is-hidden');
+        loadingCancelBtn.disabled = false;
+        loadingCancelBtn.onclick = null;
     }
 }
 
@@ -506,6 +587,36 @@ export async function loadFile(file) {
 
     if (!(await confirmReplaceOpenProject())) return;
 
+    const loadGen = ++activeLoadGen;
+    const abortController = new AbortController();
+    const { signal } = abortController;
+    activeCancelHandler = () => abortController.abort();
+
+    const onProgress = (info) => {
+        if (loadGen !== activeLoadGen || signal.aborted) return;
+        if (info.phase === 'sheet') {
+            updateLoadingOverlay(
+                t('loading_file'),
+                t('loading_reading_sheet', { current: info.current, total: info.total })
+            );
+        } else if (info.phase === 'parse') {
+            updateLoadingOverlay(
+                t('loading_file'),
+                t('loading_parsing_units', { current: info.current.toLocaleString(), total: info.total.toLocaleString() })
+            );
+        } else if (info.phase === 'segment') {
+            updateLoadingOverlay(
+                t('loading_file'),
+                t('loading_preparing_segments', { current: info.current.toLocaleString(), total: info.total.toLocaleString() })
+            );
+        } else if (info.phase === 'save') {
+            updateLoadingOverlay(
+                t('loading_file'),
+                t('loading_saving_segments', { current: info.current.toLocaleString(), total: info.total.toLocaleString() })
+            );
+        }
+    };
+
     setPendingSourceBlob(file);
     const priorProjectId = getState('currentProjectId');
     resetBinaryFileState();
@@ -513,7 +624,13 @@ export async function loadFile(file) {
 
     await flashDropZoneAccept();
 
-    showLoadingOverlay(t('loading_file'));
+    showLoadingOverlay(t('loading_file'), { onCancel: activeCancelHandler });
+    // Yield one paint frame so the spinning loader and Cancel button render before heavy synchronous DOMParser work.
+    await new Promise((resolve) => (
+        typeof requestAnimationFrame === 'function'
+            ? requestAnimationFrame(() => setTimeout(resolve, 0))
+            : setTimeout(resolve, 0)
+    ));
     let loadCommitted = false;
     try {
         if (type === 'po' || type === 'json' || type === 'html' || type === 'xliff' || type === 'csv' || type === 'tsv' || type === 'properties' || type === 'resx' || type === 'wxl' || type === 'arb' || type === 'ts' || type === 'android_xml' || type === 'xcstrings' || type === 'strings' || type === 'yaml' || type === 'ini' || type === 'lng' || type === 'toml' || type === 'ftl' || type === 'sdlxliff' || type === 'mxliff' || type === 'mqxliff' || type === 'md' || type === 'idml' || type === 'dita' || type === 'ditamap' || type === 'txt') {
@@ -530,12 +647,16 @@ export async function loadFile(file) {
                 setState({ documentBlocks: entries, currentFileType: 'html', currentFileName: file.name, currentRawHtml: content, htmlNodeMap, htmlDoc: doc, xliffSourceLang: '', xliffTargetLang: '', xliffOriginalXml: '', rawSourceContent: '' });
             } else if (type === 'xliff') {
                 if (isXliff2Content(content)) {
-                    const result = parseXliff2Content(content);
-                    prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
+                    const result = content.length > CHUNKED_XML_BYTES
+                        ? await parseXliff2ContentAsync(content, { signal, onProgress })
+                        : parseXliff2Content(content);
+                    await prepareLoadedEntriesAsync(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang }, { signal, onProgress });
                     setState({ documentBlocks: result.entries, currentFileType: 'xliff2', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content, rawSourceContent: '' });
                 } else {
-                    const result = parseXliffContent(content);
-                    prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
+                    const result = content.length > CHUNKED_XML_BYTES
+                        ? await parseXliffBaseAsync(content, { signal, onProgress })
+                        : parseXliffContent(content);
+                    await prepareLoadedEntriesAsync(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang }, { signal, onProgress });
                     setState({ documentBlocks: result.entries, currentFileType: 'xliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content, rawSourceContent: '' });
                 }
             } else if (type === 'tsv') {
@@ -555,7 +676,11 @@ export async function loadFile(file) {
                         delimiter: '\t',
                         sourceCol: choice.sourceCol,
                         targetCol: choice.targetCol,
-                        headerRow: choice.headerRow
+                        headerRow: choice.headerRow,
+                        mappedCols: Array.from(new Set(
+                            [choice.sourceCol, choice.targetCol, choice.keyCol, choice.contextCol, choice.maxCharsCol, choice.maxLinesCol]
+                                .filter((c) => Number.isInteger(c) && c >= 0)
+                        ))
                     };
                 } else {
                     entries = prepareLoadedEntries(parseTsvContent(content));
@@ -606,7 +731,11 @@ export async function loadFile(file) {
                         delimiter: grid.delimiter,
                         sourceCol: choice.sourceCol,
                         targetCol: choice.targetCol,
-                        headerRow: choice.headerRow
+                        headerRow: choice.headerRow,
+                        mappedCols: Array.from(new Set(
+                            [choice.sourceCol, choice.targetCol, choice.keyCol, choice.contextCol, choice.maxCharsCol, choice.maxLinesCol]
+                                .filter((c) => Number.isInteger(c) && c >= 0)
+                        ))
                     };
                 } else {
                     entries = prepareLoadedEntries(parseCsvContent(content));
@@ -632,16 +761,22 @@ export async function loadFile(file) {
                 const entries = prepareLoadedEntries(parseQtTsContent(content));
                 setState({ documentBlocks: entries, currentFileType: 'ts', currentFileName: file.name, xliffSourceLang: '', xliffTargetLang: '' });
             } else if (type === 'sdlxliff') {
-                const result = parseSdlXliffContent(content);
-                prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
+                const result = content.length > CHUNKED_XML_BYTES
+                    ? await parseXliffBaseAsync(content, { signal, onProgress })
+                    : parseSdlXliffContent(content);
+                await prepareLoadedEntriesAsync(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang }, { signal, onProgress });
                 setState({ documentBlocks: result.entries, currentFileType: 'sdlxliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content });
             } else if (type === 'mxliff') {
-                const result = parseMxliffContent(content);
-                prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
+                const result = content.length > CHUNKED_XML_BYTES
+                    ? await parseXliffBaseAsync(content, { signal, onProgress })
+                    : parseMxliffContent(content);
+                await prepareLoadedEntriesAsync(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang }, { signal, onProgress });
                 setState({ documentBlocks: result.entries, currentFileType: 'mxliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content });
             } else if (type === 'mqxliff') {
-                const result = parseMqxlfContent(content);
-                prepareLoadedEntries(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang });
+                const result = content.length > CHUNKED_XML_BYTES
+                    ? await parseXliffBaseAsync(content, { signal, onProgress })
+                    : parseMqxlfContent(content);
+                await prepareLoadedEntriesAsync(result.entries, { sourceLang: result.sourceLang, targetLang: result.targetLang }, { signal, onProgress });
                 setState({ documentBlocks: result.entries, currentFileType: 'mqxliff', currentFileName: file.name, xliffSourceLang: result.sourceLang, xliffTargetLang: result.targetLang, xliffOriginalXml: result.originalXml || content });
             } else if (type === 'md') {
                 const entries = prepareLoadedEntries(parseMdContent(content));
@@ -702,13 +837,13 @@ export async function loadFile(file) {
                 prepareLoadedEntries(result.entries);
                 setState({ documentBlocks: result.entries, currentFileType: 'pptx', currentFileName: file.name, xliffSourceLang: '', xliffTargetLang: '' });
             } else if (type === 'xlsx') {
-                const result = await prepareXlsxBuffer(ab);
+                const result = await prepareXlsxBuffer(ab, { signal, onProgress });
                 if (!result) {
                     await recoverFailedFileLoad(priorProjectId);
                     return;
                 }
                 _xlsxZip = result.zip;
-                prepareLoadedEntries(result.entries);
+                await prepareLoadedEntriesAsync(result.entries, {}, { signal, onProgress });
                 setState({ documentBlocks: result.entries, currentFileType: 'xlsx', currentFileName: file.name, xlsxOriginalXml: result.originalXml, xlsxInlineData: result.inlineData || {}, spreadsheetGrid: null, xliffSourceLang: '', xliffTargetLang: '' });
             } else if (type === 'odt') {
                 const result = await parseOdtContent(ab);
@@ -732,17 +867,31 @@ export async function loadFile(file) {
             }
         }
 
-        const projectId = await finalizeDocumentLoad();
+        if (signal.aborted) {
+            await recoverFailedFileLoad(priorProjectId);
+            return;
+        }
+
+        const loadedBlocks = getState('documentBlocks') || [];
+
+        const projectId = await finalizeDocumentLoad({ signal, onProgress });
         loadCommitted = Boolean(projectId);
         if (!projectId) {
             await recoverFailedFileLoad(priorProjectId);
             showMessage(t('error_empty_file'));
         }
     } catch (error) {
+        if (isAbortError(error) || signal.aborted) {
+            await recoverFailedFileLoad(loadCommitted ? null : priorProjectId);
+            return;
+        }
         await recoverFailedFileLoad(loadCommitted ? null : priorProjectId);
         await handleAppError(error, ErrorContext.LOAD);
     } finally {
-        hideLoadingOverlay();
+        if (loadGen === activeLoadGen) {
+            activeCancelHandler = null;
+            hideLoadingOverlay();
+        }
     }
 }
 

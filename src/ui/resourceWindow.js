@@ -5,6 +5,7 @@ import { t, tp } from '../core/i18n.js';
 import { syncDocumentTitle } from './pageTitle.js';
 import { getDb, normalizeProjectId } from '../core/db.js';
 import { fetchProjectSegments } from '../core/projectStore.js';
+import { getAllEditorSegments, getActiveSegmentId, flushMountedTargetToStore } from './editorStore.js';
 import {
     addGlossaryEntry,
     bulkAddGlossaryEntries,
@@ -168,6 +169,14 @@ function note(message) {
  * @returns {Promise<Array<{ source: string, target: string }>>}
  */
 async function segmentPairs() {
+    const storeSegments = getAllEditorSegments();
+    if (storeSegments.length) {
+        flushMountedTargetToStore();
+        return storeSegments.map((segment) => ({
+            source: segment.source || '',
+            target: segment.target || ''
+        }));
+    }
     const rows = [...document.querySelectorAll('#editor-container .segment-row')];
     if (rows.length) {
         return rows.map((row) => ({
@@ -437,7 +446,10 @@ export async function openResourceWindow(next, options = {}) {
         focusAfterPaint = null;
         say('');
         if (!standalone) {
-            returnSegmentId = document.querySelector('#editor-container .segment-row.state-active')?.dataset.segmentId || null;
+            const activeId = getActiveSegmentId();
+            returnSegmentId = activeId != null
+                ? String(activeId)
+                : (document.querySelector('#editor-container .segment-row.state-active')?.dataset.segmentId || null);
         }
     } else if (wantsFind) {
         step = 'find';
@@ -499,8 +511,13 @@ export function closeResourceWindow() {
     els().root?.classList.remove('is-manager');
     els().root?.setAttribute('hidden', '');
     if (returnSegmentId) {
-        const row = document.querySelector(`#editor-container .segment-row[data-segment-id="${CSS.escape(returnSegmentId)}"]`);
-        row?.querySelector('.target-editor')?.focus();
+        const segId = Number(returnSegmentId);
+        if (Number.isFinite(segId) && segId > 0) {
+            void import('./editor.js').then((mod) => mod.ensureSegmentMountedAndVisible(segId, { align: 'nearest', focus: true }));
+        } else {
+            const row = document.querySelector(`#editor-container .segment-row[data-segment-id="${CSS.escape(returnSegmentId)}"]`);
+            row?.querySelector('.target-editor')?.focus();
+        }
     }
 }
 
@@ -2318,6 +2335,12 @@ function beginEdit(id, field = 'target') {
  * @param {string} segmentId
  */
 function focusSegment(segmentId) {
+    const numId = Number(segmentId);
+    if (!standalone && Number.isFinite(numId) && numId > 0) {
+        closeResourceWindow();
+        void import('./editor.js').then((mod) => mod.navigateToSegmentById(numId, { flash: false }));
+        return;
+    }
     const row = document.querySelector(`#editor-container .segment-row[data-segment-id="${CSS.escape(String(segmentId))}"]`);
     if (row && !standalone) {
         closeResourceWindow();
@@ -2713,9 +2736,14 @@ function bindOnce() {
             if (!msg || Number(msg.projectId) !== Number(getState('currentProjectId'))) return;
             if (msg.kind === 'focus-segment') {
                 if (standalone) return;
+                if (kind) closeResourceWindow();
+                const numId = Number(msg.segmentId);
+                if (Number.isFinite(numId) && numId > 0) {
+                    void import('./editor.js').then((mod) => mod.navigateToSegmentById(numId, { flash: false }));
+                    return;
+                }
                 const row = document.querySelector(`#editor-container .segment-row[data-segment-id="${CSS.escape(String(msg.segmentId))}"]`);
                 if (!row) return;
-                if (kind) closeResourceWindow();
                 row.scrollIntoView({ block: 'nearest' });
                 row.querySelector('.target-editor')?.focus();
                 return;

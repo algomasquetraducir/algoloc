@@ -8,13 +8,24 @@ import { resolveTmContextKey } from '../core/tmContext.js';
 import { extractPlainTextFromElement, getEditorTagProfile } from '../core/inlineTokens.js';
 import { writeTargetToSegmentRow, captureValidatedTargetPlain, releaseSegmentFromLink, applyAiDraftDatasets, refreshAiDraftBadge } from './segmentInsert.js';
 import {
+    updateSegmentTarget,
+    updateSegmentPropagation,
     updateSegmentValidated,
     writeTargetToDocumentBlocks
 } from '../core/projectStore.js';
 import { getState } from '../core/state.js';
 import { updateStatsDisplay } from './stats.js';
 import { applyEditorFilters } from './editorFilter.js';
-import { captureSegmentUndoSnap, rememberChangedRows } from './editorBatchUndo.js';
+import {
+    captureSegmentUndoSnap,
+    captureSegmentUndoSnapFromRecord,
+    rememberChangedRecords
+} from './editorBatchUndo.js';
+import {
+    getAllEditorSegments,
+    updateEditorSegmentRecord,
+    flushMountedTargetToStore
+} from './editorStore.js';
 
 /** @typedef {'propagate' | 'propagate_family' | 'validate_only'} ValidatePropagationChoice */
 
@@ -31,13 +42,41 @@ function readRowTargetPlain(row) {
 }
 
 /**
- * @returns {{ segments: Array<object>, rowByKey: Map<string, HTMLElement> }}
+ * @returns {{ segments: Array<object>, rowByKey: Map<string, HTMLElement>, recordByKey: Map<string, object> }}
  */
-function buildSegmentsFromDom() {
-    const rows = [...document.querySelectorAll('#editor-container .segment-row')];
+function buildSegmentsFromStoreOrDom() {
+    const storeSegments = getAllEditorSegments();
     const rowByKey = new Map();
+    const recordByKey = new Map();
     const blocks = getState('documentBlocks');
 
+    document.querySelectorAll('#editor-container .segment-row').forEach((row) => {
+        rowByKey.set(buildSegmentKey(row.dataset.blockId, row.dataset.sentenceIndex), row);
+    });
+
+    if (storeSegments.length > 0) {
+        flushMountedTargetToStore();
+        const segments = storeSegments.map((seg) => {
+            const key = buildSegmentKey(seg.blockId, seg.sentenceIndex);
+            recordByKey.set(key, seg);
+            return {
+                key,
+                segmentId: seg.id,
+                sourcePlain: seg.source || '',
+                targetPlain: seg.target || '',
+                validated: Boolean(seg.validated),
+                propagationLocked: Boolean(seg.propagationLocked),
+                propagatedFrom: seg.propagatedFrom || '',
+                contextKey: resolveTmContextKey(
+                    { blockId: seg.blockId, sentenceIndex: seg.sentenceIndex, contextLabel: seg.contextLabel || '' },
+                    blocks
+                )
+            };
+        });
+        return { segments, rowByKey, recordByKey };
+    }
+
+    const rows = [...document.querySelectorAll('#editor-container .segment-row')];
     const segments = rows.map((row) => {
         const blockId = Number(row.dataset.blockId);
         const sentenceIndex = Number(row.dataset.sentenceIndex);
@@ -45,6 +84,7 @@ function buildSegmentsFromDom() {
         rowByKey.set(key, row);
         return {
             key,
+            segmentId: Number(row.dataset.segmentId) || 0,
             sourcePlain: row.dataset.sourcePlain || '',
             targetPlain: readRowTargetPlain(row),
             validated: row.dataset.validated === 'true',
@@ -57,7 +97,7 @@ function buildSegmentsFromDom() {
         };
     });
 
-    return { segments, rowByKey };
+    return { segments, rowByKey, recordByKey };
 }
 
 /**
@@ -88,16 +128,22 @@ async function markSegmentValidated(row) {
     const sentenceIndex = Number(row.dataset.sentenceIndex);
     if (!segmentId) return;
 
+    const targetPlain = readRowTargetPlain(row);
     row.dataset.validated = 'true';
     row.querySelector('.status-check')?.classList.add('validated');
     row.querySelector('[data-action="toggle-validate"]')?.setAttribute('aria-pressed', 'true');
     captureValidatedTargetPlain(row);
     applyAiDraftDatasets(row, false, null);
     refreshAiDraftBadge(row);
+    updateEditorSegmentRecord(segmentId, {
+        validated: true,
+        validatedTargetPlain: targetPlain,
+        aiDraft: false,
+        aiMeta: null
+    });
 
     await updateSegmentValidated(segmentId, true);
 
-    const targetPlain = readRowTargetPlain(row);
     writeTargetToDocumentBlocks(getState('documentBlocks'), blockId, sentenceIndex, targetPlain, {
         validated: true
     });
@@ -105,21 +151,50 @@ async function markSegmentValidated(row) {
 
 /**
  * @param {Map<string, HTMLElement>} rowByKey
+ * @param {Map<string, object>} recordByKey
  * @param {string} key
  * @param {string} translationText
  * @param {string} sourceKey
  * @param {{ validateAfterFill?: boolean }} [options]
  */
-async function applyPropagationToRow(rowByKey, key, translationText, sourceKey, { validateAfterFill = false } = {}) {
+async function applyPropagationToKey(rowByKey, recordByKey, key, translationText, sourceKey, { validateAfterFill = false } = {}) {
     const row = rowByKey.get(key);
-    if (!row) return;
+    const rec = recordByKey.get(key);
 
-    await writeTargetToSegmentRow(row, translationText, { propagatedFrom: sourceKey });
-    row.dataset.propagationLocked = 'false';
-
-    if (validateAfterFill) {
-        await markSegmentValidated(row);
+    if (row) {
+        await writeTargetToSegmentRow(row, translationText, { propagatedFrom: sourceKey });
+        row.dataset.propagationLocked = 'false';
+        if (validateAfterFill) {
+            await markSegmentValidated(row);
+        }
+        return;
     }
+
+    if (!rec) return;
+    const nextText = String(translationText ?? '');
+    const validated = validateAfterFill ? true : Boolean(rec.validated);
+    updateEditorSegmentRecord(rec.id, {
+        target: nextText,
+        lastPersistedPlain: nextText,
+        validated,
+        validatedTargetPlain: validated ? nextText : rec.validatedTargetPlain,
+        propagatedFrom: sourceKey,
+        propagationLocked: false,
+        ...(validateAfterFill ? { aiDraft: false, aiMeta: null } : {})
+    });
+    await updateSegmentTarget(rec.id, nextText, {
+        validated,
+        silent: true,
+        ...(validateAfterFill ? { aiDraft: false, aiMeta: null } : {})
+    });
+    await updateSegmentPropagation(rec.id, {
+        propagatedFrom: sourceKey,
+        propagationLocked: false,
+        silent: true
+    });
+    writeTargetToDocumentBlocks(getState('documentBlocks'), rec.blockId, rec.sentenceIndex, nextText, {
+        validated
+    });
 }
 
 /**
@@ -208,7 +283,7 @@ export async function confirmBeforeValidatePropagation(sourceRow) {
         return 'validate_only';
     }
 
-    const { segments, rowByKey } = buildSegmentsFromDom();
+    const { segments, rowByKey } = buildSegmentsFromStoreOrDom();
     const primaryLabel = t('editor_validate_propagate_linked_button');
     const secondaryLabel = t('editor_validate_only_this_button');
     const normalizedTranslation = String(translationText ?? '').trim();
@@ -276,11 +351,16 @@ export async function runPropagationFromRow(sourceRow, {
         return;
     }
 
-    const { segments, rowByKey } = buildSegmentsFromDom();
-    const undoPairs = [...rowByKey.values()].map((row) => ({
-        row,
-        before: captureSegmentUndoSnap(row)
-    }));
+    const { segments, rowByKey, recordByKey } = buildSegmentsFromStoreOrDom();
+    const undoBeforeByKey = new Map();
+    for (const seg of segments) {
+        const rec = recordByKey.get(seg.key);
+        const row = rowByKey.get(seg.key);
+        undoBeforeByKey.set(
+            seg.key,
+            rec ? captureSegmentUndoSnapFromRecord(rec) : (row ? captureSegmentUndoSnap(row) : null)
+        );
+    }
 
     const planOptions = {
         includeLocked: manual,
@@ -307,14 +387,17 @@ export async function runPropagationFromRow(sourceRow, {
     }
 
     const fillOptions = { validateAfterFill: validatePropagatedFills };
+    const touchedKeys = new Set();
 
     if (applyLinked) {
         for (const key of emptyKeys) {
-            await applyPropagationToRow(rowByKey, key, translationText, sourceKey, fillOptions);
+            await applyPropagationToKey(rowByKey, recordByKey, key, translationText, sourceKey, fillOptions);
+            touchedKeys.add(key);
         }
 
         for (const key of connectedKeys) {
-            await applyPropagationToRow(rowByKey, key, translationText, sourceKey, fillOptions);
+            await applyPropagationToKey(rowByKey, recordByKey, key, translationText, sourceKey, fillOptions);
+            touchedKeys.add(key);
         }
     }
 
@@ -323,7 +406,8 @@ export async function runPropagationFromRow(sourceRow, {
         const confirmed = await confirmPropagation(message);
         if (confirmed) {
             for (const item of populated) {
-                await applyPropagationToRow(rowByKey, item.key, translationText, sourceKey, fillOptions);
+                await applyPropagationToKey(rowByKey, recordByKey, item.key, translationText, sourceKey, fillOptions);
+                touchedKeys.add(item.key);
             }
         }
     }
@@ -333,12 +417,29 @@ export async function runPropagationFromRow(sourceRow, {
         const confirmed = await confirmPropagation(message, { secondaryLabel: t('no_button') });
         if (confirmed) {
             for (const item of lockedPopulated) {
-                await applyPropagationToRow(rowByKey, item.key, translationText, sourceKey, fillOptions);
+                await applyPropagationToKey(rowByKey, recordByKey, item.key, translationText, sourceKey, fillOptions);
+                touchedKeys.add(item.key);
             }
         }
     }
 
-    rememberChangedRows(undoPairs);
+    const undoRecords = [];
+    for (const key of touchedKeys) {
+        const before = undoBeforeByKey.get(key);
+        const rec = recordByKey.get(key);
+        const row = rowByKey.get(key);
+        if (!before) continue;
+        const segmentId = rec?.id || Number(row?.dataset?.segmentId) || 0;
+        if (!segmentId) continue;
+        const after = rec ? captureSegmentUndoSnapFromRecord(rec) : (row ? captureSegmentUndoSnap(row) : before);
+        undoRecords.push({
+            segmentId,
+            before,
+            after,
+            targetBox: row?.querySelector?.('.text-box.target-editor') || null
+        });
+    }
+    rememberChangedRecords(undoRecords);
     updateStatsDisplay();
     applyEditorFilters();
     import('./previewPanel.js').then((mod) => mod.refreshPreviewBulkTargets()).catch(() => {});

@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "2.8.2",
+      "softwareVersion": "2.9.0",
       "releaseNotes": "https://github.com/algomasquetraducir/algoloc/blob/main/CHANGELOG.md",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
@@ -160,7 +160,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.8.2</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.9.0</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -384,6 +384,12 @@
                             <select class="preview-section-select" id="preview-section-select" data-i18n-aria-label="preview_section_aria" aria-label="Document section"></select>
                         </div>
                         <div class="preview-bar-group preview-bar-actions">
+                            <button type="button" class="preview-action-btn preview-icon-btn is-hidden" id="preview-show-cols-btn" data-i18n-tooltip="preview_show_all_columns" data-i18n-aria-label="preview_show_all_columns" aria-label="Show all columns">
+                                <svg class="preview-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                </svg>
+                            </button>
                             <button type="button" class="preview-action-btn preview-icon-btn" id="preview-detach-btn" data-i18n-tooltip="preview_detach_btn" data-i18n-aria-label="preview_detach_btn" aria-label="Open in a separate window">
                                 <svg class="preview-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
@@ -730,52 +736,33 @@
                 <button type="button" id="sheetColumnCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
             </div>
             <div class="sheet-column-intro">
-                <p id="sheetColumnLead" data-i18n="sheet_column_lead">Select the source and target columns.</p>
-                <p id="sheetColumnSheets" class="is-hidden"></p>
+                <p><span id="sheetColumnLead" data-i18n="sheet_column_lead">Pick which column holds the source text and which holds the translation.</span> <span id="sheetColumnSheets" class="is-hidden"></span></p>
             </div>
-            <div class="sheet-column-fields">
-                <div class="modal-field">
-                    <label for="sheetColumnSource" data-i18n="sheet_column_source">Source column</label>
-                    <select id="sheetColumnSource"></select>
-                </div>
-                <div class="modal-field">
-                    <label for="sheetColumnTarget" data-i18n="sheet_column_target">Target column</label>
-                    <select id="sheetColumnTarget"></select>
+            <div id="sheetColumnBar" class="sheet-column-bar is-hidden">
+                <div class="sheet-column-bar-controls">
+                    <div id="sheetColumnSheetSwitchWrap" class="sheet-column-sheet-switch is-hidden">
+                        <label for="sheetColumnPreviewSheet" data-i18n="sheet_column_preview_sheet">Preview sheet</label>
+                        <select id="sheetColumnPreviewSheet"></select>
+                    </div>
+                    <label id="sheetColumnIncludeHiddenWrap" class="sheet-column-check is-hidden">
+                        <input type="checkbox" id="sheetColumnIncludeHidden">
+                        <span id="sheetColumnIncludeHiddenLabel"></span>
+                    </label>
                 </div>
             </div>
-            <details id="sheetColumnLimitsDetails" class="sheet-column-limits">
-                <summary class="sheet-column-limits-summary" data-i18n="sheet_column_limits_toggle">Optional columns (limits, context)</summary>
-                <div class="sheet-column-fields sheet-column-fields--optional">
-                    <div class="modal-field">
-                        <label for="sheetColumnMaxChars" data-i18n="sheet_column_max_chars">Max chars</label>
-                        <select id="sheetColumnMaxChars"></select>
-                    </div>
-                    <div class="modal-field">
-                        <label for="sheetColumnMaxLines" data-i18n="sheet_column_max_lines">Max lines</label>
-                        <select id="sheetColumnMaxLines"></select>
-                    </div>
-                    <div class="modal-field">
-                        <label for="sheetColumnContext" data-i18n="sheet_column_context">Context or notes</label>
-                        <select id="sheetColumnContext"></select>
-                    </div>
+            <div id="sheetColumnAllWrap" class="sheet-column-all-wrap">
+                <table id="sheetColumnAllTable" class="sheet-column-all-table">
+                    <thead id="sheetColumnAllHead"></thead>
+                    <tbody id="sheetColumnAllBody"></tbody>
+                </table>
+            </div>
+            <p id="sheetColumnAllTruncNote" class="sheet-column-trunc-note is-hidden"></p>
+            <div class="modal-actions sheet-column-footer">
+                <span id="sheetColumnFooterSummary" class="sheet-column-footer-summary" aria-live="polite"></span>
+                <div class="sheet-column-footer-buttons">
+                    <button type="button" id="sheetColumnCancel" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
+                    <button type="button" id="sheetColumnOpen" class="btn-modal-primary" data-i18n="sheet_column_open">Open</button>
                 </div>
-                <p class="sheet-column-limit-hint" data-i18n="sheet_column_limit_hint">Optional. Supports numbers (40) or chars × lines (40x2).</p>
-            </details>
-            <p id="sheetColumnSame" class="sheet-column-same is-hidden" data-i18n="sheet_column_same">Source and target are the same column.</p>
-            <table class="sheet-column-preview">
-                <thead>
-                    <tr>
-                        <th id="sheetColumnPreviewSource" scope="col"></th>
-                        <th id="sheetColumnPreviewTarget" scope="col"></th>
-                        <th id="sheetColumnPreviewContext" class="is-hidden" scope="col" data-i18n="sheet_column_preview_context">Context</th>
-                        <th id="sheetColumnPreviewLimit" class="is-hidden" scope="col" data-i18n="sheet_column_preview_limit">Limit</th>
-                    </tr>
-                </thead>
-                <tbody id="sheetColumnPreview"></tbody>
-            </table>
-            <div class="modal-actions">
-                <button type="button" id="sheetColumnCancel" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
-                <button type="button" id="sheetColumnOpen" class="btn-modal-primary" data-i18n="sheet_column_open">Open</button>
             </div>
         </div>
     </div>
@@ -1019,7 +1006,7 @@
             </div>
         </div>
 
-    <div id="loadingOverlay" class="loading-overlay hidden"><div class="loading-spinner"></div><p id="loadingMessage"></p></div>
+    <div id="loadingOverlay" class="loading-overlay hidden"><div class="loading-spinner"></div><p id="loadingMessage" role="status" aria-live="polite"></p><p id="loadingDetail" class="loading-detail is-hidden" aria-live="polite"></p><button type="button" id="loadingCancelBtn" class="btn-modal-neutral loading-cancel-btn is-hidden" data-i18n="cancel_button">Cancel</button></div>
 
     <div id="toast-container" class="hidden" role="status" aria-live="polite">
         <div id="app-toast" class="app-toast">

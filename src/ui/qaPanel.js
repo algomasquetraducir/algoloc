@@ -25,6 +25,7 @@ import { resolveGlossaryLangPair } from './glossaryHighlight.js';
 import { getEditorTagProfile } from '../core/inlineTokens.js';
 import { formatQaIssueMessage } from '../core/qaIssueText.js';
 import { navigateToSegmentById } from './editor.js';
+import { getAllEditorSegments } from './editorStore.js';
 import { applyEditorFilters, syncQaIssuesViewFilterOption } from './editorFilter.js';
 
 let panelEventsBound = false;
@@ -188,11 +189,18 @@ export function syncQaRowIndicators() {
         return;
     }
 
-    document.querySelectorAll('#editor-container .segment-row').forEach((row) => {
-        const segmentId = Number(row.dataset.segmentId);
-        const issues = getQaIssuesForSegment(segmentId, { enabledChecks: prefs });
-        total += issues.length;
-    });
+    const storeSegments = getAllEditorSegments();
+    if (storeSegments.length > 0) {
+        for (const seg of storeSegments) {
+            total += getQaIssuesForSegment(seg.id, { enabledChecks: prefs }).length;
+        }
+    } else {
+        document.querySelectorAll('#editor-container .segment-row').forEach((row) => {
+            const segmentId = Number(row.dataset.segmentId);
+            const issues = getQaIssuesForSegment(segmentId, { enabledChecks: prefs });
+            total += issues.length;
+        });
+    }
 
     syncQaIssuesViewFilterOption(total > 0, total);
 }

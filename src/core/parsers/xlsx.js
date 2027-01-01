@@ -112,24 +112,78 @@ export function parseXlsxContent(arrayBuffer) {
   });
 }
 
+function createAbortError() {
+  const err = new Error('Operation cancelled');
+  err.name = 'AbortError';
+  return err;
+}
+
+function yieldToEventLoop() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function checkAborted(signal) {
+  if (signal?.aborted) throw createAbortError();
+}
+
 /**
- * Reads each worksheet as a text grid. Legacy unique-string import stays in
+ * Parses `<cols><col min="..." max="..." hidden="1"/></cols>` into 0-based hidden column indexes.
+ * Capped safely per range to prevent runaway allocations from `<col min="1" max="16384"/>`.
+ * @param {Document|Element} sheetDoc
+ * @param {number} [maxColCap=256]
+ * @returns {number[]}
+ */
+export function parseXlsxHiddenCols(sheetDoc, maxColCap = 256) {
+  if (!sheetDoc) return [];
+  const colNodes = sheetDoc.getElementsByTagNameNS(SS_NS, 'col');
+  const set = new Set();
+  for (let i = 0; i < colNodes.length; i++) {
+    const col = colNodes[i];
+    const hiddenAttr = String(col.getAttribute('hidden') || '').toLowerCase();
+    if (hiddenAttr !== '1' && hiddenAttr !== 'true') continue;
+    const min = Number(col.getAttribute('min'));
+    const max = Number(col.getAttribute('max'));
+    if (!Number.isInteger(min) || min < 1) continue;
+    const safeMax = Number.isInteger(max) && max >= min ? Math.min(max, maxColCap) : Math.min(min, maxColCap);
+    for (let c = min; c <= safeMax; c++) {
+      set.add(c - 1);
+    }
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+/**
+ * Reads each worksheet as a sparse text grid. Legacy unique-string import stays in
  * parseXlsxContent; this path is for a source column and a translation column.
  * @param {ArrayBuffer} arrayBuffer
+ * @param {{ signal?: AbortSignal, onProgress?: (info: { phase: string, current: number, total: number }) => void }} [options]
  */
-export function readXlsxColumnGrid(arrayBuffer) {
+export function readXlsxColumnGrid(arrayBuffer, options = {}) {
+  const { signal, onProgress } = options || {};
   const zip = new JSZip();
   return zip.loadAsync(arrayBuffer).then(async () => {
+    checkAborted(signal);
     const parser = new DOMParser();
-    const shared = await readSharedStringList(zip, parser);
-    const sheets = await readXlsxSheets(zip, parser, shared);
-    const preview = sheets.find((sheet) => needsColumnSetup(sheet.rows)) || sheets[0] || { rows: [] };
-    const needsSetup = sheets.some((sheet) => needsColumnSetup(sheet.rows));
+    const shared = await readSharedStringList(zip, parser, { signal });
+    checkAborted(signal);
+    const sheets = await readXlsxSheets(zip, parser, shared, { signal, onProgress });
+    checkAborted(signal);
+    const visibleSheets = sheets.filter((sheet) => !sheet.hidden);
+    const hiddenSheets = sheets.filter((sheet) => sheet.hidden && sheet.rows.some((r) => r && r.some((c) => String(c || '').trim())));
+    const candidateSheets = visibleSheets.length > 0 ? visibleSheets : sheets;
+    const preview = candidateSheets.find((sheet) => needsColumnSetup(sheet.rows))
+      || candidateSheets.find((sheet) => sheet.rows.length > 0)
+      || sheets[0]
+      || { rows: [] };
+    const needsSetup = candidateSheets.some((sheet) => needsColumnSetup(sheet.rows));
     return {
       zip,
       sheets,
       previewRows: preview.rows,
       sheetCount: sheets.length,
+      visibleSheetCount: visibleSheets.length,
+      hiddenSheetCount: hiddenSheets.length,
+      hasHiddenSheets: hiddenSheets.length > 0,
       needsSetup,
       originalXml: shared.xml
     };
@@ -137,19 +191,30 @@ export function readXlsxColumnGrid(arrayBuffer) {
 }
 
 /**
- * @param {Array<{ name: string, path: string, rows: string[][], refs: string[][] }>} sheets
- * @param {{ sourceCol: number, targetCol: number, headerRow: boolean }} mapping
+ * @param {Array<{ name: string, path: string, rows: string[][], refs: string[][], hidden?: boolean }>} sheets
+ * @param {{ sourceCol: number, targetCol: number, headerRow: boolean, includeHiddenSheets?: boolean }} mapping
  * @returns {Array<object>}
  */
 export function entriesFromXlsxColumns(sheets, mapping) {
   const entries = [];
-  sheets.forEach((sheet) => {
-    entries.push(...buildColumnEntries(sheet.rows, {
+  const list = Array.isArray(sheets) ? sheets : [];
+  const includeHidden = Boolean(mapping?.includeHiddenSheets);
+  const hasVisible = list.some((sheet) => !sheet.hidden);
+
+  list.forEach((sheet) => {
+    if (sheet.hidden && !includeHidden && hasVisible) return;
+    const built = buildColumnEntries(sheet.rows, {
       ...mapping,
       sheetName: sheet.name,
       sheetPath: sheet.path,
       refs: sheet.refs
-    }));
+    });
+    if (sheet.hidden) {
+      built.forEach((entry) => {
+        entry.sheetHidden = true;
+      });
+    }
+    entries.push(...built);
   });
   return entries;
 }
@@ -216,14 +281,19 @@ export function reconstructXlsx(entries, originalXml, zip, inlineData = {}) {
  * @param {DOMParser} parser
  * @returns {Promise<{ xml: string, texts: string[] }>}
  */
-async function readSharedStringList(zip, parser) {
+async function readSharedStringList(zip, parser, { signal } = {}) {
   const file = zip.file('xl/sharedStrings.xml');
   if (!file) return { xml: '', texts: [] };
   const xml = await file.async('string');
+  checkAborted(signal);
   const doc = parser.parseFromString(xml, 'application/xml');
   const nodes = doc.getElementsByTagNameNS(SS_NS, 'si');
   const texts = [];
   for (let i = 0; i < nodes.length; i++) {
+    if (signal && i > 0 && i % 5000 === 0) {
+      await yieldToEventLoop();
+      checkAborted(signal);
+    }
     texts.push(xlsxContainerToCanonical(nodes[i], SS_NS).trim());
   }
   return { xml, texts };
@@ -264,8 +334,8 @@ function xlsxCellText(cell, shared) {
  * @param {DOMParser} parser
  * @param {{ texts: string[] }} shared
  */
-async function readXlsxSheets(zip, parser, shared) {
-  const names = await readSheetNames(zip, parser);
+async function readXlsxSheets(zip, parser, shared, { signal, onProgress } = {}) {
+  const metas = await readSheetMeta(zip, parser);
   const paths = [];
   zip.forEach((path, entry) => {
     if (!entry.dir && /^xl\/worksheets\/sheet\d+\.xml$/.test(path)) paths.push(path);
@@ -273,41 +343,63 @@ async function readXlsxSheets(zip, parser, shared) {
   sortSheetPaths(paths);
   const sheets = [];
   for (let i = 0; i < paths.length; i++) {
+    checkAborted(signal);
+    if (onProgress) {
+      onProgress({ phase: 'sheet', current: i + 1, total: paths.length });
+      await yieldToEventLoop();
+      checkAborted(signal);
+    }
     const path = paths[i];
+    const meta = metas[i] || { name: `Sheet${i + 1}`, state: 'visible', hidden: false };
     const xml = await zip.file(path).async('string');
+    checkAborted(signal);
     const doc = parser.parseFromString(xml, 'application/xml');
+    const hiddenCols = parseXlsxHiddenCols(doc);
     const rows = [];
     const refs = [];
     const cells = doc.getElementsByTagNameNS(SS_NS, 'c');
+    let maxUsedCol = 0;
     for (let c = 0; c < cells.length; c++) {
+      if ((signal || onProgress) && c > 0 && c % 5000 === 0) {
+        await yieldToEventLoop();
+        checkAborted(signal);
+      }
       const cell = cells[c];
+      const text = xlsxCellText(cell, shared.texts);
+      // Sparse empty-cell skip: avoids multi-million-element arrays from stray styled cells.
+      if (!text) continue;
       const ref = cell.getAttribute('r') || '';
       const pos = parseCellRef(ref);
       if (!pos) continue;
-      const text = xlsxCellText(cell, shared.texts);
-      while (rows.length <= pos.row) rows.push([]);
-      while (refs.length <= pos.row) refs.push([]);
-      while (rows[pos.row].length <= pos.col) rows[pos.row].push('');
-      while (refs[pos.row].length <= pos.col) refs[pos.row].push('');
+      if (!rows[pos.row]) rows[pos.row] = [];
+      if (!refs[pos.row]) refs[pos.row] = [];
       rows[pos.row][pos.col] = text;
       refs[pos.row][pos.col] = ref;
+      if (pos.col > maxUsedCol) maxUsedCol = pos.col;
     }
+    // Trim trailing holes / sparse hiddenCols beyond the widest populated cell (+buffer for header).
+    const compactHiddenCols = hiddenCols.filter((col) => col <= Math.max(maxUsedCol, 255));
     sheets.push({
-      name: names[i] || `Sheet${i + 1}`,
+      name: meta.name,
       path,
       rows,
-      refs
+      refs,
+      state: meta.state,
+      hidden: meta.hidden,
+      hiddenCols: compactHiddenCols
     });
   }
   return sheets;
 }
 
 /**
+ * Reads worksheet names and visibility state (`visible` | `hidden` | `veryHidden`)
+ * ordered to match `xl/worksheets/sheet*.xml` paths.
  * @param {import('jszip')} zip
  * @param {DOMParser} parser
- * @returns {Promise<string[]>}
+ * @returns {Promise<Array<{ name: string, state: string, hidden: boolean }>>}
  */
-async function readSheetNames(zip, parser) {
+async function readSheetMeta(zip, parser) {
   const workbook = zip.file('xl/workbook.xml');
   const rels = zip.file('xl/_rels/workbook.xml.rels');
   if (!workbook) return [];
@@ -318,8 +410,8 @@ async function readSheetNames(zip, parser) {
   const relById = new Map();
   if (relDoc) {
     const relNs = 'http://schemas.openxmlformats.org/package/2006/relationships';
-  const relNodes = relDoc.getElementsByTagNameNS(relNs, 'Relationship');
-  const relationships = relNodes.length ? relNodes : relDoc.getElementsByTagName('Relationship');
+    const relNodes = relDoc.getElementsByTagNameNS(relNs, 'Relationship');
+    const relationships = relNodes.length ? relNodes : relDoc.getElementsByTagName('Relationship');
     for (let i = 0; i < relationships.length; i++) {
       const id = relationships[i].getAttribute('Id');
       const target = relationships[i].getAttribute('Target') || '';
@@ -333,9 +425,13 @@ async function readSheetNames(zip, parser) {
   for (let i = 0; i < sheets.length; i++) {
     const id = sheets[i].getAttribute('r:id') || sheets[i].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
     const target = relById.get(id) || '';
+    const state = String(sheets[i].getAttribute('state') || 'visible').trim() || 'visible';
+    const hidden = state === 'hidden' || state === 'veryHidden';
     ordered.push({
       name: sheets[i].getAttribute('name') || `Sheet${i + 1}`,
-      target
+      target,
+      state,
+      hidden
     });
   }
   const paths = [];
@@ -345,8 +441,12 @@ async function readSheetNames(zip, parser) {
   sortSheetPaths(paths);
   return paths.map((path, index) => {
     const file = path.replace(/^xl\//, '');
-    const match = ordered.find((sheet) => sheet.target.endsWith(file));
-    return match?.name || ordered[index]?.name || `Sheet${index + 1}`;
+    const match = ordered.find((sheet) => sheet.target.endsWith(file)) || ordered[index];
+    return {
+      name: match?.name || `Sheet${index + 1}`,
+      state: match?.state || 'visible',
+      hidden: Boolean(match?.hidden)
+    };
   });
 }
 

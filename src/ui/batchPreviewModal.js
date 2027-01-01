@@ -5,11 +5,20 @@ import { getState } from '../core/state.js';
 import { getDb } from '../core/db.js';
 import { t, tp } from '../core/i18n.js';
 import { buildSplitWordDiffHtml, escapeHtml } from '../core/feedbackDiff.js';
-import { renderInlineTokens, getEditorTagProfile } from '../core/inlineTokens.js';
+import { renderInlineTokens, extractPlainTextFromElement, getEditorTagProfile } from '../core/inlineTokens.js';
 import { refreshRowCharCount } from './rowCharCount.js';
 import { updateSegmentTarget, writeTargetToDocumentBlocks } from '../core/projectStore.js';
 import { syncAiMetaUserEdited, normalizeAiMeta } from '../core/ai/aiProvenance.js';
-import { captureSegmentUndoSnap, rememberChangedRows } from './editorBatchUndo.js';
+import {
+    captureSegmentUndoSnap,
+    captureSegmentUndoSnapFromRecord,
+    rememberChangedRecords
+} from './editorBatchUndo.js';
+import {
+    getEditorSegmentById,
+    updateEditorSegmentRecord,
+    updateEditorSegmentAi
+} from './editorStore.js';
 import { pushToUndoStack } from '../core/state.js';
 import { getTargetEditorRenderOptions } from './tagEditor.js';
 import { updateStatsDisplay } from './stats.js';
@@ -78,19 +87,23 @@ export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = 
 
     const profile = getEditorTagProfile();
     const targetRenderOptions = getTargetEditorRenderOptions();
-    /** @type {Array<{ row: HTMLElement, before: ReturnType<typeof captureSegmentUndoSnap> }>} */
-    const undoPairs = [];
+    /** @type {Array<{ segmentId: number, before: ReturnType<typeof captureSegmentUndoSnap>, after: ReturnType<typeof captureSegmentUndoSnap>, targetBox?: HTMLElement|null }>} */
+    const undoRecords = [];
     let pushedUndo = false;
     let appliedCount = 0;
 
     for (const item of list) {
-        const row = container.querySelector(`.segment-row[data-segment-id="${item.segmentId}"]`);
-        if (!(row instanceof HTMLElement)) continue;
-        const targetBox = row.querySelector('.text-box.target-editor');
-        if (!targetBox) continue;
+        const segmentId = Number(item.segmentId);
+        const rec = getEditorSegmentById(segmentId);
+        const row = container.querySelector(`.segment-row[data-segment-id="${segmentId}"]`);
+        const mountedRow = row instanceof HTMLElement ? row : null;
+        const targetBox = mountedRow?.querySelector('.text-box.target-editor') || null;
+        if (!rec && !targetBox) continue;
 
         const nextPlain = String(item.after ?? '');
-        const currentPlain = extractPlainTextFromElement(targetBox, profile);
+        const currentPlain = targetBox
+            ? extractPlainTextFromElement(targetBox, profile)
+            : String(rec?.target ?? item.before ?? '');
         if (nextPlain === currentPlain) continue;
 
         if (!pushedUndo) {
@@ -99,21 +112,20 @@ export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = 
             pushedUndo = true;
         }
 
-        undoPairs.push({ row, before: captureSegmentUndoSnap(row) });
+        const beforeSnap = rec
+            ? captureSegmentUndoSnapFromRecord(rec)
+            : captureSegmentUndoSnap(mountedRow);
 
-        targetBox.innerHTML = renderInlineTokens(nextPlain, profile, targetRenderOptions);
-        row.dataset.targetPlain = nextPlain;
-        row.dataset.lastPersistedPlain = nextPlain;
+        if (targetBox && mountedRow) {
+            targetBox.innerHTML = renderInlineTokens(nextPlain, profile, targetRenderOptions);
+            mountedRow.dataset.targetPlain = nextPlain;
+            mountedRow.dataset.lastPersistedPlain = nextPlain;
+        }
 
         /** @type {{ validated: boolean, aiDraft?: boolean, aiMeta?: object|null }} */
         let dbOptions;
 
         if (markAsAiDraft) {
-            row.dataset.validated = 'false';
-            delete row.dataset.validatedTargetPlain;
-            row.querySelector('.status-check')?.classList.remove('validated');
-            row.querySelector('[data-action="toggle-validate"]')?.setAttribute('aria-pressed', 'false');
-
             const nextMeta = normalizeAiMeta({
                 ...(item.aiMeta || {}),
                 origin: item.aiMeta?.origin || 'rewrite',
@@ -121,23 +133,59 @@ export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = 
                 priorTarget: String(item.before ?? currentPlain),
                 userEdited: false
             });
-            applyAiDraftDatasets(row, true, nextMeta);
-            refreshAiDraftBadge(row);
+            if (mountedRow) {
+                mountedRow.dataset.validated = 'false';
+                delete mountedRow.dataset.validatedTargetPlain;
+                mountedRow.querySelector('.status-check')?.classList.remove('validated');
+                mountedRow.querySelector('[data-action="toggle-validate"]')?.setAttribute('aria-pressed', 'false');
+                applyAiDraftDatasets(mountedRow, true, nextMeta);
+                refreshAiDraftBadge(mountedRow);
+            }
+            updateEditorSegmentAi(segmentId, true, nextMeta);
             dbOptions = { validated: false, aiDraft: true, aiMeta: nextMeta };
         } else {
-            maybeUnvalidateOnEdit(row);
-            const aiOptions = await buildReplaceAiOptions(row, nextPlain);
+            let nextValidated = rec ? Boolean(rec.validated) : (mountedRow?.dataset.validated === 'true');
+            let aiOptions = {};
+            if (mountedRow) {
+                maybeUnvalidateOnEdit(mountedRow);
+                nextValidated = mountedRow.dataset.validated === 'true';
+                aiOptions = await buildReplaceAiOptions(mountedRow, nextPlain);
+                if (aiOptions.aiMeta !== undefined || aiOptions.aiDraft === false) {
+                    applyAiDraftDatasets(
+                        mountedRow,
+                        Boolean(aiOptions.aiDraft ?? mountedRow.dataset.aiDraft === 'true'),
+                        aiOptions.aiMeta
+                    );
+                    refreshAiDraftBadge(mountedRow);
+                }
+            } else if (rec?.aiDraft) {
+                const validatedPlain = rec.validatedTargetPlain || rec.lastPersistedPlain || '';
+                if (nextValidated && nextPlain !== validatedPlain) nextValidated = false;
+                if (!String(nextPlain).trim()) {
+                    aiOptions = { aiDraft: false, aiMeta: null };
+                } else {
+                    const synced = syncAiMetaUserEdited(rec.aiMeta, nextPlain);
+                    if (synced) aiOptions = { aiDraft: true, aiMeta: synced };
+                }
+            } else if (nextValidated && nextPlain !== (rec?.validatedTargetPlain || rec?.lastPersistedPlain || '')) {
+                nextValidated = false;
+            }
             if (aiOptions.aiMeta !== undefined || aiOptions.aiDraft === false) {
-                applyAiDraftDatasets(row, Boolean(aiOptions.aiDraft ?? row.dataset.aiDraft === 'true'), aiOptions.aiMeta);
-                refreshAiDraftBadge(row);
+                updateEditorSegmentAi(segmentId, Boolean(aiOptions.aiDraft), aiOptions.aiMeta ?? null);
             }
             dbOptions = {
-                validated: row.dataset.validated === 'true',
+                validated: nextValidated,
                 ...aiOptions
             };
         }
 
-        await updateSegmentTarget(Number(item.segmentId), nextPlain, dbOptions);
+        updateEditorSegmentRecord(segmentId, {
+            target: nextPlain,
+            lastPersistedPlain: nextPlain,
+            validated: dbOptions.validated,
+            validatedTargetPlain: dbOptions.validated ? nextPlain : ''
+        });
+        await updateSegmentTarget(segmentId, nextPlain, dbOptions);
         writeTargetToDocumentBlocks(
             getState('documentBlocks'),
             Number(item.blockId),
@@ -145,12 +193,25 @@ export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = 
             nextPlain,
             { validated: dbOptions.validated }
         );
-        refreshRowCharCount(row);
+        if (mountedRow) refreshRowCharCount(mountedRow);
+
+        const afterSnap = {
+            plain: nextPlain,
+            validated: dbOptions.validated,
+            propagatedFrom: beforeSnap.propagatedFrom,
+            propagationLocked: beforeSnap.propagationLocked
+        };
+        undoRecords.push({
+            segmentId,
+            before: beforeSnap,
+            after: afterSnap,
+            targetBox
+        });
         appliedCount += 1;
     }
 
     if (appliedCount > 0) {
-        rememberChangedRows(undoPairs);
+        rememberChangedRecords(undoRecords);
         updateStatsDisplay();
         const { applyEditorFilters } = await import('./editorFilter.js');
         applyEditorFilters();

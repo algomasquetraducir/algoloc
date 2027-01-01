@@ -3,7 +3,7 @@
 // 100% local, zero-script, zero-network sandboxed iframe rendering.
 
 import { getState } from '../core/state.js';
-import { t } from '../core/i18n.js';
+import { t, tp } from '../core/i18n.js';
 import { getBinaryZipForPreview } from '../core/fileManager.js';
 import { resolveTmLangPair } from '../core/tmStore.js';
 import {
@@ -18,6 +18,7 @@ const OPEN_KEY = 'algoloc_preview_open';
 const MODE_KEY = 'algoloc_preview_mode';
 const HEIGHT_KEY = 'algoloc_preview_height';
 const VIEW_KEY = 'algoloc_view_preview';
+const HIDDEN_COLS_KEY_PREFIX = 'algoloc_preview_hidden_cols_';
 const DEFAULT_HEIGHT_PCT = 42;
 const MIN_HEIGHT_PCT = 24;
 const MAX_HEIGHT_PCT = 62;
@@ -32,6 +33,10 @@ let currentSectionId = '';
 let currentSections = [];
 /** @type {Map<number, string>} */
 let sectionForBlock = new Map();
+/** @type {Map<string, Set<number>>} */
+let hiddenColsBySheet = new Map();
+/** @type {Set<string>} */
+let hiddenColsTouchedSheets = new Set();
 /** @type {Array<string>} */
 let activeObjectUrls = [];
 let activeBlockIndex = -1;
@@ -46,6 +51,8 @@ const pendingPatches = new Map();
 /** @type {Window | null} */
 let detachedWindow = null;
 let scrollSyncLock = false;
+let suppressNextPreviewScroll = false;
+let suppressScrollTimer = null;
 /** @type {MutationObserver | null} */
 let themeObserver = null;
 
@@ -93,6 +100,9 @@ function getPreviewLabels() {
         chapter: (index) => t('preview_chapter_label', { index }),
         sheet: (index) => t('preview_sheet_label', { index }),
         sheetWindow: (start, end, total) => t('preview_sheet_window_note', { start, end, total }),
+        hideCol: (col) => t('preview_hide_column_aria', { col }),
+        showAllCols: t('preview_show_all_columns'),
+        hiddenSheet: t('sheet_hidden_tag'),
         cell: t('preview_sheet_cell_col'),
         source: t('preview_mode_source'),
         target: t('preview_mode_target'),
@@ -242,11 +252,14 @@ function wireIframeInteractions(iframe, role) {
         const startTableWidth = Math.round(table.getBoundingClientRect().width);
         if (table.style.tableLayout !== 'fixed') {
             const headerCells = Array.from(table.querySelectorAll('thead th'));
-            const measured = headerCells.map((cell) => cell.getBoundingClientRect().width);
-            headerCells.forEach((cell, idx) => {
-                cell.style.width = `${measured[idx]}px`;
+            let totalWidth = 0;
+            headerCells.forEach((cell) => {
+                if (cell.classList.contains('is-col-hidden')) return;
+                const w = cell.getBoundingClientRect().width;
+                cell.style.width = `${w}px`;
+                totalWidth += w;
             });
-            table.style.width = `${measured.reduce((sum, w) => sum + w, 0)}px`;
+            table.style.width = `${totalWidth}px`;
             table.style.tableLayout = 'fixed';
         }
 
@@ -281,7 +294,39 @@ function wireIframeInteractions(iframe, role) {
         if (!target || typeof target.closest !== 'function') return;
         if (target.closest('[data-al-resize-col]')) return;
 
-        const segEl = target.closest('[data-al-block]');
+        const hideBtn = target.closest('[data-al-hide-col]');
+        if (hideBtn) {
+            event.preventDefault();
+            event.stopPropagation();
+            const colIdx = Number(hideBtn.getAttribute('data-al-hide-col'));
+            if (Number.isInteger(colIdx) && colIdx >= 0) {
+                const key = currentSectionId || '__default__';
+                let set = hiddenColsBySheet.get(key);
+                if (!set) {
+                    set = new Set();
+                    hiddenColsBySheet.set(key, set);
+                }
+                set.add(colIdx);
+                hiddenColsTouchedSheets.add(key);
+                persistHiddenColsForActiveProject();
+                applyHiddenColsInActiveIframes(set);
+            }
+            return;
+        }
+
+        const showAllBtn = target.closest('[data-al-show-all-cols]');
+        if (showAllBtn) {
+            event.preventDefault();
+            event.stopPropagation();
+            restoreAllPreviewColumns();
+            return;
+        }
+
+        let segEl = target.closest('[data-al-block]');
+        if (!segEl) {
+            const tr = target.closest('.al-sheet-table tbody tr');
+            segEl = tr?.querySelector('[data-al-block]') || null;
+        }
         if (!segEl) return;
 
         event.preventDefault();
@@ -293,6 +338,13 @@ function wireIframeInteractions(iframe, role) {
         activeSegIndex = Number.isFinite(segIdx) && segIdx >= 0 ? segIdx : 0;
         applyActiveHighlightInIframes({ scroll: false });
 
+        suppressNextPreviewScroll = true;
+        if (suppressScrollTimer) clearTimeout(suppressScrollTimer);
+        suppressScrollTimer = setTimeout(() => {
+            suppressScrollTimer = null;
+            suppressNextPreviewScroll = false;
+        }, 80);
+
         import('./editor.js').then((mod) => {
             mod.navigateToTranslation(blockIdx, activeSegIndex);
             if (isDetachedOpen()) {
@@ -301,9 +353,11 @@ function wireIframeInteractions(iframe, role) {
         }).catch(() => {});
     });
 
-    innerDoc.addEventListener('scroll', () => {
+    const getScroller = (d) => d?.querySelector('.al-sheet-layout .al-sheet-wrap') || d?.scrollingElement || d?.documentElement;
+    const scrollTarget = innerDoc.querySelector('.al-sheet-layout .al-sheet-wrap') || innerDoc;
+    scrollTarget.addEventListener('scroll', () => {
         if (scrollSyncLock || previewMode !== 'both') return;
-        const scroller = innerDoc.scrollingElement || innerDoc.documentElement;
+        const scroller = getScroller(innerDoc);
         if (!scroller) return;
         const maxScroll = scroller.scrollHeight - scroller.clientHeight;
         if (maxScroll <= 0) return;
@@ -316,7 +370,7 @@ function wireIframeInteractions(iframe, role) {
         for (const other of others) {
             try {
                 const otherDoc = other.iframe.contentDocument;
-                const otherScroller = otherDoc?.scrollingElement || otherDoc?.documentElement;
+                const otherScroller = getScroller(otherDoc);
                 if (otherScroller) {
                     const otherMax = otherScroller.scrollHeight - otherScroller.clientHeight;
                     if (otherMax > 0) otherScroller.scrollTop = Math.round(ratio * otherMax);
@@ -330,10 +384,99 @@ function wireIframeInteractions(iframe, role) {
         });
     }, { passive: true });
 
-    applyActiveHighlightInIframe(iframe, { scroll: true });
+    applyActiveHighlightInIframe(iframe, { scroll: true, instant: true });
+    syncShowColsToolbarFromActiveIframes();
 }
 
-function applyActiveHighlightInIframe(iframe, { scroll = false } = {}) {
+function syncShowColsToolbarButton(hiddenCount) {
+    const count = Math.max(0, Number(hiddenCount) || 0);
+    const label = count > 0
+        ? tp('preview_show_all_cols_count', count, { count })
+        : t('preview_show_all_columns');
+
+    const dockedBtn = document.getElementById('preview-show-cols-btn');
+    if (dockedBtn) {
+        dockedBtn.classList.toggle('is-hidden', count === 0);
+        dockedBtn.setAttribute('aria-label', label);
+        dockedBtn.setAttribute('data-tooltip', label);
+    }
+
+    if (isDetachedOpen() && detachedWindow?.document) {
+        const detachedBtn = detachedWindow.document.getElementById('preview-show-cols-btn');
+        if (detachedBtn) {
+            detachedBtn.classList.toggle('is-hidden', count === 0);
+            detachedBtn.setAttribute('aria-label', label);
+            detachedBtn.setAttribute('title', label);
+        }
+    }
+}
+
+function syncShowColsToolbarFromActiveIframes() {
+    let hiddenCount = 0;
+    const first = getActiveIframes()[0];
+    if (first?.iframe) {
+        try {
+            const innerDoc = first.iframe.contentDocument;
+            const table = innerDoc?.querySelector('.al-sheet-table');
+            if (table) {
+                hiddenCount = table.querySelectorAll('thead th.al-col-head.is-col-hidden').length;
+            }
+        } catch {
+            hiddenCount = 0;
+        }
+    }
+    syncShowColsToolbarButton(hiddenCount);
+}
+
+function loadSavedHiddenCols(projectId) {
+    hiddenColsBySheet = new Map();
+    hiddenColsTouchedSheets = new Set();
+    if (!projectId) return;
+    try {
+        if (typeof localStorage === 'undefined') return;
+        const raw = localStorage.getItem(`${HIDDEN_COLS_KEY_PREFIX}${projectId}`);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return;
+        for (const [key, cols] of Object.entries(parsed)) {
+            if (!Array.isArray(cols)) continue;
+            const valid = cols.filter((c) => Number.isInteger(c) && c >= 0);
+            hiddenColsBySheet.set(key, new Set(valid));
+            hiddenColsTouchedSheets.add(key);
+        }
+    } catch {
+        /* ignore corrupt storage */
+    }
+}
+
+function persistHiddenColsForActiveProject() {
+    const projectId = getState('currentProjectId');
+    if (!projectId) return;
+    try {
+        if (typeof localStorage === 'undefined') return;
+        /** @type {Record<string, number[]>} */
+        const payload = {};
+        for (const key of hiddenColsTouchedSheets) {
+            const set = hiddenColsBySheet.get(key);
+            payload[key] = set ? Array.from(set).filter((c) => Number.isInteger(c) && c >= 0).sort((a, b) => a - b) : [];
+        }
+        localStorage.setItem(`${HIDDEN_COLS_KEY_PREFIX}${projectId}`, JSON.stringify(payload));
+    } catch {
+        /* ignore storage quota/privacy errors */
+    }
+}
+
+function restoreAllPreviewColumns() {
+    const key = currentSectionId || '__default__';
+    const set = new Set();
+    hiddenColsBySheet.set(key, set);
+    hiddenColsTouchedSheets.add(key);
+    persistHiddenColsForActiveProject();
+    applyHiddenColsInActiveIframes(set);
+    syncShowColsToolbarButton(0);
+}
+
+function applyActiveHighlightInIframe(iframe, { scroll = false, instant = false } = {}) {
     let innerDoc;
     try {
         innerDoc = iframe.contentDocument;
@@ -352,13 +495,107 @@ function applyActiveHighlightInIframe(iframe, { scroll = false } = {}) {
     if (!fallback) return;
 
     fallback.classList.add('is-active');
-    if (scroll && typeof fallback.scrollIntoView === 'function') {
-        try {
-            fallback.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        } catch {
-            fallback.scrollIntoView();
+    if (!scroll) return;
+
+    const performScroll = () => {
+        const wrap = innerDoc.querySelector('.al-sheet-layout .al-sheet-wrap');
+        if (
+            wrap
+            && wrap.clientHeight > 0
+            && typeof wrap.getBoundingClientRect === 'function'
+            && typeof fallback.getBoundingClientRect === 'function'
+        ) {
+            const wrapRect = wrap.getBoundingClientRect();
+            const elRect = fallback.getBoundingClientRect();
+            const targetTop = wrap.scrollTop + (elRect.top - wrapRect.top) - (wrap.clientHeight - elRect.height) / 2;
+            const maxTop = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
+            const clampedTop = Math.max(0, Math.min(maxTop, Math.round(targetTop)));
+
+            let targetLeft = wrap.scrollLeft;
+            if (elRect.left < wrapRect.left) {
+                targetLeft = Math.max(0, wrap.scrollLeft + (elRect.left - wrapRect.left) - 16);
+            } else if (elRect.right > wrapRect.right) {
+                const maxLeft = Math.max(0, wrap.scrollWidth - wrap.clientWidth);
+                targetLeft = Math.min(maxLeft, wrap.scrollLeft + (elRect.right - wrapRect.right) + 16);
+            }
+
+            if (instant || typeof wrap.scrollTo !== 'function') {
+                wrap.scrollTop = clampedTop;
+                wrap.scrollLeft = Math.round(targetLeft);
+            } else {
+                wrap.scrollTo({ top: clampedTop, left: Math.round(targetLeft), behavior: 'smooth' });
+            }
+            return;
         }
+
+        if (typeof fallback.scrollIntoView === 'function') {
+            try {
+                fallback.scrollIntoView({ block: 'center', inline: 'nearest', behavior: instant ? 'auto' : 'smooth' });
+            } catch {
+                fallback.scrollIntoView();
+            }
+        }
+    };
+
+    if (instant && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => requestAnimationFrame(performScroll));
+    } else {
+        performScroll();
     }
+}
+
+function applyHiddenColsInActiveIframes(hiddenSet) {
+    for (const { iframe } of getActiveIframes()) {
+        let innerDoc;
+        try {
+            innerDoc = iframe.contentDocument;
+        } catch {
+            continue;
+        }
+        if (!innerDoc) continue;
+        const table = innerDoc.querySelector('.al-sheet-table');
+        if (!table) continue;
+        const headCells = Array.from(table.querySelectorAll('thead th.al-col-head'));
+        let lastVisible = null;
+        let hiddenCount = 0;
+
+        headCells.forEach((th) => {
+            const col = Number(th.getAttribute('data-al-col'));
+            const isProtected = th.getAttribute('data-al-protected') === 'true';
+            const hide = !isProtected && hiddenSet.has(col);
+            th.classList.toggle('is-col-hidden', hide);
+            th.classList.remove('is-last-visible-col');
+            if (hide) hiddenCount += 1;
+            else lastVisible = th;
+        });
+        if (lastVisible) lastVisible.classList.add('is-last-visible-col');
+
+        table.querySelectorAll('tbody td[data-al-col]').forEach((td) => {
+            const col = Number(td.getAttribute('data-al-col'));
+            td.classList.toggle('is-col-hidden', hiddenSet.has(col));
+        });
+
+        if (table.style.tableLayout === 'fixed') {
+            const sum = headCells
+                .filter((th) => !th.classList.contains('is-col-hidden'))
+                .reduce((acc, th) => {
+                    let w = parseFloat(th.style.width);
+                    if (!Number.isFinite(w) || w < 48) {
+                        w = th.classList.contains('al-col-text') ? 180 : 110;
+                        th.style.width = `${w}px`;
+                    }
+                    return acc + w;
+                }, 0);
+            const rowHead = table.querySelector('thead th.al-row-head');
+            const rowHeadWidth = rowHead ? (parseFloat(rowHead.style.width) || rowHead.getBoundingClientRect().width || 38) : 0;
+            if (sum > 0) table.style.width = `${Math.round(sum + rowHeadWidth)}px`;
+        }
+
+        const strip = innerDoc.querySelector('[data-al-sheet-strip]');
+        const windowNoteText = innerDoc.querySelector('.al-sheet-window-note')?.textContent?.trim() || '';
+        strip?.classList.toggle('is-hidden', !windowNoteText);
+    }
+    syncShowColsToolbarFromActiveIframes();
 }
 
 function applyActiveHighlightInIframes({ scroll = false } = {}) {
@@ -412,6 +649,9 @@ export async function renderPreview() {
     const trackUrl = (url) => newUrls.push(url);
 
     const modesToRender = previewMode === 'both' ? ['source', 'target'] : [previewMode];
+    const sheetKey = currentSectionId || '__default__';
+    const sheetHiddenCols = hiddenColsBySheet.get(sheetKey) || null;
+    const sheetHiddenTouched = hiddenColsTouchedSheets.has(sheetKey);
     const results = [];
     for (const role of modesToRender) {
         const res = await buildPreviewDocument({
@@ -426,7 +666,9 @@ export async function renderPreview() {
             targetLang,
             onObjectUrl: trackUrl,
             labels,
-            activeBlockIndex
+            activeBlockIndex,
+            hiddenCols: sheetHiddenCols,
+            hiddenColsTouched: sheetHiddenTouched
         });
         results.push({ role, res });
     }
@@ -444,6 +686,14 @@ export async function renderPreview() {
         currentSections = primary.sections || [];
         currentSectionId = primary.activeSectionId || '';
         sectionForBlock = primary.sectionForBlock || new Map();
+        const resolvedKey = currentSectionId || '__default__';
+        if (resolvedKey !== sheetKey && hiddenColsTouchedSheets.has(resolvedKey)) {
+            // Re-render once with the resolved sheet's saved hidden columns so there is zero flash.
+            return renderPreview();
+        }
+        if (!hiddenColsTouchedSheets.has(resolvedKey) && Array.isArray(primary.seededHiddenCols) && primary.seededHiddenCols.length > 0) {
+            hiddenColsBySheet.set(resolvedKey, new Set(primary.seededHiddenCols));
+        }
     }
 
     syncSectionSelect(document);
@@ -649,7 +899,13 @@ export function syncPreviewActiveSegment(entryIndex, segIndex) {
         }
     }
 
-    applyActiveHighlightInIframes({ scroll: true });
+    const shouldScroll = !suppressNextPreviewScroll;
+    suppressNextPreviewScroll = false;
+    if (suppressScrollTimer) {
+        clearTimeout(suppressScrollTimer);
+        suppressScrollTimer = null;
+    }
+    applyActiveHighlightInIframes({ scroll: shouldScroll });
 }
 
 /**
@@ -693,6 +949,30 @@ export function setPreviewExpanded(open) {
     syncPreviewChrome();
     if (isExpanded && !isDetachedOpen() && hasLoadedDocument() && isViewPreviewEnabled()) {
         void renderPreview();
+        const revealActive = async () => {
+            try {
+                const [{ getActiveSegmentId }, { getSegmentRowById, ensureSegmentMountedAndVisible }] = await Promise.all([
+                    import('./editorStore.js'),
+                    import('./editor.js')
+                ]);
+                const activeId = getActiveSegmentId();
+                if (activeId == null) return;
+                const container = document.getElementById('editor-container');
+                const row = getSegmentRowById(activeId);
+                if (!container) return;
+                const cRect = container.getBoundingClientRect();
+                const rRect = row?.getBoundingClientRect();
+                const clipped = !row || !rRect || rRect.top < cRect.top || rRect.bottom > cRect.bottom;
+                if (clipped) {
+                    ensureSegmentMountedAndVisible(activeId, { align: 'nearest', focus: false });
+                }
+            } catch {
+                /* ignore if editor not ready */
+            }
+        };
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => { void revealActive(); });
+        }
     }
 }
 
@@ -760,6 +1040,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   cursor: pointer; font-family: inherit; white-space: nowrap;
 }
 .preview-action-btn:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); border-color: var(--accent); }
+.preview-icon-btn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.preview-btn-icon { width: 15px; height: 15px; display: block; }
+.preview-bar-actions { display: flex; align-items: center; gap: 6px; }
 .preview-section-select {
   height: 28px; padding: 0 10px; font-size: 13px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--bg-secondary); color: var(--text-primary); font-family: inherit;
@@ -823,7 +1106,13 @@ export function openPreviewInSeparateWindow() {
     <div class="preview-bar-group is-hidden" id="preview-section-wrap">
       <select class="preview-section-select" id="preview-section-select"></select>
     </div>
-    <div class="preview-bar-group">
+    <div class="preview-bar-group preview-bar-actions">
+      <button type="button" class="preview-action-btn preview-icon-btn is-hidden" id="preview-show-cols-btn" aria-label="Show all columns" title="Show all columns">
+        <svg class="preview-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      </button>
       <button type="button" class="preview-action-btn" id="preview-dock-btn"></button>
     </div>
   </div>
@@ -851,6 +1140,7 @@ export function openPreviewInSeparateWindow() {
         });
     });
     secSelect?.addEventListener('change', (e) => setPreviewSection(e.target.value));
+    pDoc.getElementById('preview-show-cols-btn')?.addEventListener('click', () => restoreAllPreviewColumns());
     btnDock?.addEventListener('click', () => dockPreviewWindow());
 
     popup.addEventListener('beforeunload', () => {
@@ -909,6 +1199,8 @@ export function refreshPreviewForProject() {
     currentSectionId = '';
     currentSections = [];
     sectionForBlock = new Map();
+    loadSavedHiddenCols(getState('currentProjectId'));
+    syncShowColsToolbarButton(0);
     activeBlockIndex = -1;
     activeSegIndex = -1;
     pendingPatches.clear();
@@ -945,6 +1237,9 @@ export function teardownPreviewForWorkspaceExit() {
     currentSectionId = '';
     currentSections = [];
     sectionForBlock = new Map();
+    hiddenColsBySheet = new Map();
+    hiddenColsTouchedSheets = new Set();
+    syncShowColsToolbarButton(0);
     activeBlockIndex = -1;
     activeSegIndex = -1;
 
@@ -965,6 +1260,7 @@ export function initPreviewPanel() {
     isExpanded = localStorage.getItem(OPEN_KEY) === '1';
     const savedMode = localStorage.getItem(MODE_KEY);
     previewMode = (savedMode === 'source' || savedMode === 'both') ? savedMode : 'target';
+    loadSavedHiddenCols(getState('currentProjectId'));
 
     document.getElementById('preview-collapsed-handle')?.addEventListener('click', () => {
         setPreviewExpanded(true);
@@ -972,6 +1268,10 @@ export function initPreviewPanel() {
 
     document.getElementById('preview-collapse-btn')?.addEventListener('click', () => {
         setPreviewExpanded(false);
+    });
+
+    document.getElementById('preview-show-cols-btn')?.addEventListener('click', () => {
+        restoreAllPreviewColumns();
     });
 
     document.getElementById('preview-detach-btn')?.addEventListener('click', () => {
@@ -1027,6 +1327,7 @@ export function initPreviewPanel() {
                 file: getState('currentFileName') || ''
             });
         }
+        syncShowColsToolbarFromActiveIframes();
         if (isPreviewRenderingActive()) {
             void renderPreview();
         }

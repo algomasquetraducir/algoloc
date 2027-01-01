@@ -7,7 +7,17 @@ import { setInlineNotice } from './inlineNotice.js';
 import { clearDropZoneLandingTips, mountDropZoneLandingTips } from './brandCharacters.js';
 
 const UNSUPPORTED_DROP_MS = 4500;
+const LEGACY_DROP_MS = 7000;
 const ACCEPT_DROP_MS = 300;
+
+const LEGACY_FORMAT_HINT_KEYS = {
+    '.xls': 'editor_drop_legacy_xls',
+    '.doc': 'editor_drop_legacy_doc',
+    '.sdltm': 'editor_drop_legacy_sdltm',
+    '.ttx': 'editor_drop_legacy_ttx',
+    '.ppt': 'editor_drop_legacy_ppt',
+    '.rtf': 'editor_drop_legacy_rtf'
+};
 
 /** @type {ReturnType<typeof setTimeout> | null} */
 let unsupportedDropTimer = null;
@@ -27,15 +37,16 @@ function sourceFileExtension(filename) {
 
 /**
  * @param {string} [filename]
- * @returns {{ pablo: string, rafa: string, combined: string }}
+ * @returns {{ pablo: string, rafa: string, combined: string, isLegacy: boolean }}
  */
 function unsupportedDropCopy(filename) {
     const ext = sourceFileExtension(filename);
+    const legacyKey = LEGACY_FORMAT_HINT_KEYS[ext];
     const pablo = t('editor_drop_unsupported_lead');
-    const rafa = ext
-        ? t('editor_drop_unsupported_ext', { ext })
-        : t('editor_drop_unsupported_generic');
-    return { pablo, rafa, combined: `${pablo} ${rafa}` };
+    const rafa = legacyKey
+        ? t(legacyKey)
+        : (ext ? t('editor_drop_unsupported_ext', { ext }) : t('editor_drop_unsupported_generic'));
+    return { pablo, rafa, combined: `${pablo} ${rafa}`, isLegacy: Boolean(legacyKey) };
 }
 
 /**
@@ -148,7 +159,7 @@ export function notifyUnsupportedSourceFile(filename) {
     unsupportedDropTimer = setTimeout(() => {
         unsupportedDropTimer = null;
         restoreDropZoneUnsupportedCopy();
-    }, UNSUPPORTED_DROP_MS);
+    }, copy.isLegacy ? LEGACY_DROP_MS : UNSUPPORTED_DROP_MS);
 }
 
 /**

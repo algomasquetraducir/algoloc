@@ -30,16 +30,58 @@ function nextSeq() {
 /** @type {WeakMap<HTMLElement, { undo: HistoryStep[], redo: HistoryStep[], lastCommitted: string, committedSeq: number }>} */
 const histories = new WeakMap();
 
+/** Project-scoped undo histories keyed by Dexie segmentId so virtualized unmount keeps history. */
+/** @type {Map<number, { undo: HistoryStep[], redo: HistoryStep[], lastCommitted: string, committedSeq: number }>} */
+const historiesBySegmentId = new Map();
+
 /** @type {BatchStep[]} */
 const batchUndo = [];
 /** @type {BatchStep[]} */
 const batchRedo = [];
 
 /**
- * @param {HTMLElement} targetBox
- * @returns {{ undo: string[], redo: string[], lastCommitted: string }}
+ * Resolves a numeric segmentId from an explicit id or a target editor element.
+ * @param {HTMLElement|null|undefined} targetBox
+ * @param {number|null|undefined} [explicitId]
+ * @returns {number}
  */
-function getHistory(targetBox) {
+function resolveSegmentId(targetBox, explicitId) {
+    if (Number.isFinite(Number(explicitId)) && Number(explicitId) > 0) {
+        return Number(explicitId);
+    }
+    const raw = targetBox?.closest?.('.segment-row')?.dataset?.segmentId;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/**
+ * @param {HTMLElement|null|undefined} targetBox
+ * @param {number|null|undefined} [segmentId]
+ * @returns {{ undo: HistoryStep[], redo: HistoryStep[], lastCommitted: string, committedSeq: number } | null}
+ */
+function peekHistory(targetBox, segmentId) {
+    const id = resolveSegmentId(targetBox, segmentId);
+    if (id > 0) return historiesBySegmentId.get(id) || null;
+    if (targetBox) return histories.get(targetBox) || null;
+    return null;
+}
+
+/**
+ * @param {HTMLElement|null|undefined} targetBox
+ * @param {number|null|undefined} [segmentId]
+ * @returns {{ undo: HistoryStep[], redo: HistoryStep[], lastCommitted: string, committedSeq: number } | null}
+ */
+function getHistory(targetBox, segmentId) {
+    const id = resolveSegmentId(targetBox, segmentId);
+    if (id > 0) {
+        let entry = historiesBySegmentId.get(id);
+        if (!entry) {
+            entry = { undo: [], redo: [], lastCommitted: '', committedSeq: 0 };
+            historiesBySegmentId.set(id, entry);
+        }
+        return entry;
+    }
+    if (!targetBox) return null;
     let entry = histories.get(targetBox);
     if (!entry) {
         entry = { undo: [], redo: [], lastCommitted: '', committedSeq: 0 };
@@ -50,25 +92,27 @@ function getHistory(targetBox) {
 
 /**
  * Seeds history when a target gains focus (baseline for the first undo).
- * @param {HTMLElement} targetBox
+ * @param {HTMLElement|null|undefined} targetBox
  * @param {string} plain
+ * @param {number|null|undefined} [segmentId]
  */
-export function seedSegmentUndoBaseline(targetBox, plain) {
-    if (!targetBox) return;
-    const entry = getHistory(targetBox);
+export function seedSegmentUndoBaseline(targetBox, plain, segmentId) {
+    const entry = getHistory(targetBox, segmentId);
+    if (!entry) return;
     entry.lastCommitted = String(plain ?? '');
-    // Keep existing stacks when re-focusing the same box mid-session.
+    // Keep existing stacks when re-focusing the same segment mid-session.
 }
 
 /**
  * Records a new canonical plain value after an edit (or programmatic change).
- * @param {HTMLElement} targetBox
+ * @param {HTMLElement|null|undefined} targetBox
  * @param {string} plain
+ * @param {number|null|undefined} [segmentId]
  */
-export function recordSegmentEdit(targetBox, plain) {
-    if (!targetBox) return;
+export function recordSegmentEdit(targetBox, plain, segmentId) {
+    const entry = getHistory(targetBox, segmentId);
+    if (!entry) return;
     const next = String(plain ?? '');
-    const entry = getHistory(targetBox);
     if (entry.lastCommitted === next) return;
     if (entry.lastCommitted !== undefined && entry.lastCommitted !== '') {
         entry.undo.push({ plain: entry.lastCommitted, seq: entry.committedSeq });
@@ -84,13 +128,13 @@ export function recordSegmentEdit(targetBox, plain) {
 }
 
 /**
- * @param {HTMLElement} targetBox
+ * @param {HTMLElement|null|undefined} targetBox
+ * @param {number|null|undefined} [segmentId]
  * @returns {string|null} Previous plain text, or null when nothing to undo
  */
-export function undoSegmentEdit(targetBox) {
-    if (!targetBox) return null;
-    const entry = getHistory(targetBox);
-    if (!entry.undo.length) return null;
+export function undoSegmentEdit(targetBox, segmentId) {
+    const entry = getHistory(targetBox, segmentId);
+    if (!entry || !entry.undo.length) return null;
     const previous = entry.undo.pop();
     entry.redo.push({ plain: entry.lastCommitted, seq: entry.committedSeq, undoneAt: nextSeq() });
     if (entry.redo.length > MAX_STEPS) entry.redo.shift();
@@ -100,13 +144,13 @@ export function undoSegmentEdit(targetBox) {
 }
 
 /**
- * @param {HTMLElement} targetBox
+ * @param {HTMLElement|null|undefined} targetBox
+ * @param {number|null|undefined} [segmentId]
  * @returns {string|null} Redone plain text, or null when nothing to redo
  */
-export function redoSegmentEdit(targetBox) {
-    if (!targetBox) return null;
-    const entry = getHistory(targetBox);
-    if (!entry.redo.length) return null;
+export function redoSegmentEdit(targetBox, segmentId) {
+    const entry = getHistory(targetBox, segmentId);
+    if (!entry || !entry.redo.length) return null;
     const next = entry.redo.pop();
     entry.undo.push({ plain: entry.lastCommitted, seq: entry.committedSeq });
     if (entry.undo.length > MAX_STEPS) entry.undo.shift();
@@ -117,39 +161,40 @@ export function redoSegmentEdit(targetBox) {
 
 /**
  * Clears history for a target (e.g. after full row re-render from Dexie).
- * @param {HTMLElement} targetBox
+ * @param {HTMLElement|null|undefined} targetBox
+ * @param {number|null|undefined} [segmentId]
  */
-export function clearSegmentUndo(targetBox) {
-    if (!targetBox) return;
-    histories.delete(targetBox);
+export function clearSegmentUndo(targetBox, segmentId) {
+    const id = resolveSegmentId(targetBox, segmentId);
+    if (id > 0) historiesBySegmentId.delete(id);
+    if (targetBox) histories.delete(targetBox);
 }
 
 /**
  * Points a target at a plain value without pushing a local undo step.
  * Used when a batch (replace or propagate) already owns that step.
- * @param {HTMLElement} targetBox
+ * @param {HTMLElement|null|undefined} targetBox
  * @param {string} plain
+ * @param {number|null|undefined} [segmentId]
  */
-export function notePlainWithoutUndo(targetBox, plain) {
-    if (!targetBox) return;
-    const entry = getHistory(targetBox);
+export function notePlainWithoutUndo(targetBox, plain, segmentId) {
+    const entry = getHistory(targetBox, segmentId);
+    if (!entry) return;
     entry.lastCommitted = String(plain ?? '');
     entry.committedSeq = nextSeq();
     entry.redo.length = 0;
 }
 
-/** @param {HTMLElement} targetBox */
-function topLocalUndoSeq(targetBox) {
-    if (!targetBox) return 0;
-    const entry = histories.get(targetBox);
+/** @param {HTMLElement|null|undefined} targetBox @param {number|null|undefined} [segmentId] */
+function topLocalUndoSeq(targetBox, segmentId) {
+    const entry = peekHistory(targetBox, segmentId);
     const top = entry?.undo?.[entry.undo.length - 1];
     return top?.seq || 0;
 }
 
-/** @param {HTMLElement} targetBox */
-function topLocalRedoUndoneAt(targetBox) {
-    if (!targetBox) return 0;
-    const entry = histories.get(targetBox);
+/** @param {HTMLElement|null|undefined} targetBox @param {number|null|undefined} [segmentId] */
+function topLocalRedoUndoneAt(targetBox, segmentId) {
+    const entry = peekHistory(targetBox, segmentId);
     const top = entry?.redo?.[entry.redo.length - 1];
     return top?.undoneAt || 0;
 }
@@ -166,11 +211,11 @@ export function recordBatchEdit(changes) {
     batchRedo.length = 0;
 }
 
-/** @param {HTMLElement|null|undefined} targetBox */
-export function newerUndoIsBatch(targetBox) {
+/** @param {HTMLElement|null|undefined} targetBox @param {number|null|undefined} [segmentId] */
+export function newerUndoIsBatch(targetBox, segmentId) {
     const batch = batchUndo[batchUndo.length - 1];
     if (!batch) return false;
-    return batch.seq > topLocalUndoSeq(targetBox);
+    return batch.seq > topLocalUndoSeq(targetBox, segmentId);
 }
 
 /** @returns {BatchStep|null} */
@@ -183,11 +228,11 @@ export function undoBatchEdit() {
     return batch;
 }
 
-/** @param {HTMLElement|null|undefined} targetBox */
-export function newerRedoIsBatch(targetBox) {
+/** @param {HTMLElement|null|undefined} targetBox @param {number|null|undefined} [segmentId] */
+export function newerRedoIsBatch(targetBox, segmentId) {
     const batch = batchRedo[batchRedo.length - 1];
     if (!batch) return false;
-    return (batch.undoneAt || 0) > topLocalRedoUndoneAt(targetBox);
+    return (batch.undoneAt || 0) > topLocalRedoUndoneAt(targetBox, segmentId);
 }
 
 /** @returns {BatchStep|null} */
@@ -198,8 +243,9 @@ export function redoBatchEdit() {
     return batch;
 }
 
-/** Drops batch history when a new file is rendered. */
+/** Drops batch history and segment-id undo stacks when a new file is rendered. */
 export function clearBatchHistory() {
     batchUndo.length = 0;
     batchRedo.length = 0;
+    historiesBySegmentId.clear();
 }

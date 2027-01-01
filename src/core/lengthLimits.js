@@ -75,7 +75,7 @@ export function normalizeLengthLimit(raw) {
 
 /**
  * Parses a spreadsheet limit cell value.
- * Accepts strict integers (`40`) or `chars x lines` (`40x2`, `40×2`, `40*2`).
+ * Accepts strict integers (`40`) or `chars x lines` (`40x2`, `40×2`, `40*2`, `全角20x1行`, `半角40×2行`).
  * Rejects units (`px`, `pt`, `%`), decimals, ranges, or prose.
  * @param {unknown} value
  * @param {{ perLineMode?: boolean }} [options]
@@ -85,7 +85,7 @@ export function parseLimitCellValue(value, { perLineMode = false } = {}) {
     const trimmed = String(value ?? '').trim();
     if (!trimmed) return null;
 
-    const dimsMatch = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(trimmed);
+    const dimsMatch = /^(?:(?:全角|半角)\s*)?(\d+)\s*(?:文字)?\s*[x×*]\s*(\d+)\s*行?$/i.exec(trimmed);
     if (dimsMatch) {
         return normalizeLengthLimit({
             maxCharsPerLine: Number(dimsMatch[1]),

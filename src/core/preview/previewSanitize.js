@@ -225,7 +225,27 @@ img { max-width: 100%; height: auto; }
   color: #b5b0a6;
 }
 .al-slide-notes-label { font-weight: 600; margin-bottom: 4px; font-size: 0.85em; opacity: 0.85; }
+body:has(.al-sheet-layout) {
+  padding: 12px 16px 14px;
+  height: 100vh;
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.al-sheet-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
 .al-sheet-wrap { max-width: 100%; margin: 0 auto; overflow-x: auto; }
+.al-sheet-layout .al-sheet-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+}
 .al-sheet-table {
   width: 100%;
   border-collapse: collapse;
@@ -238,8 +258,16 @@ img { max-width: 100%; height: auto; }
 .al-sheet-table td {
   box-sizing: border-box;
 }
+.al-sheet-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  box-shadow: inset 0 -1px 0 #d5d1c6;
+}
 .al-sheet-table th.al-col-head {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 4;
   overflow: visible;
   background: #f4f2ec;
   color: #5c5a53;
@@ -248,9 +276,97 @@ img { max-width: 100%; height: auto; }
   font-weight: 600;
   text-align: center;
   min-width: 68px;
+  padding-left: 22px;
+  padding-right: 22px;
+}
+.al-sheet-table th.al-col-head:hover {
+  z-index: 12;
+}
+.al-sheet-table tbody tr:has([data-al-block]) {
+  cursor: pointer;
+}
+.al-sheet-table th.al-col-head[data-al-protected="true"] {
+  padding-left: 10px;
+  padding-right: 10px;
 }
 .al-sheet-table th.al-col-head.al-col-text {
   min-width: 180px;
+}
+.al-col-hide-btn {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  left: auto;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #5c5a53;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+  z-index: 2;
+}
+.al-col-hide-btn svg {
+  display: block;
+  pointer-events: none;
+}
+.al-col-hide-btn[data-al-tip]::after {
+  content: attr(data-al-tip);
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #1b1a17;
+  color: #f4f1ea;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  transition: opacity 0.12s ease;
+  z-index: 30;
+}
+.al-sheet-table th.al-col-head[data-al-col="0"] .al-col-hide-btn[data-al-tip]::after {
+  left: 0;
+  right: auto;
+}
+.al-col-hide-btn[data-al-tip]:hover::after,
+.al-col-hide-btn[data-al-tip]:focus-visible::after {
+  opacity: 1;
+}
+.al-sheet-table th.al-col-head:hover .al-col-hide-btn,
+.al-col-hide-btn:focus-visible {
+  opacity: 1;
+}
+.al-col-hide-btn:hover {
+  background: rgba(110, 74, 134, 0.12);
+  color: #1b1a17;
+}
+.al-col-hide-btn:focus-visible {
+  outline: 2px solid #6e4a86;
+  outline-offset: 1px;
+}
+@media (hover: none) {
+  .al-col-hide-btn {
+    opacity: 0.72;
+  }
+}
+.al-sheet-table th.is-col-hidden,
+.al-sheet-table td.is-col-hidden {
+  display: none;
 }
 .al-col-resizer {
   position: absolute;
@@ -270,10 +386,30 @@ img { max-width: 100%; height: auto; }
   right: 0;
   width: 6px;
 }
-.al-sheet-window-note {
+.al-sheet-table th.al-col-head.is-last-visible-col .al-col-resizer {
+  right: 0;
+  width: 6px;
+}
+.al-sheet-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
   margin: 0 0 8px;
   font-size: 0.82em;
   color: #5c5a53;
+}
+.al-sheet-status-strip.is-hidden {
+  display: none;
+}
+.al-theme-dark .al-sheet-status-strip {
+  color: #b5b0a6;
+}
+.al-sheet-window-note {
+  margin: 0;
+  font-size: 1em;
+  color: inherit;
   text-align: left;
 }
 .al-theme-dark .al-sheet-window-note {

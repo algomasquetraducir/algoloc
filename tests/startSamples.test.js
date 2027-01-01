@@ -26,7 +26,8 @@ const {
     buildTutorialXlsxBytes
 } = await import('../src/core/startSampleContent.js');
 const { resolveBlockLengthLimit } = await import('../src/core/lengthLimits.js');
-const { readXlsxColumnGrid, entriesFromXlsxColumns } = await import('../src/core/parsers/xlsx.js');
+const { readXlsxColumnGrid, entriesFromXlsxColumns, reconstructXlsx } = await import('../src/core/parsers/xlsx.js');
+const { resolveTmContextKey } = await import('../src/core/tmContext.js');
 const { guessColumnRoles } = await import('../src/core/spreadsheetColumns.js');
 const { parseHtmlProject, reconstructHtml } = await import('../src/core/parsers/html.js');
 const { parseDocxContent, reconstructDocx } = await import('../src/core/parsers/docx.js');
@@ -232,24 +233,72 @@ assert(parsedTbx.rows.every((row) => row.term.trim() && row.target.trim()), 'eve
     assert(poLimits.some((l) => l.maxCharsPerLine === 38 && l.maxLines === 2), 'tutorial .po includes 38 chars/line, 2 lines limit');
     assert(poLimits.some((l) => l.maxChars === 24), 'tutorial .po includes max 24 chars limit');
 
-    // .xlsx (8 Sunstone Quest game rows, all targets empty, Context/notes, numeric limits, 40x2, comment limit, repetition)
+    // .xlsx (8 Sunstone Quest game rows, FIGS targets empty, Developer notes, numeric limits, 40x2, comment limit, repetition)
     const xlsxBytes = await buildTutorialXlsxBytes();
     const xlsxGrid = await readXlsxColumnGrid(xlsxBytes);
     assert(xlsxGrid.needsSetup, 'tutorial .xlsx triggers column setup');
     const xlsxRoles = guessColumnRoles(xlsxGrid.previewRows);
-    assert(xlsxRoles.sourceCol === 2 && xlsxRoles.targetCol === 3, 'tutorial .xlsx guesses Source (C) and Target (D)');
-    assert(xlsxRoles.contextCol === 1, 'tutorial .xlsx guesses Context (B)');
-    assert(xlsxRoles.maxCharsCol === 4 && xlsxRoles.maxLinesCol === 5, 'tutorial .xlsx guesses Max chars (E) and Max lines (F)');
+    assert(xlsxRoles.sourceCol === 2 && xlsxRoles.targetCol === 6, 'tutorial .xlsx defaults to English (C) and Spanish (G)');
+    assert(xlsxRoles.keyCol === 0, 'tutorial .xlsx guesses String ID (A) as keyCol');
+    assert(xlsxRoles.contextCol === 1, 'tutorial .xlsx guesses Developer notes (B)');
+    assert(xlsxRoles.maxCharsCol === 7 && xlsxRoles.maxLinesCol === 8, 'tutorial .xlsx guesses Char limit (H) and Line limit (I)');
+    const frRoles = guessColumnRoles(xlsxGrid.previewRows, { sourceLang: 'en-US', targetLang: 'fr-FR' });
+    assert(frRoles.sourceCol === 2 && frRoles.targetCol === 3, 'tutorial .xlsx picks French (D) for fr-FR');
+    const itRoles = guessColumnRoles(xlsxGrid.previewRows, { sourceLang: 'en-US', targetLang: 'it-IT' });
+    assert(itRoles.sourceCol === 2 && itRoles.targetCol === 4, 'tutorial .xlsx picks Italian (E) for it-IT');
+    const deRoles = guessColumnRoles(xlsxGrid.previewRows, { sourceLang: 'en-US', targetLang: 'de-DE' });
+    assert(deRoles.sourceCol === 2 && deRoles.targetCol === 5, 'tutorial .xlsx picks German (F) for de-DE');
+    const esRoles = guessColumnRoles(xlsxGrid.previewRows, { sourceLang: 'en-US', targetLang: 'es-ES' });
+    assert(esRoles.sourceCol === 2 && esRoles.targetCol === 6, 'tutorial .xlsx picks Spanish (G) for es-ES');
     const xlsxEntries = entriesFromXlsxColumns(xlsxGrid.sheets, xlsxRoles);
     assert(xlsxEntries.length === 8, `tutorial .xlsx has 8 translatable rows (got ${xlsxEntries.length})`);
+    assert(xlsxEntries[0]?.msgctxt === 'btn_start', 'tutorial .xlsx row 1 maps String ID into block.msgctxt');
+    assert(resolveTmContextKey({ blockId: 0, contextLabel: 'Dialogue!C2' }, xlsxEntries) === 'btn_start', 'resolveTmContextKey prefers String ID msgctxt over cell coordinate');
     assert(xlsxEntries.every((e) => e.msgstr === '' && !e.sentenceSegments[0].isTranslated), 'tutorial .xlsx starts with all target cells empty');
     assertCleanTutorialBlocks(xlsxEntries, 'tutorial .xlsx');
-    assert(xlsxEntries[0]?.lengthLimit?.maxChars === 16, 'tutorial .xlsx row 1 reads numeric Max chars=16');
+    assert(xlsxEntries[0]?.lengthLimit?.maxChars === 16, 'tutorial .xlsx row 1 reads numeric Char limit=16');
     assert(xlsxEntries[1]?.lengthLimit?.maxCharsPerLine === 40 && xlsxEntries[1]?.lengthLimit?.maxLines === 2, 'tutorial .xlsx row 2 parses 40x2');
-    assert(xlsxEntries[2]?.lengthLimit?.maxChars === 60 && xlsxEntries[2]?.lengthLimit?.maxLines === 2, 'tutorial .xlsx row 3 combines numeric Max chars and Max lines');
-    assert(resolveBlockLengthLimit(xlsxEntries[5])?.maxChars === 48, 'tutorial .xlsx row 6 extracts comment limit from Context column');
+    assert(xlsxEntries[2]?.lengthLimit?.maxChars === 60 && xlsxEntries[2]?.lengthLimit?.maxLines === 2, 'tutorial .xlsx row 3 combines numeric Char limit and Line limit');
+    assert(resolveBlockLengthLimit(xlsxEntries[5])?.maxChars === 48, 'tutorial .xlsx row 6 extracts comment limit from Developer notes column');
     assert(xlsxEntries[6]?.msgid === 'Rest at camp', 'tutorial .xlsx row 7 repeats Rest at camp for statistics');
     assert(!resolveBlockLengthLimit(xlsxEntries[7]), 'tutorial .xlsx last row has no limit');
+
+    // Full FIGS .xlsx round-trip export: French (col D) keeps all other columns untouched
+    const frGrid = await readXlsxColumnGrid(xlsxBytes);
+    const frEntries = entriesFromXlsxColumns(frGrid.sheets, frRoles);
+    frEntries[0].sentenceSegments[0].translation = 'Démarrer la quête';
+    frEntries[0].sentenceSegments[0].isTranslated = true;
+    frEntries[2].sentenceSegments[0].translation = 'Apporte-moi {gold} or, {hero}.';
+    frEntries[2].sentenceSegments[0].isTranslated = true;
+    frEntries[3].sentenceSegments[0].translation = 'Cette <b>Épée Solaire</b> brille.';
+    frEntries[3].sentenceSegments[0].isTranslated = true;
+    const frBlob = await reconstructXlsx(frEntries, frGrid.originalXml, frGrid.zip);
+    const frExportedBytes = new Uint8Array(await frBlob.arrayBuffer());
+    const frReRead = await readXlsxColumnGrid(frExportedBytes);
+    const frRows = frReRead.sheets[0].rows;
+    assert(frRows[1][3] === 'Démarrer la quête', 'FIGS FR round-trip writes row 1 target to col D');
+    assert(frRows[3][3] === 'Apporte-moi {gold} or, {hero}.', 'FIGS FR round-trip preserves placeholders in col D');
+    assert(frRows[4][3] === 'Cette <b>Épée Solaire</b> brille.', 'FIGS FR round-trip preserves <b> tag in col D');
+    assert(frRows[1][0] === 'btn_start' && frRows[1][2] === 'Start quest', 'FIGS FR round-trip preserves String ID and English');
+    assert(!frRows[1][4] && !frRows[1][5] && !frRows[1][6], 'FIGS FR round-trip leaves IT/DE/ES empty');
+    assert(frRows[1][7] === '16' && frRows[2][7] === '40x2' && frRows[3][8] === '2', 'FIGS FR round-trip preserves Char limit and Line limit');
+
+    // Full FIGS .xlsx round-trip export: Spanish (col G) keeps all other columns untouched
+    const esGrid = await readXlsxColumnGrid(xlsxBytes);
+    const esEntries = entriesFromXlsxColumns(esGrid.sheets, esRoles);
+    esEntries[0].sentenceSegments[0].translation = 'Iniciar misión';
+    esEntries[0].sentenceSegments[0].isTranslated = true;
+    esEntries[3].sentenceSegments[0].translation = 'Esta <b>Espada Solar</b> brilla.';
+    esEntries[3].sentenceSegments[0].isTranslated = true;
+    const esBlob = await reconstructXlsx(esEntries, esGrid.originalXml, esGrid.zip);
+    const esExportedBytes = new Uint8Array(await esBlob.arrayBuffer());
+    const esReRead = await readXlsxColumnGrid(esExportedBytes);
+    const esRows = esReRead.sheets[0].rows;
+    assert(esRows[1][6] === 'Iniciar misión', 'FIGS ES round-trip writes row 1 target to col G');
+    assert(esRows[4][6] === 'Esta <b>Espada Solar</b> brilla.', 'FIGS ES round-trip preserves <b> tag in col G');
+    assert(esRows[1][0] === 'btn_start' && esRows[1][2] === 'Start quest', 'FIGS ES round-trip preserves String ID and English');
+    assert(!esRows[1][3] && !esRows[1][4] && !esRows[1][5], 'FIGS ES round-trip leaves FR/IT/DE empty');
+    assert(esRows[1][7] === '16' && esRows[3][7] === '60' && esRows[3][8] === '2', 'FIGS ES round-trip preserves Char limit and Line limit');
 
     // .idml (8 segments, event flyer)
     const idmlXml = buildTutorialIdml();

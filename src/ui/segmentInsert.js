@@ -23,6 +23,12 @@ import { t, tp } from '../core/i18n.js';
 import { normalizeAiMeta } from '../core/ai/aiProvenance.js';
 import { buildSegmentKey, isRepeatGroupInSync } from '../core/autoPropagation.js';
 import { buildWordDiffHtml, escapeHtml as escapeDiffHtml } from '../core/feedbackDiff.js';
+import {
+    getAllEditorSegments,
+    getSourceGroupSegments,
+    updateEditorSegmentRecord,
+    updateEditorSegmentAi
+} from './editorStore.js';
 
 /** Circular refresh icon for manual propagation in the status column. */
 export const PROPAGATE_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>';
@@ -174,17 +180,33 @@ export function refreshSegmentStatusCorner(row) {
     if (!row) return;
 
     const sourcePlain = row.dataset.sourcePlain || '';
-    const group = sourcePlain && (Number(row.dataset.repeatCount) || 0) >= 2
+    const storeGroup = getAllEditorSegments().length > 0 && sourcePlain
+        ? getSourceGroupSegments(sourcePlain)
+        : [];
+    const useStore = storeGroup.length >= 2;
+    const isSynced = useStore
+        ? isRepeatGroupInSync(storeGroup.map((seg) => seg.target || ''))
+        : (() => {
+            const domGroup = sourcePlain && (Number(row.dataset.repeatCount) || 0) >= 2
+                ? [...document.querySelectorAll('#editor-container .segment-row')]
+                    .filter((other) => (other.dataset.sourcePlain || '') === sourcePlain)
+                : [row];
+            return isRepeatGroupInSync(domGroup.map((other) => other.dataset.targetPlain || ''));
+        })();
+
+    const domGroup = sourcePlain && (Number(row.dataset.repeatCount) || 0) >= 2
         ? [...document.querySelectorAll('#editor-container .segment-row')]
             .filter((other) => (other.dataset.sourcePlain || '') === sourcePlain)
         : [row];
 
-    const isSynced = isRepeatGroupInSync(group.map((other) => other.dataset.targetPlain || ''));
     const linkedSourceKeys = new Set(
-        group.map((other) => other.dataset.propagatedFrom || '').filter(Boolean)
+        (useStore
+            ? storeGroup.map((seg) => seg.propagatedFrom || '')
+            : domGroup.map((other) => other.dataset.propagatedFrom || '')
+        ).filter(Boolean)
     );
 
-    for (const groupRow of group) {
+    for (const groupRow of domGroup) {
         const key = buildSegmentKey(groupRow.dataset.blockId, groupRow.dataset.sentenceIndex);
         renderStatusCorner(groupRow, {
             isLinkedFamily: !groupRow.dataset.propagatedFrom && linkedSourceKeys.has(key),
@@ -235,6 +257,7 @@ export function maybeUnvalidateOnEdit(row) {
         const blockId = Number(row.dataset.blockId);
         const sentenceIndex = Number(row.dataset.sentenceIndex);
 
+        updateEditorSegmentRecord(segmentId, { validated: false, validatedTargetPlain: '' });
         updateSegmentValidated(segmentId, false);
         writeTargetToDocumentBlocks(getState('documentBlocks'), blockId, sentenceIndex, newPlain, { validated: false });
     }
@@ -258,6 +281,7 @@ async function writePropagationLink(row, propagatedFrom, locked) {
     const segmentId = Number(row.dataset.segmentId);
     if (!segmentId) return;
 
+    updateEditorSegmentRecord(segmentId, { propagatedFrom, propagationLocked: locked });
     await updateSegmentPropagation(segmentId, {
         propagatedFrom,
         propagationLocked: locked,
@@ -285,6 +309,30 @@ export async function lockPropagationOnSegment(row) {
 async function detachPropagationHead(row) {
     const headKey = buildSegmentKey(row.dataset.blockId, row.dataset.sentenceIndex);
     if (!headKey || headKey === '-') return;
+
+    const storeSegments = getAllEditorSegments();
+    if (storeSegments.length > 0) {
+        const children = storeSegments.filter((seg) => (seg.propagatedFrom || '') === headKey);
+        if (!children.length) return;
+        const newHead = children[0];
+        const newHeadKey = buildSegmentKey(newHead.blockId, newHead.sentenceIndex);
+        const applyLink = async (seg, propagatedFrom, locked) => {
+            updateEditorSegmentRecord(seg.id, { propagatedFrom, propagationLocked: locked });
+            const domRow = document.querySelector(`#editor-container .segment-row[data-segment-id="${seg.id}"]`);
+            if (domRow) {
+                domRow.dataset.propagatedFrom = propagatedFrom;
+                domRow.dataset.propagationLocked = locked ? 'true' : 'false';
+            }
+            await updateSegmentPropagation(seg.id, { propagatedFrom, propagationLocked: locked, silent: true });
+        };
+        await applyLink(newHead, '', false);
+        for (const child of children.slice(1)) {
+            await applyLink(child, newHeadKey, false);
+        }
+        await writePropagationLink(row, '', true);
+        refreshSegmentStatusCorner(row);
+        return;
+    }
 
     const children = [...document.querySelectorAll('#editor-container .segment-row')]
         .filter((other) => (other.dataset.propagatedFrom || '') === headKey);
@@ -426,6 +474,17 @@ export async function insertIntoActiveSegment(text, { mode = 'replace', aiDraft 
     });
     writeTargetToDocumentBlocks(getState('documentBlocks'), blockId, sentenceIndex, newText, { validated });
     row.dataset.lastPersistedPlain = newText;
+    updateEditorSegmentRecord(segmentId, {
+        target: newText,
+        lastPersistedPlain: newText,
+        validated,
+        validatedTargetPlain: validated ? newText : ''
+    });
+    if (isReplaceNonAi) {
+        updateEditorSegmentAi(segmentId, false, null);
+    } else if (effectiveAiDraft && metaForStore !== undefined) {
+        updateEditorSegmentAi(segmentId, true, metaForStore);
+    }
 
     updateStatsDisplay();
     showAutosaveSaved();
@@ -730,6 +789,14 @@ export async function writeTargetToSegmentRow(row, text, options = {}) {
     const sentenceIndex = Number(row.dataset.sentenceIndex);
     const validated = row.dataset.validated === 'true';
 
+    updateEditorSegmentRecord(segmentId, {
+        target: newText,
+        lastPersistedPlain: newText,
+        validated,
+        ...(options.propagatedFrom !== undefined
+            ? { propagatedFrom: options.propagatedFrom, propagationLocked: false }
+            : {})
+    });
     await updateSegmentTarget(segmentId, newText, { validated, silent: true });
     writeTargetToDocumentBlocks(getState('documentBlocks'), blockId, sentenceIndex, newText, { validated });
 

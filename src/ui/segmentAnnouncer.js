@@ -3,6 +3,7 @@
 
 import { getState } from '../core/state.js';
 import { tp } from '../core/i18n.js';
+import { getActiveEditorSegment } from './editorStore.js';
 
 let announceToken = 0;
 let lastAnnouncedSegmentKey = '';
@@ -40,8 +41,9 @@ export function buildMatchAnnouncement(tmMatches = [], glossaryMatches = [], tra
  */
 function defaultGetActiveKey() {
     const active = document.querySelector('#editor-container .segment-row.state-active');
-    if (!active) return '';
-    return `${active.dataset.blockId}-${active.dataset.sentenceIndex}`;
+    if (active) return `${active.dataset.blockId}-${active.dataset.sentenceIndex}`;
+    const seg = getActiveEditorSegment();
+    return seg ? `${seg.blockId}-${seg.sentenceIndex}` : '';
 }
 
 /**

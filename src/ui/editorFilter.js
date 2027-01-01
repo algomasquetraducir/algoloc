@@ -5,6 +5,13 @@ import { getState } from '../core/state.js';
 import { getDb } from '../core/db.js';
 import { t, tp } from '../core/i18n.js';
 import {
+    getAllEditorSegments,
+    getVisibleEditorSegments,
+    isSegmentRecordAiEdited,
+    flushMountedTargetToStore
+} from './editorStore.js';
+import { setFilteredEditorItems } from './editor.js';
+import {
     extractPlainTextFromElement,
     getEditorTagProfile
 } from '../core/inlineTokens.js';
@@ -352,6 +359,8 @@ export function refreshEditorFiltersForEditedRow(row) {
 
 /**
  * Hides non-matching segment rows and context headers with no visible segments.
+ * Uses the in-memory editorStore when hydrated (virtualized mode) and falls back
+ * to direct DOM rows for standalone unit-test harnesses.
  */
 export function applyEditorFilters() {
     const container = document.getElementById('editor-container');
@@ -362,6 +371,96 @@ export function applyEditorFilters() {
         qaIssueSegmentIds: getSegmentIdsWithQaIssues(),
         matchReviewComments: document.body.dataset.review === 'on'
     };
+    const storeSegments = getAllEditorSegments();
+
+    if (storeSegments.length > 0) {
+        flushMountedTargetToStore();
+        // Keep a non-match visible ONLY while the caret is physically inside that row
+        // (never keep a previously-active row stuck in view when focus is in the search box).
+        const editingSegmentId = Number(document.activeElement?.closest?.('.segment-row')?.dataset?.segmentId) || null;
+        let hasAiDrafts = false;
+        let nextUntouched = 0;
+        let nextEdited = 0;
+        let visibleCount = 0;
+        /** @type {Array<object>} */
+        const visibleItems = [];
+        let pendingHeader = null;
+
+        for (let i = 0; i < storeSegments.length; i++) {
+            const seg = storeSegments[i];
+            if (seg.aiDraft) {
+                hasAiDrafts = true;
+                if (isSegmentRecordAiEdited(seg)) nextEdited += 1;
+                else nextUntouched += 1;
+            }
+            const editingHere = editingSegmentId != null && seg.id === editingSegmentId;
+            const visible = segmentMatchesFilters({
+                source: seg.source || '',
+                target: seg.target || '',
+                validated: Boolean(seg.validated),
+                hasNote: Boolean(seg.note && seg.note.trim()),
+                hasReviewComment: reviewCommentSegmentIds.has(seg.id),
+                note: seg.note || '',
+                repeatCount: seg.repeatCount || 0,
+                segmentId: seg.id,
+                aiDraft: Boolean(seg.aiDraft),
+                aiUserEdited: isSegmentRecordAiEdited(seg)
+            }, filters) || editingHere;
+
+            if (!pendingHeader || pendingHeader.blockId !== seg.blockId) {
+                pendingHeader = {
+                    type: 'header',
+                    key: `hdr-${seg.blockId}`,
+                    blockId: seg.blockId,
+                    label: seg.contextLabel || `block-${seg.blockId}`,
+                    emitted: false
+                };
+            }
+
+            if (visible) {
+                visibleCount += 1;
+                if (!pendingHeader.emitted) {
+                    visibleItems.push({
+                        type: 'header',
+                        key: pendingHeader.key,
+                        blockId: pendingHeader.blockId,
+                        label: pendingHeader.label
+                    });
+                    pendingHeader.emitted = true;
+                }
+                visibleItems.push({
+                    type: 'segment',
+                    key: `seg-${seg.id}`,
+                    segmentId: seg.id,
+                    displayId: seg.displayId,
+                    blockId: seg.blockId,
+                    sentenceIndex: seg.sentenceIndex,
+                    isLastInBlock: seg.isLastInBlock
+                });
+            }
+        }
+
+        if (
+            hasAiDrafts !== viewFilterHasAiDrafts ||
+            nextUntouched !== aiUntouchedCount ||
+            nextEdited !== aiEditedCount
+        ) {
+            if (syncAiViewFilterOptions({ hasAiDrafts, untouchedCount: nextUntouched, editedCount: nextEdited })) {
+                applyEditorFilters();
+                return;
+            }
+        }
+
+        setFilteredEditorItems(visibleItems);
+
+        updateVisibleCount(visibleCount, storeSegments.length);
+        syncReplaceButtonState();
+        syncAiRegexHelperVisibility();
+        syncClearFilterButton();
+        syncSearchFieldsHint();
+        return;
+    }
+
     const activeRow = document.activeElement?.closest?.('.segment-row') || null;
     const rows = container.querySelectorAll('.segment-row');
     let hasAiDrafts = false;
@@ -518,8 +617,20 @@ export function syncRowFilterData(row) {
 /** @type {AbortController|null} */
 let aiRegexAbort = null;
 
-/** Collects visible DOM rows with live plain targets for Replace preview planning. */
+/** Collects visible rows from editorStore (or DOM fallback) for Replace preview planning. */
 function collectVisiblePreviewRows() {
+    if (getAllEditorSegments().length > 0) {
+        return getVisibleEditorSegments().map((seg) => ({
+            segmentId: seg.id,
+            displayId: String(seg.displayId || seg.id),
+            blockId: seg.blockId,
+            sentenceIndex: seg.sentenceIndex,
+            target: seg.target || '',
+            validated: Boolean(seg.validated),
+            contextLabel: seg.contextLabel || ''
+        })).filter((item) => item.segmentId > 0);
+    }
+
     const container = document.getElementById('editor-container');
     const rows = Array.from(
         container?.querySelectorAll('.segment-row-wrap:not(.is-filter-hidden) .segment-row')

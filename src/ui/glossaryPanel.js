@@ -23,6 +23,7 @@ import {
 } from '../core/resourceImport.js';
 import { langPairsEqual } from '../core/tmStore.js';
 import { insertIntoActiveSegment } from './segmentInsert.js';
+import { getActiveEditorSegment } from './editorStore.js';
 import { formatPartOfSpeech } from './glossaryPosLabel.js';
 import { openAddTermModal } from './addTermModal.js';
 import { refreshActiveSegmentGlossaryHighlights } from './glossaryHighlight.js';
@@ -54,7 +55,9 @@ let activeSourceText = '';
  * @returns {string}
  */
 function getActiveSegmentSourcePlain() {
-    return document.querySelector('#editor-container .segment-row.state-active')?.dataset.sourcePlain || '';
+    const domSource = document.querySelector('#editor-container .segment-row.state-active')?.dataset.sourcePlain;
+    if (domSource !== undefined) return domSource;
+    return getActiveEditorSegment()?.source || '';
 }
 
 /**

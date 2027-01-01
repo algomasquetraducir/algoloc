@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.9.0 · Smooth large files, smarter spreadsheets, and quiet column hiding · January 1, 2027
+
+- **Smooth editing on large files:** The editor now virtualizes off-screen segments so multi-thousand-segment SDLXLIFF, MXLIFF, and spreadsheet files scroll, type, filter, propagate, and undo smoothly without freezing the browser tab, and clearing search keeps your place on the active segment.
+- **Header-driven spreadsheet setup and 101% context matching:** Multi-column spreadsheets now open in a clean 8-row preview with one role dropdown per column header, smarter multilingual and `String ID` detection (driving 101% TM context matches), pre-translated and multi-sheet import counts, and automatic skipping of hidden Excel sheets unless opted in.
+- **Quieter, stickier spreadsheet Live Preview:** Hover any non-mapped column header to hide it with an eye-off icon while keeping active source and target columns protected, restore hidden columns from a quiet eye icon in the preview toolbar (persisted per project), enjoy sticky column letters, click anywhere on a row to jump in the editor, and auto-hide unmapped columns on wide sheets over 10 columns.
+- **Cancellable loading progress and legacy format hints:** Large files show a spinning loader with live step-by-step progress and a working `Cancel` button across chunked parsing and saving, and dropping `.xls`, `.doc`, `.sdltm`, `.ttx`, `.ppt`, or `.rtf` files explains how to convert or export them first.
+
 ## v2.8.2 · Faster XLIFF and spreadsheet exports and safer tag splitting · December 31, 2026
 
 - **Reliable XLIFF 1.2 imports:** XLIFF 1.2 files carrying prefixed attributes such as `its:version="2.0"` or `m:version="2.3"` now open cleanly with all segments intact, and `<alt-trans>` suggestions no longer interfere with direct segment targets.
