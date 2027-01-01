@@ -115,8 +115,9 @@ jobs:
           fi
 
           CURL_CFG="$(mktemp)"
-          chmod 600 "$CURL_CFG"
-          trap 'rm -f "$CURL_CFG"' EXIT
+          CURL_ERR="$(mktemp)"
+          chmod 600 "$CURL_CFG" "$CURL_ERR"
+          trap 'rm -f "$CURL_CFG" "$CURL_ERR"' EXIT
 
           SERVER_IP="$(python3 - <<'PY' "$CURL_CFG"
           import os
@@ -147,15 +148,64 @@ jobs:
           # Resolving that SAN directly to FTP_SERVER's IP keeps strict TLS + CA verification on.
           TLS_HOST="dinahosting.espacioseguro.com"
 
+          upload_file() {
+            local local_path="$1"
+            local remote_path="$2"
+            local max_time="$3"
+            local create_dirs="$4"
+            local rc=0
+            local -a extra_args=()
+            if [ "$create_dirs" = "1" ]; then
+              extra_args+=(--ftp-create-dirs)
+            fi
+
+            curl --ipv4 --ssl-reqd --tlsv1.2 --ftp-pasv "${extra_args[@]}" --fail --show-error --silent --verbose \
+              --connect-timeout 20 --max-time "$max_time" --retry 2 --retry-delay 5 \
+              --resolve "${TLS_HOST}:21:${SERVER_IP}" \
+              --config "$CURL_CFG" \
+              -T "$local_path" \
+              "ftp://${TLS_HOST}/${remote_path}" 2>"$CURL_ERR" || rc=$?
+
+            if [ "$rc" -ne 0 ]; then
+              SERVER_IP="$SERVER_IP" python3 - <<'PY' "$CURL_ERR" >&2
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          raw_server = os.environ.get("FTP_SERVER", "").strip()
+          bare_server = re.sub(r"^(?:ftps?|sftp)://", "", raw_server, flags=re.IGNORECASE).rstrip("/")
+          secrets = [
+              s for s in (
+                  raw_server,
+                  bare_server,
+                  os.environ.get("SERVER_IP", "").strip(),
+                  os.environ.get("FTP_USERNAME", ""),
+                  os.environ.get("FTP_PASSWORD", ""),
+              ) if s
+          ]
+          keep_re = re.compile(
+              r"^(?:< \d{3}\b|> (?:AUTH|PBSZ|PROT|PWD|CWD|MKD|TYPE|PASV|EPSV|STOR|DELE|SIZE|QUIT)\b|curl:)"
+          )
+          for line in text.splitlines():
+              if not keep_re.match(line):
+                  continue
+              safe = re.sub(r"(Entering Passive Mode \()[^)]+(\))", r"\1***\2", line)
+              for s in secrets:
+                  safe = safe.replace(s, "***")
+              print(safe)
+          PY
+              return "$rc"
+            fi
+
+            : > "$CURL_ERR"
+          }
+
           for file in favicon.svg og-card.png robots.txt sitemap.xml llms.txt .htaccess index.html version.json; do
             if [ -f "dist/$file" ]; then
               echo "Uploading $file..."
-              curl --ipv4 --ssl-reqd --tlsv1.2 --ftp-pasv --fail --show-error --silent \
-                --connect-timeout 20 --max-time 90 --retry 2 --retry-delay 5 \
-                --resolve "${TLS_HOST}:21:${SERVER_IP}" \
-                --config "$CURL_CFG" \
-                -T "dist/$file" \
-                "ftp://${TLS_HOST}/${file}"
+              upload_file "dist/$file" "$file" 90 0
             fi
           done
 
@@ -164,12 +214,7 @@ jobs:
               [ -f "$filepath" ] || continue
               filename="$(basename "$filepath")"
               echo "Uploading voice/$filename..."
-              curl --ipv4 --ssl-reqd --tlsv1.2 --ftp-pasv --ftp-create-dirs --fail --show-error --silent \
-                --connect-timeout 20 --max-time 180 --retry 2 --retry-delay 5 \
-                --resolve "${TLS_HOST}:21:${SERVER_IP}" \
-                --config "$CURL_CFG" \
-                -T "$filepath" \
-                "ftp://${TLS_HOST}/voice/${filename}"
+              upload_file "$filepath" "voice/${filename}" 180 1
             done
           fi
 
@@ -178,11 +223,6 @@ jobs:
               [ -f "$filepath" ] || continue
               filename="$(basename "$filepath")"
               echo "Uploading litert/$filename..."
-              curl --ipv4 --ssl-reqd --tlsv1.2 --ftp-pasv --ftp-create-dirs --fail --show-error --silent \
-                --connect-timeout 20 --max-time 300 --retry 2 --retry-delay 5 \
-                --resolve "${TLS_HOST}:21:${SERVER_IP}" \
-                --config "$CURL_CFG" \
-                -T "$filepath" \
-                "ftp://${TLS_HOST}/litert/${filename}"
+              upload_file "$filepath" "litert/${filename}" 300 1
             done
           fi
