@@ -1,6 +1,16 @@
 # AlgoLoc — Apache cache and framing headers
 # Vite hashes JS/CSS; index.html and version.json must always revalidate.
 
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Dinahosting Varnish terminates TLS and forwards X-Forwarded-Proto: https.
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+  # Keep Let's Encrypt HTTP-01 renewals reachable over HTTP.
+  RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301,NE]
+</IfModule>
+
 <IfModule mod_mime.c>
   AddType application/javascript .mjs
   AddType application/wasm .wasm
@@ -10,6 +20,9 @@
   # Clickjacking protection (CSP3 ignores frame-ancestors inside <meta> tags).
   Header always set X-Frame-Options "DENY"
   Header always set Content-Security-Policy "frame-ancestors 'none'"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "no-referrer"
+  Header always set Strict-Transport-Security "max-age=31536000"
 
   # Entry HTML and version stamp: never serve a stale shell after deploy.
   <FilesMatch "^(index\.html|version\.json)$">
