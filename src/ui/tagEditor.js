@@ -348,6 +348,10 @@ export function rerenderAllSegmentTags() {
             targetOptions: getTargetEditorRenderOptions()
         });
     });
+
+    import('./editor.js')
+        .then((mod) => mod.refreshEditorRenderContext?.())
+        .catch(() => {});
 }
 
 /**

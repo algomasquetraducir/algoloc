@@ -4,6 +4,7 @@
 
 import { parseHtmlProject } from '../parsers/html.js';
 import { paragraphToCanonical, canonicalToRuns, xlsxContainerToCanonical } from '../parsers/_officeRuns.js';
+import { parseXlsxHiddenCols } from '../parsers/xlsx.js';
 import { parseCellRef } from '../spreadsheetColumns.js';
 import { structureFromDocxStyle } from '../utils/entryMeta.js';
 import {
@@ -870,13 +871,20 @@ function computeSheetRowWindow(totalRows, activeRowIdx, { maxRows = PREVIEW_MAX_
 
 /**
  * Renders a simple HTML spreadsheet table from matrix rows of `{ html }`.
+ * Applies `hiddenCols` directly at render time (zero flash) while protecting
+ * active Source/Target columns (`protectedCols`).
  * @param {Array<Array<{ html: string }>>} rows
  * @param {{
  *   headers?: string[] | null,
  *   showRowNumbers?: boolean,
  *   rowNumbers?: Array<number|string> | null,
  *   wideCols?: Set<number> | null,
- *   windowNote?: string
+ *   protectedCols?: Set<number> | null,
+ *   hiddenCols?: Set<number> | number[] | null,
+ *   windowNote?: string,
+ *   hideColLabel?: (colLabel: string) => string,
+ *   showAllColsLabel?: string,
+ *   allowHide?: boolean
  * }} [options]
  * @returns {string}
  */
@@ -886,30 +894,69 @@ function renderSheetGridTable(rows, options = {}) {
         showRowNumbers = true,
         rowNumbers = null,
         wideCols = null,
-        windowNote = ''
+        protectedCols = null,
+        hiddenCols = null,
+        windowNote = '',
+        hideColLabel = (col) => `Hide column ${col}`,
+        showAllColsLabel = 'Show all columns',
+        allowHide = false
     } = options;
     const colCount = Math.max(
         headers ? headers.length : 0,
         rows.reduce((max, r) => Math.max(max, r.length), 0)
     );
     if (colCount === 0) return '';
+
+    const rawHidden = hiddenCols instanceof Set
+        ? hiddenCols
+        : new Set(Array.isArray(hiddenCols) ? hiddenCols : []);
+    /** @type {Set<number>} */
+    const effectiveHidden = new Set();
+    for (const c of rawHidden) {
+        if (Number.isInteger(c) && c >= 0 && c < colCount && !protectedCols?.has(c)) {
+            effectiveHidden.add(c);
+        }
+    }
+
+    let lastVisibleCol = -1;
+    for (let c = colCount - 1; c >= 0; c--) {
+        if (!effectiveHidden.has(c)) {
+            lastVisibleCol = c;
+            break;
+        }
+    }
+
     const headCells = showRowNumbers ? ['<th class="al-row-head"></th>'] : [];
     for (let c = 0; c < colCount; c++) {
-        const label = headers ? escapeHtml(headers[c] ?? '') : colLetter(c);
-        const cls = wideCols?.has(c) ? 'al-col-head al-col-text' : 'al-col-head';
-        headCells.push(`<th class="${cls}">${label}<span class="al-col-resizer" data-al-resize-col="${c}" aria-hidden="true"></span></th>`);
+        const rawLabel = headers ? String(headers[c] ?? '') : colLetter(c);
+        const label = escapeHtml(rawLabel);
+        const isProtected = Boolean(protectedCols?.has(c));
+        const isHidden = effectiveHidden.has(c);
+        const classes = ['al-col-head'];
+        if (wideCols?.has(c)) classes.push('al-col-text');
+        if (isHidden) classes.push('is-col-hidden');
+        if (c === lastVisibleCol) classes.push('is-last-visible-col');
+        const hideBtn = allowHide && !isProtected
+            ? `<button type="button" class="al-col-hide-btn" data-al-hide-col="${c}" aria-label="${escapeHtml(hideColLabel(rawLabel))}" data-al-tip="${escapeHtml(hideColLabel(rawLabel))}"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path><line x1="2" y1="2" x2="22" y2="22"></line></svg></button>`
+            : '';
+        const protAttr = isProtected ? ' data-al-protected="true"' : '';
+        headCells.push(`<th class="${classes.join(' ')}" data-al-col="${c}"${protAttr}>${hideBtn}${label}<span class="al-col-resizer" data-al-resize-col="${c}" aria-hidden="true"></span></th>`);
     }
     const bodyRows = rows.map((row, rIdx) => {
         const tds = showRowNumbers
             ? [`<th class="al-row-head">${escapeHtml(rowNumbers?.[rIdx] ?? (rIdx + 1))}</th>`]
             : [];
         for (let c = 0; c < colCount; c++) {
-            tds.push(`<td>${row[c]?.html || ''}</td>`);
+            const tdCls = effectiveHidden.has(c) ? ' class="is-col-hidden"' : '';
+            tds.push(`<td data-al-col="${c}"${tdCls}>${row[c]?.html || ''}</td>`);
         }
         return `<tr>${tds.join('')}</tr>`;
     });
+
+    const stripHiddenClass = !windowNote ? ' is-hidden' : '';
     const noteHtml = windowNote ? `<div class="al-sheet-window-note">${escapeHtml(windowNote)}</div>` : '';
-    return `${noteHtml}<div class="al-sheet-wrap"><table class="al-sheet-table"><thead><tr>${headCells.join('')}</tr></thead><tbody>${bodyRows.join('')}</tbody></table></div>`;
+    const stripHtml = `<div class="al-sheet-status-strip${stripHiddenClass}" data-al-sheet-strip>${noteHtml}</div>`;
+    return `<div class="al-sheet-layout">${stripHtml}<div class="al-sheet-wrap"><table class="al-sheet-table"><thead><tr>${headCells.join('')}</tr></thead><tbody>${bodyRows.join('')}</tbody></table></div></div>`;
 }
 
 /**
@@ -926,9 +973,37 @@ async function buildSpreadsheetPreview({
     lang,
     dir,
     labels,
-    activeBlockIndex = -1
+    activeBlockIndex = -1,
+    hiddenCols = null,
+    hiddenColsTouched = false
 }) {
     const sectionForBlock = new Map();
+    const WIDE_SHEET_AUTOHIDE_COL_THRESHOLD = 10;
+    const matrixColCount = (matrix) => (matrix || []).reduce((max, r) => Math.max(max, Array.isArray(r) ? r.length : 0), 0);
+    const resolveEffectiveHidden = (xmlHiddenCols, protectedCols, colCount = 0, mappedCols = null) => {
+        const hasExplicitHidden = hiddenCols && (hiddenCols instanceof Set ? hiddenCols.size > 0 : hiddenCols.length > 0);
+        const source = hiddenColsTouched
+            ? (hiddenCols instanceof Set ? hiddenCols : new Set(Array.isArray(hiddenCols) ? hiddenCols : []))
+            : (hasExplicitHidden
+                ? (hiddenCols instanceof Set ? hiddenCols : new Set(hiddenCols))
+                : new Set(xmlHiddenCols || []));
+        if (!hiddenColsTouched && !hasExplicitHidden && colCount > WIDE_SHEET_AUTOHIDE_COL_THRESHOLD) {
+            const keepSet = new Set(protectedCols || []);
+            if (Array.isArray(mappedCols)) {
+                for (const c of mappedCols) {
+                    if (Number.isInteger(c) && c >= 0) keepSet.add(c);
+                }
+            }
+            for (let c = 0; c < colCount; c++) {
+                if (!keepSet.has(c)) source.add(c);
+            }
+        }
+        const out = new Set();
+        for (const col of source) {
+            if (Number.isInteger(col) && col >= 0 && !protectedCols?.has(col)) out.add(col);
+        }
+        return out;
+    };
 
     // CSV / TSV grid mode or default table
     if (fileType === 'csv' || fileType === 'tsv') {
@@ -964,12 +1039,18 @@ async function buildSpreadsheetPreview({
             });
             const baseWide = new Set([grid.sourceCol, grid.targetCol].filter((c) => Number.isInteger(c) && c >= 0));
             const windowNote = win.truncated ? labels.sheetWindow(win.startRow, win.endRow, win.totalRows) : '';
+            const effHidden = resolveEffectiveHidden([], baseWide, matrixColCount(rawMatrix), grid.mappedCols || null);
             return {
                 html: wrapPreviewIframeDocument({
                     bodyHtml: renderSheetGridTable(rawMatrix, {
                         rowNumbers,
                         wideCols: baseWide,
-                        windowNote
+                        protectedCols: baseWide,
+                        hiddenCols: effHidden,
+                        windowNote,
+                        allowHide: true,
+                        hideColLabel: labels.hideCol,
+                        showAllColsLabel: labels.showAllCols
                     }),
                     lang,
                     dir,
@@ -979,7 +1060,8 @@ async function buildSpreadsheetPreview({
                 sections: [],
                 activeSectionId: '',
                 paperSurface: true,
-                sectionForBlock
+                sectionForBlock,
+                seededHiddenCols: Array.from(effHidden)
             };
         }
         const matrix = [];
@@ -1009,6 +1091,8 @@ async function buildSpreadsheetPreview({
             const sId = entry.sheetPath || entry.sheetName || 'sheet-1';
             const sLabel = entry.sheetName || labels.sheet(sheetOrder.length + 1);
             if (!sheetMap.has(sId)) {
+                const rawLabel = entry.sheetName || labels.sheet(sheetOrder.length + 1);
+                const sLabel = entry.sheetHidden ? `${rawLabel} (${labels.hiddenSheet})` : rawLabel;
                 sheetMap.set(sId, { id: sId, label: sLabel, entries: [] });
                 sheetOrder.push(sId);
             }
@@ -1054,6 +1138,7 @@ async function buildSpreadsheetPreview({
 
             const sheetXml = await binaryZip.file(activeSectionId).async('string');
             const sheetDoc = parser.parseFromString(sheetXml, 'application/xml');
+            const xmlHiddenCols = parseXlsxHiddenCols(sheetDoc);
             const allRowNodes = Array.from(sheetDoc.getElementsByTagNameNS(SS_NS, 'row'));
             const firstRowNum = allRowNodes.length > 0 ? (Number(allRowNodes[0].getAttribute('r')) || 1) : -1;
             const pinnedHeader = firstRowNum > 0 && !entryByRowNum.has(firstRowNum);
@@ -1124,12 +1209,19 @@ async function buildSpreadsheetPreview({
             }
 
             const windowNote = win.truncated ? labels.sheetWindow(win.startRow, win.endRow, win.totalRows) : '';
+            const mappedCols = active?.entries?.find((it) => Array.isArray(it.entry?.mappedCols))?.entry?.mappedCols || null;
+            const effHidden = resolveEffectiveHidden(xmlHiddenCols, wideColSet, matrixColCount(rawMatrix), mappedCols);
             return {
                 html: wrapPreviewIframeDocument({
                     bodyHtml: renderSheetGridTable(rawMatrix, {
                         rowNumbers,
                         wideCols: wideColSet,
-                        windowNote
+                        protectedCols: wideColSet,
+                        hiddenCols: effHidden,
+                        windowNote,
+                        allowHide: true,
+                        hideColLabel: labels.hideCol,
+                        showAllColsLabel: labels.showAllCols
                     }),
                     lang,
                     dir,
@@ -1139,7 +1231,8 @@ async function buildSpreadsheetPreview({
                 sections,
                 activeSectionId,
                 paperSurface: true,
-                sectionForBlock
+                sectionForBlock,
+                seededHiddenCols: Array.from(effHidden)
             };
         }
 
@@ -1173,6 +1266,8 @@ async function buildSpreadsheetPreview({
             const sId = String(entry.odsTable ?? 0);
             const sLabel = entry.sheetName || labels.sheet(sheetOrder.length + 1);
             if (!sheetMap.has(sId)) {
+                const rawLabel = entry.sheetName || labels.sheet(sheetOrder.length + 1);
+                const sLabel = entry.sheetHidden ? `${rawLabel} (${labels.hiddenSheet})` : rawLabel;
                 sheetMap.set(sId, { id: sId, label: sLabel, entries: [] });
                 sheetOrder.push(sId);
             }
@@ -1253,12 +1348,19 @@ async function buildSpreadsheetPreview({
                 });
 
                 const windowNote = win.truncated ? labels.sheetWindow(win.startRow, win.endRow, win.totalRows) : '';
+                const mappedCols = active?.entries?.find((it) => Array.isArray(it.entry?.mappedCols))?.entry?.mappedCols || null;
+                const effHidden = resolveEffectiveHidden([], wideColSet, matrixColCount(rawMatrix), mappedCols);
                 return {
                     html: wrapPreviewIframeDocument({
                         bodyHtml: renderSheetGridTable(rawMatrix, {
                             rowNumbers,
                             wideCols: wideColSet,
-                            windowNote
+                            protectedCols: wideColSet,
+                            hiddenCols: effHidden,
+                            windowNote,
+                            allowHide: true,
+                            hideColLabel: labels.hideCol,
+                            showAllColsLabel: labels.showAllCols
                         }),
                         lang,
                         dir,
@@ -1268,7 +1370,8 @@ async function buildSpreadsheetPreview({
                     sections,
                     activeSectionId,
                     paperSurface: true,
-                    sectionForBlock
+                    sectionForBlock,
+                    seededHiddenCols: Array.from(effHidden)
                 };
             }
         }
@@ -1760,7 +1863,9 @@ export async function buildPreviewDocument(params) {
         targetLang = '',
         onObjectUrl,
         labels = {},
-        activeBlockIndex = -1
+        activeBlockIndex = -1,
+        hiddenCols = null,
+        hiddenColsTouched = false
     } = params;
 
     const lang = mode === 'source' ? sourceLang : (targetLang || sourceLang);
@@ -1772,6 +1877,9 @@ export async function buildPreviewDocument(params) {
         chapter: labels.chapter || ((i) => `Chapter ${i}`),
         sheet: labels.sheet || ((i) => `Sheet ${i}`),
         sheetWindow: labels.sheetWindow || ((start, end, total) => `Showing rows ${start}–${end} of ${total}`),
+        hideCol: labels.hideCol || ((col) => `Hide column ${col}`),
+        showAllCols: labels.showAllCols || 'Show all columns',
+        hiddenSheet: labels.hiddenSheet || 'hidden',
         cell: labels.cell || 'Cell',
         source: labels.source || 'Source',
         target: labels.target || 'Target',
@@ -1923,7 +2031,9 @@ export async function buildPreviewDocument(params) {
             lang,
             dir,
             labels: resolvedLabels,
-            activeBlockIndex
+            activeBlockIndex,
+            hiddenCols,
+            hiddenColsTouched
         });
     }
 

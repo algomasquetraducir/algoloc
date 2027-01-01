@@ -20,6 +20,19 @@ export function captureSegmentUndoSnap(row) {
 }
 
 /**
+ * Captures an undo snapshot directly from an in-memory segment store record.
+ * @param {object} seg
+ */
+export function captureSegmentUndoSnapFromRecord(seg) {
+    return {
+        plain: String(seg?.target ?? ''),
+        validated: Boolean(seg?.validated),
+        propagatedFrom: String(seg?.propagatedFrom || ''),
+        propagationLocked: Boolean(seg?.propagationLocked)
+    };
+}
+
+/**
  * Records one undo step for rows whose snapshot changed.
  * @param {{ row: HTMLElement, before: ReturnType<typeof captureSegmentUndoSnap> }[]} pairs
  */
@@ -45,6 +58,34 @@ export function rememberChangedRows(pairs) {
     for (const change of changes) {
         const row = pairs.find((pair) => Number(pair?.row?.dataset.segmentId) === change.segmentId)?.row;
         const targetBox = row?.querySelector('.text-box.target-editor');
-        notePlainWithoutUndo(targetBox, change.after.plain);
+        notePlainWithoutUndo(targetBox, change.after.plain, change.segmentId);
+    }
+}
+
+/**
+ * Records one undo step from before/after snapshots keyed by segmentId
+ * (works for both mounted and virtualized off-screen segments).
+ * @param {Array<{ segmentId: number, before: ReturnType<typeof captureSegmentUndoSnap>, after: ReturnType<typeof captureSegmentUndoSnap>, targetBox?: HTMLElement|null }>} items
+ */
+export function rememberChangedRecords(items) {
+    const changes = [];
+    for (const item of items || []) {
+        const segmentId = Number(item?.segmentId);
+        if (!segmentId || !item.before || !item.after) continue;
+        const { before, after } = item;
+        if (
+            before.plain === after.plain
+            && before.validated === after.validated
+            && before.propagatedFrom === after.propagatedFrom
+            && before.propagationLocked === after.propagationLocked
+        ) {
+            continue;
+        }
+        changes.push({ segmentId, before, after });
+    }
+    recordBatchEdit(changes);
+    for (const change of changes) {
+        const match = items.find((item) => Number(item?.segmentId) === change.segmentId);
+        notePlainWithoutUndo(match?.targetBox || null, change.after.plain, change.segmentId);
     }
 }

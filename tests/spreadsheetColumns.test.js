@@ -15,11 +15,16 @@ import { applySentenceSegmentation } from '../src/core/segmentation.js';
 import {
     buildColumnEntries,
     columnChoiceLabel,
+    columnChoices,
+    countImportableSegments,
     detectCsvDelimiter,
     guessColumnRoles,
     needsColumnSetup,
     parseCsvGrid,
+    parseHeaderLanguage,
+    previewAllColumnsGrid,
     previewColumnRows,
+    summarizeImportableSegments,
     usedColumnIndexes
 } from '../src/core/spreadsheetColumns.js';
 
@@ -290,6 +295,345 @@ async function columnWorkbook() {
     assert(content.includes('>keep me<'), 'ODS notes cell stays');
     assert(content.includes('>Hola!<'), 'ODS translation updates');
     assert(content.includes('>Adiós<'), 'ODS empty target is filled');
+}
+
+console.log('\n── v2.9.0 language-pair autodetection, hidden cols, and all-columns grid ──');
+{
+    assertEqual(parseHeaderLanguage('en_US').full, 'en-us', 'parses underscore locale en_US');
+    assertEqual(parseHeaderLanguage('es-419').full, 'es-419', 'parses regional locale es-419');
+    assertEqual(parseHeaderLanguage('Español').base, 'es', 'parses Spanish native name');
+    assertEqual(parseHeaderLanguage('Français').base, 'fr', 'parses French native name');
+    assertEqual(parseHeaderLanguage('EN (source)').base, 'en', 'parses parenthetical qualifier EN (source)');
+
+    const multiRows = [
+        ['Key', 'EN', 'FR', 'DE', 'es-419', 'IT'],
+        ['btn_save', 'Save', 'Enregistrer', 'Speichern', 'Guardar', 'Salva'],
+        ['btn_cancel', 'Cancel', 'Annuler', 'Abbrechen', '', 'Annulla']
+    ];
+    const matchedPair = guessColumnRoles(multiRows, { sourceLang: 'en-US', targetLang: 'es-419' });
+    assertEqual(matchedPair.sourceCol, 1, 'language-pair match picks EN for en-US');
+    assertEqual(matchedPair.targetCol, 4, 'language-pair match picks es-419 instead of FR');
+    assertEqual(matchedPair.confidence, 'high', 'language-pair match sets high confidence');
+
+    const unmatchedPair = guessColumnRoles(multiRows, { sourceLang: '', targetLang: '' });
+    assertEqual(unmatchedPair.confidence, 'low', 'ambiguous 5-lang sheet without lang pair sets low confidence');
+
+    const withHidden = [
+        ['Key', 'Source', 'Target', 'OldTarget'],
+        ['id1', 'Hello', 'Hola', 'Old']
+    ];
+    const hiddenGuess = guessColumnRoles(withHidden, { hiddenCols: [2] });
+    assert(hiddenGuess.targetCol === 3, 'skips hidden column in auto-pick when another visible column exists');
+    const choices = columnChoices(withHidden, { headerRow: true, hiddenCols: [2] });
+    assert(choices[2].hidden === true, 'columnChoices marks hidden column');
+    assert(columnChoiceLabel(choices[2], { hiddenLabel: 'hidden' }).includes('(hidden)'), 'columnChoiceLabel appends (hidden)');
+
+    const noHeaderChoices = columnChoices(withHidden, { headerRow: false });
+    assertEqual(noHeaderChoices[0].header, '', 'headerRow: false clears header text');
+
+    const wideRow = Array.from({ length: 34 }, (_, i) => `Col${i + 1}`);
+    const wideData = Array.from({ length: 34 }, (_, i) => `Val${i + 1}`);
+    const mini = previewAllColumnsGrid([wideRow, wideData], { headerRow: true, maxRows: 4, maxCols: 30 });
+    assertEqual(mini.columns.length, 30, 'previewAllColumnsGrid caps visible columns to 30');
+    assertEqual(mini.truncatedCols, 4, 'previewAllColumnsGrid reports 4 truncated columns');
+    assertEqual(mini.rows.length, 1, 'previewAllColumnsGrid keeps non-empty sample rows');
+}
+
+console.log('\n── v2.9.0 non-ISO aliases, multilingual priority & Option B header-driven modal ──');
+{
+    assertEqual(parseHeaderLanguage('SP').base, 'es', 'maps SP alias to es');
+    assertEqual(parseHeaderLanguage('GE').base, 'de', 'maps GE alias to de');
+    assertEqual(parseHeaderLanguage('JP').base, 'ja', 'maps JP alias to ja');
+    assertEqual(parseHeaderLanguage('KR').base, 'ko', 'maps KR alias to ko');
+    assertEqual(parseHeaderLanguage('CN').base, 'zh', 'maps CN alias to zh');
+    assertEqual(parseHeaderLanguage('BR').full, 'pt-br', 'maps BR alias to pt-br');
+
+    // Multilingual sheet with a generic "Translation" header alongside explicit "Spanish" column
+    const multilingualGeneric = [
+        ['ID', 'Max chars', 'Translation', 'English', 'French', 'German', 'Spanish'],
+        ['k1', '20', '', 'Play', 'Jouer', 'Spielen', '']
+    ];
+    const mgGuess = guessColumnRoles(multilingualGeneric, { sourceLang: 'en-US', targetLang: 'es-ES' });
+    assertEqual(mgGuess.sourceCol, 3, 'multilingual sheet picks English over generic');
+    assertEqual(mgGuess.targetCol, 6, 'multilingual sheet picks Spanish over generic Translation column');
+    assertEqual(mgGuess.maxCharsCol, 1, 'multilingual sheet still picks Max chars');
+
+    // Non-ISO SP/GE/FR sheet with en-US -> es-ES
+    const nonIsoRows = [
+        ['EN', 'FR', 'GE', 'SP'],
+        ['Save', 'Enregistrer', 'Speichern', '']
+    ];
+    const niGuess = guessColumnRoles(nonIsoRows, { sourceLang: 'en-US', targetLang: 'es-ES' });
+    assertEqual(niGuess.sourceCol, 0, 'non-ISO sheet picks EN');
+    assertEqual(niGuess.targetCol, 3, 'non-ISO sheet picks SP for es-ES');
+    assertEqual(niGuess.confidence, 'high', 'non-ISO sheet sets high confidence');
+
+    const sheetsCount = countImportableSegments([
+        { hidden: false, rows: [['EN', 'ES'], ['Hello', ''], ['World', '']] },
+        { hidden: true, rows: [['EN', 'ES'], ['Hidden', '']] }
+    ], { sourceCol: 0, headerRow: true, includeHiddenSheets: false });
+    assertEqual(sheetsCount, 2, 'countImportableSegments skips hidden sheets by default');
+    const sheetsCountIncl = countImportableSegments([
+        { hidden: false, rows: [['EN', 'ES'], ['Hello', ''], ['World', '']] },
+        { hidden: true, rows: [['EN', 'ES'], ['Hidden', '']] }
+    ], { sourceCol: 0, headerRow: true, includeHiddenSheets: true });
+    assertEqual(sheetsCountIncl, 3, 'countImportableSegments counts hidden sheets when opted in');
+
+    // Option B header-driven modal DOM tests
+    const modalDom = new JSDOM(`<!doctype html><html><body>
+      <div id="sheetColumnModal" class="modal hidden">
+        <div class="modal-content sheet-column-modal">
+          <button id="sheetColumnCloseBtn"></button>
+          <p id="sheetColumnSheets" class="is-hidden"></p>
+          <div id="sheetColumnBar" class="sheet-column-bar is-hidden">
+            <div id="sheetColumnSheetSwitchWrap" class="sheet-column-sheet-switch is-hidden"><select id="sheetColumnPreviewSheet"></select></div>
+            <label id="sheetColumnIncludeHiddenWrap" class="sheet-column-check is-hidden"><input type="checkbox" id="sheetColumnIncludeHidden"><span id="sheetColumnIncludeHiddenLabel"></span></label>
+          </div>
+          <div id="sheetColumnAllWrap"><table id="sheetColumnAllTable"><thead id="sheetColumnAllHead"></thead><tbody id="sheetColumnAllBody"></tbody></table></div>
+          <p id="sheetColumnAllTruncNote" class="is-hidden"></p>
+          <span id="sheetColumnFooterSummary"></span>
+          <button id="sheetColumnCancel"></button>
+          <button id="sheetColumnOpen"></button>
+        </div>
+      </div>
+    </body></html>`, { url: 'http://localhost/' });
+
+    const prevWin = global.window;
+    const prevDoc = global.document;
+    const prevNode = global.Node;
+    const prevEl = global.Element;
+    const prevHtml = global.HTMLElement;
+    const prevInput = global.HTMLInputElement;
+    const prevDetails = global.HTMLDetailsElement;
+    const prevEv = global.Event;
+    global.window = modalDom.window;
+    global.document = modalDom.window.document;
+    global.Node = modalDom.window.Node;
+    global.Element = modalDom.window.Element;
+    global.HTMLElement = modalDom.window.HTMLElement;
+    global.HTMLInputElement = modalDom.window.HTMLInputElement;
+    global.HTMLDetailsElement = modalDom.window.HTMLDetailsElement;
+    global.Event = modalDom.window.Event;
+
+    try {
+        const { askSpreadsheetColumns, formatColumnChipValue } = await import('../src/ui/spreadsheetColumnDialog.js');
+
+        // formatColumnChipValue deduplicates redundant headers and keeps distinct ones
+        assertEqual(formatColumnChipValue(2, 'Source', 'source', 'Source', 'Choose a column'), 'C', 'deduplicates exact English Source header');
+        assertEqual(formatColumnChipValue(3, 'Target', 'target', 'Target', 'Choose a column'), 'D', 'deduplicates exact English Target header');
+        assertEqual(formatColumnChipValue(1, 'Contexto', 'context', 'Contexto', 'Choose a column'), 'B', 'deduplicates exact Spanish Context header');
+        assertEqual(formatColumnChipValue(4, 'Max chars', 'maxChars', 'Max chars', 'Choose a column'), 'E', 'deduplicates Max chars header');
+        assertEqual(formatColumnChipValue(5, 'Máx. líneas', 'maxLines', 'Max lines', 'Choose a column'), 'F', 'deduplicates accented Spanish Max lines alias');
+        assertEqual(formatColumnChipValue(2, 'EN', 'source', 'Source', 'Choose a column'), 'C · EN', 'keeps distinct EN header');
+        assertEqual(formatColumnChipValue(6, 'Dev Note', 'context', 'Context', 'Choose a column'), 'G · Dev Note', 'keeps distinct Dev Note header');
+        assertEqual(formatColumnChipValue(2, '', 'source', 'Source', 'Choose a column'), 'C', 'falls back to column letter when header empty');
+        assertEqual(formatColumnChipValue(-1, 'Source', 'source', 'Source', 'Choose a column'), 'Choose a column', 'returns missing label for unassigned role');
+        const pickRole = (colIdx, roleValue) => {
+            const picker = document.querySelector(`.list-picker--col-role[data-col-index="${colIdx}"]`);
+            const trigger = picker.querySelector('.list-picker-trigger');
+            trigger.click();
+            const openList = document.querySelector('.list-picker-list.is-portaled') || picker.querySelector('.list-picker-list');
+            const opt = openList.querySelector(`.list-picker-option[data-value="${roleValue}"]`);
+            opt.click();
+        };
+        const currentRole = (colIdx) => document.querySelector(`.list-picker--col-role[data-col-index="${colIdx}"]`)?.value;
+
+        const sheets = [
+            {
+                name: 'Main',
+                hidden: false,
+                rows: [
+                    ['Key', 'Context', 'Source', 'Target', 'Max chars', 'Max lines'],
+                    ['btn_start', 'Title button', 'Start', '', '16', '2']
+                ]
+            },
+            {
+                name: 'Archive',
+                hidden: true,
+                rows: [
+                    ['Key', 'Context', 'Source', 'Target', 'Max chars', 'Max lines'],
+                    ['old_1', 'Old', 'Old text', '', '', '']
+                ]
+            }
+        ];
+        const promise = askSpreadsheetColumns(sheets[0].rows, { sheetCount: 2, sheets });
+
+        // Header pickers exist for every column, Context appears before Max chars / Max lines
+        const firstPickerTrigger = document.querySelector('.list-picker--col-role[data-col-index="0"] .list-picker-trigger');
+        firstPickerTrigger.click();
+        const openRoleList = document.querySelector('.list-picker-list.is-portaled');
+        assert(openRoleList?.classList.contains('list-picker-list--col-role'), 'portaled role menu carries list-picker-list--col-role class');
+        const optOrder = Array.from(document.querySelectorAll('.list-picker-list.is-portaled .list-picker-option, .list-picker--col-role[data-col-index="0"] .list-picker-option'))
+            .map((o) => o.dataset.value);
+        assertEqual(optOrder.join(','), 'skip,source,target,key,context,maxChars,maxLines', 'role options ordered Skip, Source, Target, String ID, Context, Max chars, Max lines');
+        firstPickerTrigger.click();
+
+        // summarizeImportableSegments computes total, translated, and activeSheets cleanly
+        const sumStats = summarizeImportableSegments([
+            { hidden: false, rows: [['ID', 'EN', 'ES'], ['k1', 'Hi', 'Hola'], ['k2', 'Bye', ''], ['k3', '', 'Skip']] },
+            { hidden: false, rows: [['ID', 'EN', 'ES'], ['k4', 'Save', '']] }
+        ], { sourceCol: 1, targetCol: 2, headerRow: true });
+        assertEqual(sumStats.total, 3, 'summarizeImportableSegments counts non-empty source rows');
+        assertEqual(sumStats.translated, 1, 'summarizeImportableSegments counts pre-translated target rows');
+        assertEqual(sumStats.activeSheets, 2, 'summarizeImportableSegments counts contributing sheets');
+
+        // buildColumnEntries maps keyCol into block.msgctxt
+        const keyedEntries = buildColumnEntries(
+            [['String ID', 'English', 'Spanish'], ['btn_play', 'Play', 'Jugar']],
+            { keyCol: 0, sourceCol: 1, targetCol: 2, headerRow: true }
+        );
+        assertEqual(keyedEntries[0].msgctxt, 'btn_play', 'buildColumnEntries sets msgctxt from keyCol');
+
+        // Plural "IDs (don't translate)" header and machine-key first-column fallback
+        const pluralIdRoles = guessColumnRoles([
+            ["IDs (don't translate)", 'English', 'Translation', 'Comments'],
+            ['STR_START', 'Start', 'Empezar', 'Button'],
+            ['STR_QUIT', 'Quit', 'Salir', '']
+        ], { sourceLang: 'en-US', targetLang: 'es-ES' });
+        assertEqual(pluralIdRoles.keyCol, 0, 'detects plural IDs header as keyCol');
+        assertEqual(pluralIdRoles.sourceCol, 1, 'picks English as sourceCol next to IDs');
+        assertEqual(pluralIdRoles.targetCol, 2, 'picks Translation as targetCol');
+        assertEqual(pluralIdRoles.contextCol, 3, 'picks Comments as contextCol');
+
+        const shapeKeyRoles = guessColumnRoles([
+            ['Code', 'English', 'Spanish'],
+            ['STR_START', 'Start', ''],
+            ['STR_QUIT', 'Quit', ''],
+            ['STR_SAVE', 'Save', '']
+        ], { sourceLang: 'en-US', targetLang: 'es-ES' });
+        assertEqual(shapeKeyRoles.keyCol, 0, 'detects machine-key first column as keyCol');
+
+        const speakerProseRoles = guessColumnRoles([
+            ['Speaker', 'English', 'Spanish'],
+            ['Hero', 'Hello there', ''],
+            ['Knight', 'Follow me', ''],
+            ['Wizard', 'Watch out', '']
+        ], { sourceLang: 'en-US', targetLang: 'es-ES' });
+        assertEqual(speakerProseRoles.keyCol, -1, 'does not misclassify Speaker prose column as keyCol');
+
+        // On a 6-column sheet, footer shows segment count & skipped hidden sheets without a wide-sheet column pair
+        const footerText6 = document.getElementById('sheetColumnFooterSummary').textContent;
+        assert(footerText6.includes('1 segment to import'), 'footer shows segment to import wording');
+        assert(footerText6.includes('1 hidden sheet skipped'), 'footer shows skipped hidden sheet count');
+        assertEqual(document.querySelectorAll('#sheetColumnFooterSummary .sheet-footer-col-jump').length, 0, '6-column sheet omits wide-sheet footer jump buttons');
+
+        // Reassign col 4 (Max chars) to Source -> clears Max chars and old Source (col 2)
+        pickRole(4, 'source');
+        assertEqual(currentRole(4), 'source', 'col 4 becomes Source');
+        assertEqual(currentRole(2), 'skip', 'previous Source col 2 becomes Skip');
+
+        // Assign Source onto Target col 3 -> swaps cleanly
+        pickRole(3, 'source');
+        assertEqual(currentRole(3), 'source', 'swap moves Source to col 3');
+        assertEqual(currentRole(4), 'target', 'swap moves Target to col 4');
+        assert(!document.getElementById('sheetColumnOpen').disabled, 'Open stays enabled after swap');
+
+        // Setting Source to Skip disables Open and shows quiet missing-role notice in footer
+        pickRole(3, 'skip');
+        assert(document.getElementById('sheetColumnOpen').disabled, 'Open disables when Source is set to Skip');
+        assert(document.getElementById('sheetColumnFooterSummary').classList.contains('is-missing'), 'footer gets is-missing class when Source is unassigned');
+        assert(document.getElementById('sheetColumnFooterSummary').textContent.includes('Select both a source and a target column.'), 'footer displays missing-role notice when Source missing');
+
+        // Re-assign Source & check Include hidden sheets updates footer count
+        pickRole(2, 'source');
+        assert(!document.getElementById('sheetColumnOpen').disabled, 'Open re-enables once Source is picked');
+        const hiddenToggle = document.getElementById('sheetColumnIncludeHidden');
+        hiddenToggle.checked = true;
+        hiddenToggle.dispatchEvent(new Event('change'));
+        assert(document.getElementById('sheetColumnFooterSummary').textContent.includes('2 segments across 2 sheets'), 'footer updates to 2 segments across 2 sheets when hidden sheet included');
+
+        // Sheet with long clipped header/cell + pre-translated target shows translated count and hover titles
+        document.getElementById('sheetColumnCancel').click();
+        await promise;
+
+        const longHeader = 'Very_Long_Spreadsheet_Header_Name_For_Testing';
+        const longCell = 'This is a deliberately very long localization string meant to exceed sixty-four characters so clipping adds a hover tooltip.';
+        const pretranslatedPromise = askSpreadsheetColumns([
+            [longHeader, 'English', 'Spanish'],
+            ['id_1', longCell, 'Cadena ya traducida'],
+            ['id_2', 'Second', '']
+        ], { sourceLang: 'en-US', targetLang: 'es-ES' });
+        assert(document.getElementById('sheetColumnFooterSummary').textContent.includes('2 segments to import'), 'footer shows 2 segments to import');
+        assert(document.getElementById('sheetColumnFooterSummary').textContent.includes('1 translated'), 'footer shows 1 translated for pre-translated target column');
+        const firstHeadLabel = document.querySelector('#sheetColumnAllHead .sheet-all-col-label');
+        assertEqual(firstHeadLabel?.title, longHeader, 'clipped column header gets full text title tooltip');
+        const clippedCell = document.querySelector('#sheetColumnAllBody tr td:nth-child(2)');
+        assertEqual(clippedCell?.title, longCell, 'clipped preview cell gets full text title tooltip');
+        document.getElementById('sheetColumnCancel').click();
+        await pretranslatedPromise;
+
+        // Leading-prefix multilingual headers, parenthesized locale codes, and CJK char-limit headers
+        const prefixHeaders = ['ID', 'source', 'Text(ja)', '文字数制限', 'target  en', 'target  fr', 'target  es', 'target  zh-Hans'];
+        const prefixRolesEnEs = guessColumnRoles([
+            prefixHeaders,
+            ['k1', 'raw', 'こんにちは', '40', 'Hello', 'Bonjour', 'Hola', '你好']
+        ], { sourceLang: 'en-US', targetLang: 'es-ES' });
+        assertEqual(prefixRolesEnEs.keyCol, 0, 'leading-prefix sheet detects ID as keyCol');
+        assertEqual(prefixRolesEnEs.maxCharsCol, 3, 'detects CJK char limit header 文字数制限');
+        assertEqual(prefixRolesEnEs.sourceCol, 4, 'picks target  en as sourceCol for en-US');
+        assertEqual(prefixRolesEnEs.targetCol, 6, 'picks target  es as targetCol for es-ES');
+
+        const prefixRolesJaEs = guessColumnRoles([
+            prefixHeaders,
+            ['k1', 'raw', 'こんにちは', '40', 'Hello', 'Bonjour', 'Hola', '你好']
+        ], { sourceLang: 'ja-JP', targetLang: 'es-ES' });
+        assertEqual(prefixRolesJaEs.sourceCol, 2, 'picks Text(ja) as sourceCol for ja-JP');
+        assertEqual(prefixRolesJaEs.targetCol, 6, 'picks target  es as targetCol for ja-JP -> es-ES');
+
+        // buildColumnEntries stamps mappedCols only on the first entry
+        const multiMappedEntries = buildColumnEntries(
+            [['ID', 'EN', 'ES'], ['k1', 'One', ''], ['k2', 'Two', '']],
+            { keyCol: 0, sourceCol: 1, targetCol: 2, headerRow: true }
+        );
+        assertEqual(multiMappedEntries[0].mappedCols.join(','), '1,2,0', 'first entry carries mappedCols');
+        assertEqual(multiMappedEntries[1].mappedCols, undefined, 'subsequent entries omit mappedCols to keep memory lean');
+
+        // Multi-sheet workbook with cover tab defaults to first high-confidence translation sheet & renders up to 8 rows
+        const coverSheets = [
+            {
+                name: 'Cover',
+                hidden: false,
+                rows: [['Doc Title', 'Updated', 'Owner'], ['Spec', '2026-01-01', 'Team']]
+            },
+            {
+                name: 'Strings',
+                hidden: false,
+                rows: [
+                    ['String ID', 'English', 'Spanish'],
+                    ...Array.from({ length: 10 }, (_, idx) => [`id_${idx + 1}`, `Line ${idx + 1}`, ''])
+                ]
+            }
+        ];
+        const coverPromise = askSpreadsheetColumns(coverSheets[0].rows, {
+            sheetCount: 2,
+            sheets: coverSheets,
+            sourceLang: 'en-US',
+            targetLang: 'es-ES'
+        });
+        assertEqual(document.querySelectorAll('#sheetColumnAllBody tr').length, 8, 'modal preview shows up to 8 data rows');
+        assert(document.getElementById('sheetColumnAllBody').textContent.includes('Line 8'), 'modal defaults to Strings sheet past cover tab');
+        document.getElementById('sheetColumnCancel').click();
+        await coverPromise;
+
+        const figsPromise = askSpreadsheetColumns([
+            ['String ID', 'Developer notes', 'English', 'French', 'Italian', 'German', 'Spanish', 'Char limit', 'Line limit'],
+            ['btn_start', 'Title button', 'Start', '', '', '', '', '16', '']
+        ], { sourceLang: 'en-US', targetLang: 'es-ES' });
+        assert(document.getElementById('sheetColumnBar').classList.contains('is-hidden'), 'hides bar on single visible sheet without hidden sheets');
+        assertEqual(document.querySelectorAll('#sheetColumnFooterSummary .sheet-footer-col-jump').length, 0, 'omits C -> G jump prefix from clean footer');
+        assertEqual(document.getElementById('sheetColumnFooterSummary').textContent, '1 segment to import', '9-column FIGS sheet displays clean segment count footer');
+        document.getElementById('sheetColumnCancel').click();
+        await figsPromise;
+    } finally {
+        global.window = prevWin;
+        global.document = prevDoc;
+        global.Node = prevNode;
+        global.Element = prevEl;
+        global.HTMLElement = prevHtml;
+        global.HTMLInputElement = prevInput;
+        global.HTMLDetailsElement = prevDetails;
+        global.Event = prevEv;
+    }
 }
 
 console.log(`\nResults: ${passed}/${total} passed`);

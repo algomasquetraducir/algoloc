@@ -357,8 +357,8 @@ console.log('\npreview — column-mode XLSX real worksheet grid + fallback + rou
         mode: 'target',
         theme: 'light'
     });
-    assert(targetPrev.html.includes('Key') && targetPrev.html.includes('Max lines'), 'XLSX column-mode preview shows real worksheet headers');
-    assert(targetPrev.html.includes('>A<span') && targetPrev.html.includes('>F<span'), 'XLSX column-mode preview renders real columns A-F');
+    assert(targetPrev.html.includes('String ID') && targetPrev.html.includes('Line limit'), 'XLSX column-mode preview shows real worksheet headers');
+    assert(targetPrev.html.includes('>A<span') && targetPrev.html.includes('>I<span'), 'XLSX column-mode preview renders real columns A-I');
     assert(!targetPrev.html.includes('GameUI!C2'), 'XLSX column-mode preview does not show synthetic GameUI!C2 cells');
     assert(targetPrev.html.includes('Iniciar misión'), 'XLSX column-mode preview renders live target translation');
     assert(targetPrev.html.includes('<b>Sun Sword</b>') || targetPrev.html.includes('<b>Espada Solar</b>'), 'XLSX column-mode preview renders bold Office tag');
@@ -366,8 +366,8 @@ console.log('\npreview — column-mode XLSX real worksheet grid + fallback + rou
 
     const parsedTarget = new DOMParser().parseFromString(targetPrev.html, 'text/html');
     const row2Cells = parsedTarget.querySelectorAll('tbody tr:nth-child(2) td');
-    assert(row2Cells.length >= 4, 'XLSX target row 2 has >= 4 real columns');
-    assert(row2Cells[3]?.querySelector('[data-al-block="0"][data-al-seg="0"]') !== null, 'XLSX target mode anchors live span in column D');
+    assert(row2Cells.length >= 7, 'XLSX target row 2 has >= 7 real columns');
+    assert(row2Cells[6]?.querySelector('[data-al-block="0"][data-al-seg="0"]') !== null, 'XLSX target mode anchors live span in column G');
 
     const sourcePrev = await buildPreviewDocument({
         fileType: 'xlsx',
@@ -395,7 +395,7 @@ console.log('\npreview — column-mode XLSX real worksheet grid + fallback + rou
     assert(!fallbackPrev.html.includes('GameUI!C2') && fallbackPrev.html.includes('>C2</td>'), 'XLSX fallback strips GameUI! prefix to bare C2');
 
     assert(parsedTarget.querySelectorAll('thead th.al-col-text').length === 2, 'XLSX preview marks Source and Target columns as wide text columns');
-    assert(parsedTarget.querySelectorAll('thead th [data-al-resize-col]').length === 6, 'XLSX preview renders column resize handles');
+    assert(parsedTarget.querySelectorAll('thead th [data-al-resize-col]').length === 9, 'XLSX preview renders column resize handles');
 
     // Large CSV windowing (> 200 rows) keeps header pinned and centers around activeBlockIndex
     const bigCsvRows = [['ID', 'Source', 'Target']];
@@ -515,6 +515,150 @@ console.log('\npreview — column-mode ODS real worksheet grid (skips 1024 repea
     assert(parsedOds.querySelectorAll('thead th.al-col-head').length === 3, 'ODS preview caps trailing repeated blank cells to 3 real columns');
     assert(odsPrev.html.includes('<b>{hero}</b>'), 'ODS preview renders bold formatting with {hero}');
     assert(parsedOds.querySelector('tbody tr:nth-child(2) td:nth-child(4) [data-al-block="0"]') !== null, 'ODS target mode anchors live span in column C');
+}
+
+console.log('\npreview — v2.9.0 quiet wide-spreadsheet column hiding & hidden sheets');
+{
+    const fs = await import('node:fs');
+    const sanitizeSrc = fs.readFileSync(new URL('../src/core/preview/previewSanitize.js', import.meta.url), 'utf8');
+    assert(sanitizeSrc.includes('@media (hover: none)'), 'previewSanitize.js keeps column hide buttons accessible on touchscreens');
+    assert(sanitizeSrc.includes('.is-last-visible-col .al-col-resizer'), 'previewSanitize.js preserves flush 6px resizer on last visible column');
+
+    const xlsxZip = new JSZip();
+    xlsxZip.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Main" sheetId="1" r:id="rId1"/>
+    <sheet name="Scratch" sheetId="2" state="hidden" r:id="rId2"/>
+  </sheets>
+</workbook>`);
+    xlsxZip.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+</Relationships>`);
+    xlsxZip.file('xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <cols><col min="4" max="4" hidden="1"/></cols>
+  <sheetData>
+    <row r="1">
+      <c r="A1" t="inlineStr"><is><t>Key</t></is></c>
+      <c r="B1" t="inlineStr"><is><t>Source</t></is></c>
+      <c r="C1" t="inlineStr"><is><t>Target</t></is></c>
+      <c r="D1" t="inlineStr"><is><t>Notes</t></is></c>
+    </row>
+    <row r="2">
+      <c r="A2" t="inlineStr"><is><t>k1</t></is></c>
+      <c r="B2" t="inlineStr"><is><t>Play</t></is></c>
+      <c r="C2" t="inlineStr"><is><t>Jugar</t></is></c>
+      <c r="D2" t="inlineStr"><is><t>Hidden col</t></is></c>
+    </row>
+  </sheetData>
+</worksheet>`);
+    xlsxZip.file('xl/worksheets/sheet2.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>
+    <row r="1"><c r="B1" t="inlineStr"><is><t>Source</t></is></c><c r="C1" t="inlineStr"><is><t>Target</t></is></c></row>
+    <row r="2"><c r="B2" t="inlineStr"><is><t>Old</t></is></c><c r="C2" t="inlineStr"><is><t>Viejo</t></is></c></row>
+  </sheetData>
+</worksheet>`);
+
+    const wideGrid = await readXlsxColumnGrid(await xlsxZip.generateAsync({ type: 'arraybuffer' }));
+    const wideEntries = entriesFromXlsxColumns(wideGrid.sheets, {
+        sourceCol: 1,
+        targetCol: 2,
+        headerRow: true,
+        includeHiddenSheets: true
+    });
+    const prevSeeded = await buildPreviewDocument({
+        fileType: 'xlsx',
+        documentBlocks: wideEntries,
+        state: { xlsxOriginalXml: '' },
+        binaryZip: wideGrid.zip,
+        mode: 'target',
+        labels: { hiddenSheet: 'hidden', showAllCols: 'Show all columns' }
+    });
+    const docSeeded = new DOMParser().parseFromString(prevSeeded.html, 'text/html');
+    assert(prevSeeded.sections[1]?.label === 'Scratch (hidden)', 'hidden sheet gets subtle (hidden) label in Preview section picker');
+    const keyHideBtn = docSeeded.querySelector('th[data-al-col="0"] .al-col-hide-btn');
+    assert(keyHideBtn !== null, 'non-protected Key column has hide button');
+    assert(keyHideBtn?.querySelector('svg') !== null && Boolean(keyHideBtn?.getAttribute('data-al-tip')), 'hide button renders eye-off SVG icon with data-al-tip tooltip');
+    assert(!keyHideBtn?.textContent?.includes('×'), 'hide button no longer uses × glyph');
+    assert(docSeeded.querySelector('th[data-al-col="1"] .al-col-hide-btn') === null, 'protected Source column has no hide button');
+    assert(docSeeded.querySelector('th[data-al-col="2"] .al-col-hide-btn') === null, 'protected Target column has no hide button');
+    assert(docSeeded.querySelector('th[data-al-col="3"]')?.classList.contains('is-col-hidden') === true, 'XLSX XML hidden column auto-hides at render time');
+    assert(docSeeded.querySelector('th[data-al-col="2"]')?.classList.contains('is-last-visible-col') === true, 'last visible column gets .is-last-visible-col when trailing col is hidden');
+    assert(docSeeded.querySelector('[data-al-show-all-cols]') === null, 'restore button moved out of iframe into preview toolbar');
+    assert(docSeeded.querySelector('[data-al-sheet-strip]')?.classList.contains('is-hidden') === true, 'status strip stays hidden without window note');
+
+    // Attempt to hide protected Target col 2 via hiddenCols: must remain visible
+    const prevClean = await buildPreviewDocument({
+        fileType: 'xlsx',
+        documentBlocks: wideEntries,
+        state: { xlsxOriginalXml: '' },
+        binaryZip: wideGrid.zip,
+        mode: 'target',
+        hiddenCols: new Set([2]),
+        hiddenColsTouched: true,
+        labels: { hiddenSheet: 'hidden', showAllCols: 'Show all columns' }
+    });
+    const docClean = new DOMParser().parseFromString(prevClean.html, 'text/html');
+    assert(!docClean.querySelector('th[data-al-col="2"]')?.classList.contains('is-col-hidden'), 'protected Target column cannot be hidden');
+    assert(docClean.querySelector('[data-al-sheet-strip]')?.classList.contains('is-hidden') === true, 'status strip hidden when neither window note nor hidden columns exist');
+
+    // Sticky column headers CSS and wide-sheet (> 10 cols) auto-hiding of unmapped columns
+    assert(sanitizeSrc.includes('.al-sheet-layout') && sanitizeSrc.includes('position: sticky'), 'previewSanitize.js pins spreadsheet headers inside .al-sheet-layout');
+    const col14Zip = new JSZip();
+    col14Zip.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Wide" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`);
+    col14Zip.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>`);
+    const colLetter = (n) => String.fromCharCode(65 + n);
+    const hdr14 = Array.from({ length: 14 }, (_, i) => {
+        const names = { 0: 'ID', 2: 'English', 6: 'Spanish', 9: 'Notes', 10: 'Max chars' };
+        return `<c r="${colLetter(i)}1" t="inlineStr"><is><t>${names[i] || `Unused${i}`}</t></is></c>`;
+    }).join('');
+    const row14 = Array.from({ length: 14 }, (_, i) => {
+        const vals = { 0: 'k1', 2: 'Start', 6: 'Empezar', 9: 'Btn', 10: '16' };
+        return `<c r="${colLetter(i)}2" t="inlineStr"><is><t>${vals[i] || `x${i}`}</t></is></c>`;
+    }).join('');
+    col14Zip.file('xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${hdr14}</row><row r="2">${row14}</row></sheetData></worksheet>`);
+
+    const wide14Grid = await readXlsxColumnGrid(await col14Zip.generateAsync({ type: 'arraybuffer' }));
+    const wide14Entries = entriesFromXlsxColumns(wide14Grid.sheets, {
+        keyCol: 0, sourceCol: 2, targetCol: 6, contextCol: 9, maxCharsCol: 10, headerRow: true
+    });
+    const wide14Auto = await buildPreviewDocument({
+        fileType: 'xlsx',
+        documentBlocks: wide14Entries,
+        state: { xlsxOriginalXml: '' },
+        binaryZip: wide14Grid.zip,
+        mode: 'target'
+    });
+    const docWide14 = new DOMParser().parseFromString(wide14Auto.html, 'text/html');
+    for (const kept of [0, 2, 6, 9, 10]) {
+        assert(!docWide14.querySelector(`th[data-al-col="${kept}"]`)?.classList.contains('is-col-hidden'), `wide 14-col sheet keeps mapped col ${kept} visible`);
+    }
+    assert(docWide14.querySelector('th[data-al-col="1"]')?.classList.contains('is-col-hidden') === true, 'wide 14-col sheet auto-hides unmapped col 1');
+    assert(docWide14.querySelector('th[data-al-col="13"]')?.classList.contains('is-col-hidden') === true, 'wide 14-col sheet auto-hides unmapped col 13');
+    assert(docWide14.querySelectorAll('thead th.al-col-head.is-col-hidden').length === 9, 'wide 14-col sheet auto-hides all 9 unmapped columns');
+
+    const wide14Shown = await buildPreviewDocument({
+        fileType: 'xlsx',
+        documentBlocks: wide14Entries,
+        state: { xlsxOriginalXml: '' },
+        binaryZip: wide14Grid.zip,
+        mode: 'target',
+        hiddenCols: new Set(),
+        hiddenColsTouched: true
+    });
+    const docWide14Shown = new DOMParser().parseFromString(wide14Shown.html, 'text/html');
+    assert(docWide14Shown.querySelectorAll('thead th.al-col-head.is-col-hidden').length === 0, 'Show all columns reveals all 14 columns when touched');
 }
 
 console.log('\npreview — shortcut registry');

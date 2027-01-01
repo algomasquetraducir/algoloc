@@ -391,24 +391,24 @@ export async function buildTutorialXlsxBytes() {
     const numCell = (ref, num) => `<c r="${ref}"><v>${num}</v></c>`;
 
     const rows = [
-        // Row 1: headers
-        `<row r="1">${strCell('A1', 'Key')}${strCell('B1', 'Context')}${strCell('C1', 'Source')}${strCell('D1', 'Target')}${strCell('E1', 'Max chars')}${strCell('F1', 'Max lines')}</row>`,
+        // Row 1: headers (FIGS multilingual game sheet)
+        `<row r="1">${strCell('A1', 'String ID')}${strCell('B1', 'Developer notes')}${strCell('C1', 'English')}${strCell('D1', 'French')}${strCell('E1', 'Italian')}${strCell('F1', 'German')}${strCell('G1', 'Spanish')}${strCell('H1', 'Char limit')}${strCell('I1', 'Line limit')}</row>`,
         // Row 2: title screen button with numeric char limit
-        `<row r="2">${strCell('A2', 'btn_start')}${strCell('B2', 'Title screen button (short, 1-2 words)')}${strCell('C2', 'Start quest')}${strCell('D2', '')}${numCell('E2', 16)}</row>`,
+        `<row r="2">${strCell('A2', 'btn_start')}${strCell('B2', 'Title screen button (short, 1-2 words)')}${strCell('C2', 'Start quest')}${strCell('D2', '')}${strCell('E2', '')}${strCell('F2', '')}${strCell('G2', '')}${numCell('H2', 16)}</row>`,
         // Row 3: boss cutscene with 40x2 chars x lines notation
-        `<row r="3">${strCell('A3', 'boss_intro')}${strCell('B3', 'Final boss cutscene, calm warning')}${strCell('C3', 'The golden gate opens only for the brave.')}${strCell('D3', '')}${strCell('E3', '40x2')}</row>`,
-        // Row 4: blacksmith greeting (single sentence) with placeholders + numeric Max chars and Max lines
-        `<row r="4">${strCell('A4', 'npc_smith')}${strCell('B4', 'Friendly blacksmith at the village forge')}${strCell('C4', 'Bring me {gold} gold and I will forge your sword, {hero}.')}${strCell('D4', '')}${numCell('E4', 60)}${numCell('F4', 2)}</row>`,
+        `<row r="3">${strCell('A3', 'boss_intro')}${strCell('B3', 'Final boss cutscene, calm warning')}${strCell('C3', 'The golden gate opens only for the brave.')}${strCell('D3', '')}${strCell('E3', '')}${strCell('F3', '')}${strCell('G3', '')}${strCell('H3', '40x2')}</row>`,
+        // Row 4: blacksmith greeting (single sentence) with placeholders + numeric Char limit and Line limit
+        `<row r="4">${strCell('A4', 'npc_smith')}${strCell('B4', 'Friendly blacksmith at the village forge')}${strCell('C4', 'Bring me {gold} gold and I will forge your sword, {hero}.')}${strCell('D4', '')}${strCell('E4', '')}${strCell('F4', '')}${strCell('G4', '')}${numCell('H4', 60)}${numCell('I4', 2)}</row>`,
         // Row 5: magic sword with bold formatting tag + char limit
-        `<row r="5">${strCell('A5', 'item_sword')}${strCell('B5', 'Inventory description for a magic sword')}${strCell('C5', 'This <b>Sun Sword</b> glows bright in dark caves.')}${strCell('D5', '')}${numCell('E5', 52)}</row>`,
+        `<row r="5">${strCell('A5', 'item_sword')}${strCell('B5', 'Inventory description for a magic sword')}${strCell('C5', 'This <b>Sun Sword</b> glows bright in dark caves.')}${strCell('D5', '')}${strCell('E5', '')}${strCell('F5', '')}${strCell('G5', '')}${numCell('H5', 52)}</row>`,
         // Row 6: pause menu button (first occurrence of repeated string)
-        `<row r="6">${strCell('A6', 'hud_camp')}${strCell('B6', 'Pause menu button')}${strCell('C6', 'Rest at camp')}${strCell('D6', '')}${numCell('E6', 16)}</row>`,
-        // Row 7: comment-based limit parsed directly from Context column
-        `<row r="7">${strCell('A7', 'tip_shield')}${strCell('B7', 'Tutorial banner (max 48 chars)')}${strCell('C7', 'Raise your shield before the runes turn red.')}${strCell('D7', '')}</row>`,
+        `<row r="6">${strCell('A6', 'hud_camp')}${strCell('B6', 'Pause menu button')}${strCell('C6', 'Rest at camp')}${strCell('D6', '')}${strCell('E6', '')}${strCell('F6', '')}${strCell('G6', '')}${numCell('H6', 16)}</row>`,
+        // Row 7: comment-based limit parsed directly from Developer notes column
+        `<row r="7">${strCell('A7', 'tip_shield')}${strCell('B7', 'Tutorial banner (max 48 chars)')}${strCell('C7', 'Raise your shield before the runes turn red.')}${strCell('D7', '')}${strCell('E7', '')}${strCell('F7', '')}${strCell('G7', '')}</row>`,
         // Row 8: repeated source string (demonstrates Repetitions in Project statistics)
-        `<row r="8">${strCell('A8', 'campfire_prompt')}${strCell('B8', 'Campfire interaction prompt')}${strCell('C8', 'Rest at camp')}${strCell('D8', '')}${numCell('E8', 16)}</row>`,
+        `<row r="8">${strCell('A8', 'campfire_prompt')}${strCell('B8', 'Campfire interaction prompt')}${strCell('C8', 'Rest at camp')}${strCell('D8', '')}${strCell('E8', '')}${strCell('F8', '')}${strCell('G8', '')}${numCell('H8', 16)}</row>`,
         // Row 9: unlimited end credits thank-you message
-        `<row r="9">${strCell('A9', 'credits_note')}${strCell('B9', 'End credits thank-you message')}${strCell('C9', 'Thank you for playing Sunstone Quest!')}${strCell('D9', '')}</row>`
+        `<row r="9">${strCell('A9', 'credits_note')}${strCell('B9', 'End credits thank-you message')}${strCell('C9', 'Thank you for playing Sunstone Quest!')}${strCell('D9', '')}${strCell('E9', '')}${strCell('F9', '')}${strCell('G9', '')}</row>`
     ];
 
     const sstItems = shared

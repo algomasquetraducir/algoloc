@@ -228,6 +228,149 @@ export function parseXliffBase(xliffContent) {
 }
 
 /**
+ * Chunked async variant of `parseXliffBase` that yields periodically so large
+ * XLIFF / SDLXLIFF / MXLIFF / MQXLIFF files keep the UI responsive and cancellable.
+ * Note: `DOMParser.parseFromString()` itself is synchronous; check file size upfront.
+ * @param {string} xliffContent
+ * @param {{ signal?: AbortSignal, onProgress?: (info: { phase: string, current: number, total: number }) => void, chunkSize?: number }} [options]
+ * @returns {Promise<{ entries: Array<Object>, sourceLang: string, targetLang: string, originalXml: string }>}
+ */
+export async function parseXliffBaseAsync(xliffContent, options = {}) {
+  const { signal, onProgress, chunkSize = 1500 } = options || {};
+  const checkAbort = () => {
+    if (signal?.aborted) {
+      const err = new Error('Operation cancelled');
+      err.name = 'AbortError';
+      throw err;
+    }
+  };
+  const yieldLoop = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  checkAbort();
+  const cleanXml = stripBom(xliffContent);
+  const xmlDoc = new DOMParser().parseFromString(cleanXml, 'application/xml');
+  checkAbort();
+
+  const entries = [];
+  let transUnits = xmlDoc.getElementsByTagNameNS(XLIFF_NS, 'trans-unit');
+  const useNs = transUnits.length > 0;
+  if (!useNs) transUnits = xmlDoc.getElementsByTagName('trans-unit');
+
+  let sourceLang = 'en';
+  let targetLang = '';
+  const rootFileEl = (useNs ? xmlDoc.getElementsByTagNameNS(XLIFF_NS, 'file')[0] : null)
+    || xmlDoc.getElementsByTagName('file')[0];
+  if (rootFileEl) {
+    sourceLang = rootFileEl.getAttribute('source-language') || 'en';
+    targetLang = rootFileEl.getAttribute('target-language') || '';
+  }
+
+  const total = transUnits.length;
+  for (let i = 0; i < total; i++) {
+    if (i > 0 && i % chunkSize === 0) {
+      if (onProgress) onProgress({ phase: 'parse', current: i, total });
+      await yieldLoop();
+      checkAbort();
+    }
+    const tu = transUnits[i];
+    const id = tu.getAttribute('id') || String(i + 1);
+    const tuNs = useNs ? XLIFF_NS : '';
+    const sourceEl = findDirectChild(tu, 'source', tuNs);
+    const segSourceEl = findDirectChild(tu, 'seg-source', tuNs);
+    const targetEl = findDirectChild(tu, 'target', tuNs);
+    const unitFileEl = getXliffFileElement(tu);
+    const xliffFile = xliffFileLabelFromElement(unitFileEl);
+
+    const noteEls = findDirectChildren(tu, 'note', tuNs);
+    const comments = [];
+    for (let n = 0; n < noteEls.length; n++) {
+      const noteText = (noteEls[n].textContent || '').trim();
+      if (noteText) comments.push(noteText);
+    }
+    const lengthLimit = parseXliffLengthLimit(tu, unitFileEl);
+
+    const segSourceMrks = findSegMrkElements(segSourceEl);
+    if (segSourceMrks.length > 0) {
+      const targetMrkByMid = new Map();
+      const targetMrks = findSegMrkElements(targetEl);
+      for (let t = 0; t < targetMrks.length; t++) {
+        targetMrkByMid.set(targetMrks[t].getAttribute('mid'), targetMrks[t]);
+      }
+      for (let s = 0; s < segSourceMrks.length; s++) {
+        const sMrk = segSourceMrks[s];
+        const mid = sMrk.getAttribute('mid');
+        const tMrk = targetMrkByMid.get(mid) || null;
+        const sourceText = readInlineText(sMrk);
+        if (!sourceText) continue;
+        const targetText = readInlineText(tMrk);
+        const targetState = String(targetEl?.getAttribute('state') || '').toLowerCase();
+        const approved = String(tu.getAttribute('approved') || '').toLowerCase();
+        const importFuzzy = Boolean(
+          targetText && (FUZZY_TARGET_STATES.has(targetState) || approved === 'no')
+        );
+        entries.push({
+          msgid: sourceText,
+          msgstr: targetText,
+          msgctxt: `${id}#${mid}`,
+          xliffFile,
+          xliffSourceTagTable: buildXliffSourceTagTable(sMrk, XLIFF_NS),
+          isHeader: false,
+          importFuzzy,
+          comments: comments.slice(),
+          ...(lengthLimit ? { lengthLimit } : {}),
+          sourceLang: unitFileEl?.getAttribute('source-language') || sourceLang,
+          targetLang: unitFileEl?.getAttribute('target-language') || targetLang,
+          _xliffUnitIndex: i,
+          _xliffSegMid: mid,
+          sentenceSegments: [{
+            original: sourceText,
+            translation: targetText,
+            wordCountOriginal: countWords(sourceText),
+            wordCountTranslation: countWords(targetText),
+            isTranslated: targetText !== ''
+          }]
+        });
+      }
+      continue;
+    }
+
+    const sourceText = readInlineText(sourceEl);
+    const targetText = readInlineText(targetEl);
+    if (!sourceText) continue;
+
+    const targetState = String(targetEl?.getAttribute('state') || '').toLowerCase();
+    const approved = String(tu.getAttribute('approved') || '').toLowerCase();
+    const importFuzzy = Boolean(
+      targetText && (FUZZY_TARGET_STATES.has(targetState) || approved === 'no')
+    );
+
+    entries.push({
+      msgid: sourceText,
+      msgstr: targetText,
+      msgctxt: id,
+      xliffFile,
+      xliffSourceTagTable: sourceEl ? buildXliffSourceTagTable(sourceEl, XLIFF_NS) : {},
+      isHeader: false,
+      importFuzzy,
+      comments,
+      ...(lengthLimit ? { lengthLimit } : {}),
+      sourceLang: unitFileEl?.getAttribute('source-language') || sourceLang,
+      targetLang: unitFileEl?.getAttribute('target-language') || targetLang,
+      _xliffUnitIndex: i,
+      sentenceSegments: [{
+        original: sourceText,
+        translation: targetText,
+        wordCountOriginal: countWords(sourceText),
+        wordCountTranslation: countWords(targetText),
+        isTranslated: targetText !== ''
+      }]
+    });
+  }
+
+  return { entries, sourceLang, targetLang, originalXml: cleanXml };
+}
+
+/**
  * Patches `<target>` (and `<mrk mtype="seg" mid="...">` when present) in place
  * on the original XLIFF/SDLXLIFF/MXLIFF/MQXLIFF DOM so vendor skeletons,
  * `<sdl:seg-defs>`, `<seg-source>`, `<header>`, and proprietary attributes survive verbatim.

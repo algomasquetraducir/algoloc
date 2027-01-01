@@ -5,6 +5,7 @@ import { t } from '../core/i18n.js';
 import { buildTipCharacterBlock } from './brandCharacters.js';
 
 const REJECT_COPY_MS = 4500;
+const LEGACY_REJECT_COPY_MS = 7000;
 const REJECT_SHAKE_MS = 500;
 
 /** @type {Record<'tm'|'glossary', { copyTimer: ReturnType<typeof setTimeout> | null, shakeTimer: ReturnType<typeof setTimeout> | null }>} */
@@ -15,9 +16,14 @@ const rejectTimers = {
 
 /**
  * @param {'tm'|'glossary'} kind
+ * @param {File | { name?: string } | null} [file]
  * @returns {string}
  */
-export function resourceUnsupportedMessage(kind) {
+export function resourceUnsupportedMessage(kind, file = null) {
+    const name = String(file?.name || '').toLowerCase();
+    if (kind === 'tm' && name.endsWith('.sdltm')) {
+        return t('editor_drop_legacy_sdltm');
+    }
     return t(kind === 'tm' ? 'tm_drop_unsupported' : 'glossary_drop_unsupported');
 }
 
@@ -125,7 +131,8 @@ export function flashResourceUnsupportedDrop(kind, file) {
     const panel = panelEl(kind);
     if (!panel) return;
 
-    const message = resourceUnsupportedMessage(kind);
+    const message = resourceUnsupportedMessage(kind, file);
+    const isSdltm = kind === 'tm' && String(file?.name || '').toLowerCase().endsWith('.sdltm');
     const emptyDrop = panel.querySelector('.resource-empty-drop');
     const content = contentEl(kind);
 
@@ -155,5 +162,5 @@ export function flashResourceUnsupportedDrop(kind, file) {
         rejectTimers[kind].copyTimer = null;
         restoreEmptyCopy(kind);
         removeFilledOverlay(kind);
-    }, REJECT_COPY_MS);
+    }, isSdltm ? LEGACY_REJECT_COPY_MS : REJECT_COPY_MS);
 }

@@ -202,6 +202,114 @@ export function parseXliff2Content(xliffContent) {
 }
 
 /**
+ * Chunked async variant of `parseXliff2Content` that yields periodically for large files.
+ * @param {string} xliffContent
+ * @param {{ signal?: AbortSignal, onProgress?: (info: { phase: string, current: number, total: number }) => void, chunkSize?: number }} [options]
+ * @returns {Promise<{ entries: Array<Object>, sourceLang: string, targetLang: string, originalXml: string }>}
+ */
+export async function parseXliff2ContentAsync(xliffContent, options = {}) {
+  const { signal, onProgress, chunkSize = 1500 } = options || {};
+  const checkAbort = () => {
+    if (signal?.aborted) {
+      const err = new Error('Operation cancelled');
+      err.name = 'AbortError';
+      throw err;
+    }
+  };
+  const yieldLoop = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  checkAbort();
+  const cleanXml = stripBom(xliffContent);
+  const xmlDoc = new DOMParser().parseFromString(cleanXml, 'application/xml');
+  checkAbort();
+  const root = xmlDoc.documentElement;
+  const sourceLang = root?.getAttribute('srcLang') || 'en';
+  const targetLang = root?.getAttribute('trgLang') || '';
+
+  let units = xmlDoc.getElementsByTagNameNS(XLIFF2_NS, 'unit');
+  const useNs = units.length > 0;
+  if (!useNs) units = xmlDoc.getElementsByTagName('unit');
+
+  const entries = [];
+  const total = units.length;
+
+  for (let u = 0; u < total; u++) {
+    if (u > 0 && u % chunkSize === 0) {
+      if (onProgress) onProgress({ phase: 'parse', current: u, total });
+      await yieldLoop();
+      checkAbort();
+    }
+    const unit = units[u];
+    const unitId = unit.getAttribute('id') || String(u + 1);
+
+    let fileEl = unit.parentElement;
+    while (fileEl && (fileEl.localName || fileEl.tagName) !== 'file') {
+      fileEl = fileEl.parentElement;
+    }
+    const xliffFile = fileEl?.getAttribute('original') || fileEl?.getAttribute('id') || undefined;
+
+    const notesEl = findDirectChild(unit, 'notes');
+    const comments = [];
+    if (notesEl) {
+      for (let n = 0; n < notesEl.childNodes.length; n++) {
+        const ch = notesEl.childNodes[n];
+        if (ch.nodeType === 1 && (ch.localName || ch.tagName) === 'note') {
+          const txt = (ch.textContent || '').trim();
+          if (txt) comments.push(txt);
+        }
+      }
+    }
+
+    const segments = [];
+    for (let s = 0; s < unit.childNodes.length; s++) {
+      const ch = unit.childNodes[s];
+      if (ch.nodeType === 1 && (ch.localName || ch.tagName) === 'segment') segments.push(ch);
+    }
+
+    for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+      const seg = segments[sIdx];
+      const segId = seg.getAttribute('id') || '';
+      const srcEl = findDirectChild(seg, 'source');
+      const tgtEl = findDirectChild(seg, 'target');
+      const sourceText = serializeXliff2Inline(srcEl).trim();
+      const targetText = serializeXliff2Inline(tgtEl).trim();
+      if (!sourceText) continue;
+
+      const state = String(seg.getAttribute('state') || '').toLowerCase();
+      const subState = String(seg.getAttribute('subState') || '').toLowerCase();
+      const importFuzzy = Boolean(
+        targetText && (state === 'initial' || /review|fuzzy|draft/.test(subState))
+      );
+      const lengthLimit = parseXliff2LengthLimit(unit, seg);
+
+      entries.push({
+        msgid: sourceText,
+        msgstr: targetText,
+        msgctxt: segId && segments.length > 1 ? `${unitId}#${segId}` : unitId,
+        xliffFile,
+        isHeader: false,
+        importFuzzy,
+        comments: comments.slice(),
+        ...(lengthLimit ? { lengthLimit } : {}),
+        sourceLang,
+        targetLang,
+        _xliff2UnitIndex: u,
+        _xliff2SegIndex: sIdx,
+        sentenceSegments: [{
+          original: sourceText,
+          translation: targetText,
+          wordCountOriginal: countWords(sourceText),
+          wordCountTranslation: countWords(targetText),
+          isTranslated: targetText !== ''
+        }]
+      });
+    }
+  }
+
+  return { entries, sourceLang, targetLang, originalXml: cleanXml };
+}
+
+/**
  * Reconstructs XLIFF 2.0 / 2.1 in place, preserving `<originalData>`, `<notes>`,
  * `<ignorable>`, `<skeleton>`, and all attributes verbatim.
  * @param {Array<Object>} entries

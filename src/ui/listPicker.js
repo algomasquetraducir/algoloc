@@ -194,6 +194,31 @@ function positionOpenList(root) {
     }
 
     if (menuFloatsOverDialog(root)) {
+        if (root.classList.contains('list-picker--col-role')) {
+            list.style.position = 'fixed';
+            list.style.right = 'auto';
+            list.style.width = 'max-content';
+            list.style.minWidth = `${rect.width}px`;
+            list.style.maxWidth = `${Math.max(200, window.innerWidth - 16)}px`;
+            list.style.zIndex = '6100';
+            list.style.overscrollBehavior = 'contain';
+            const contentW = Math.ceil(list.scrollWidth);
+            const width = Math.min(Math.max(rect.width, contentW + 2), window.innerWidth - 16);
+            const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+            list.style.left = `${left}px`;
+            list.style.width = `${width}px`;
+            list.style.minWidth = `${width}px`;
+            if (openDown) {
+                list.style.top = `${rect.bottom + 6}px`;
+                list.style.bottom = 'auto';
+                list.style.maxHeight = `${Math.min(DIALOG_LIST_MAX_HEIGHT_PX, Math.max(160, spaceBelow))}px`;
+            } else {
+                list.style.top = 'auto';
+                list.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+                list.style.maxHeight = `${Math.min(DIALOG_LIST_MAX_HEIGHT_PX, Math.max(160, rect.top - 8))}px`;
+            }
+            return;
+        }
         const width = rect.width;
         list.style.position = 'fixed';
         list.style.left = `${rect.left}px`;
@@ -443,6 +468,9 @@ export function createListPicker({
 
     const list = document.createElement('ul');
     list.className = 'list-picker-list is-hidden';
+    if (className.split(/\s+/).includes('list-picker--col-role')) {
+        list.classList.add('list-picker-list--col-role');
+    }
     list.setAttribute('role', 'listbox');
     if (ariaLabel) list.setAttribute('aria-label', ariaLabel);
 

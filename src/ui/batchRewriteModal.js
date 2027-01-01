@@ -16,6 +16,11 @@ import { runSegmentRewrite } from './aiSegmentActions.js';
 import { isEditorViewScoped } from './editorFilter.js';
 import { openBatchPreviewModal } from './batchPreviewModal.js';
 import { el } from './aiDomHelpers.js';
+import {
+    getAllEditorSegments,
+    getVisibleSegmentIds,
+    flushMountedTargetToStore
+} from './editorStore.js';
 
 let running = false;
 /** @type {AbortController|null} */
@@ -39,6 +44,23 @@ export function isBatchRewriteRunning() {
 }
 
 function readDomSegments() {
+    const storeSegments = getAllEditorSegments();
+    if (storeSegments.length > 0) {
+        flushMountedTargetToStore();
+        const visibleIds = new Set(getVisibleSegmentIds());
+        const segments = storeSegments.map((seg) => ({
+            id: seg.id,
+            displayId: String(seg.displayId || seg.id),
+            blockId: seg.blockId,
+            sentenceIndex: seg.sentenceIndex,
+            source: seg.source || '',
+            target: seg.target || '',
+            validated: Boolean(seg.validated),
+            contextLabel: seg.contextLabel || ''
+        }));
+        return { segments, visibleIds };
+    }
+
     const profile = getEditorTagProfile();
     const rows = [...document.querySelectorAll('#editor-container .segment-row')];
     const segments = [];

@@ -232,6 +232,13 @@ export async function deleteStoredProject(projectId) {
             await instance.projects.delete(id);
         }
     );
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(`algoloc_preview_hidden_cols_${id}`);
+        }
+    } catch {
+        /* ignore storage errors */
+    }
 }
 
 /**
@@ -278,7 +285,17 @@ export async function persistNewProject({
     documentBlocks,
     sourcePackage = null,
     formatState = null
-}) {
+}, options = {}) {
+    const { signal, onProgress, chunkSize = 2000 } = options || {};
+    const checkAbort = () => {
+        if (signal?.aborted) {
+            const err = new Error('Operation cancelled');
+            err.name = 'AbortError';
+            throw err;
+        }
+    };
+
+    checkAbort();
     const defaults = getDefaultLangPair();
     let blocksSnapshot = null;
     try {
@@ -304,8 +321,24 @@ export async function persistNewProject({
         projectId
     }));
 
-    if (rows.length > 0) {
-        await getDb().segments.bulkAdd(rows);
+    try {
+        if (rows.length > 0) {
+            const dbSegments = getDb().segments;
+            for (let i = 0; i < rows.length; i += chunkSize) {
+                checkAbort();
+                const slice = rows.slice(i, i + chunkSize);
+                await dbSegments.bulkAdd(slice);
+                if (onProgress && rows.length > chunkSize) {
+                    onProgress({ phase: 'save', current: Math.min(i + slice.length, rows.length), total: rows.length });
+                    await new Promise((resolve) => setTimeout(resolve, 0));
+                }
+            }
+        }
+    } catch (err) {
+        if (err?.name === 'AbortError' || signal?.aborted) {
+            await deleteStoredProject(projectId).catch(() => {});
+        }
+        throw err;
     }
 
     await pruneStoredProjects();
@@ -314,9 +347,10 @@ export async function persistNewProject({
 
 /**
  * After a successful parse + segmentation, persist to Dexie and update state.
+ * @param {{ signal?: AbortSignal, onProgress?: (info: { phase: string, current: number, total: number }) => void }} [options]
  * @returns {Promise<number|null>} project id, or null when nothing translatable
  */
-export async function commitLoadedDocument() {
+export async function commitLoadedDocument(options = {}) {
     const { documentBlocks, currentFileName, currentFileType, xliffSourceLang, xliffTargetLang } = getState();
 
     if (!hasTranslatableBlocks(documentBlocks)) {
@@ -336,7 +370,7 @@ export async function commitLoadedDocument() {
         documentBlocks,
         sourcePackage: consumePendingSourceBlob(),
         formatState: collectFormatState()
-    });
+    }, options);
 
     setState({ currentProjectId: projectId });
     clearPendingLoadLangPair();

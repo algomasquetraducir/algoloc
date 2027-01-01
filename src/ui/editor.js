@@ -15,7 +15,7 @@ import {
     getBlockIdForEntryIndex,
     getEntryIndexForBlockId
 } from '../core/projectStore.js';
-import { buildSourceRepeatCounts, buildLinkedFamilySourceKeys, buildSyncedRepeatSources, buildSegmentKey } from '../core/autoPropagation.js';
+import { buildSegmentKey } from '../core/autoPropagation.js';
 import {
     renderInlineTokens,
     renderJoinSuffixRail,
@@ -45,6 +45,24 @@ import {
     redoBatchEdit,
     clearBatchHistory
 } from '../core/segmentUndo.js';
+import { createEditorVirtualList } from '../core/editorVirtualList.js';
+import {
+    hydrateEditorStore,
+    clearEditorStore,
+    getAllEditorSegments,
+    getEditorSegmentById,
+    getEditorSegmentByKey,
+    getEditorRepeatCounts,
+    getEditorLinkedSourceKeys,
+    getEditorSyncedSources,
+    getFilteredItems,
+    setFilteredItems,
+    updateEditorSegmentRecord,
+    setActiveSegmentId,
+    getActiveSegmentId,
+    updateEditorSegmentAi,
+    flushMountedTargetToStore
+} from './editorStore.js';
 import { extractJoinSuffix, extractDisplayJoinSuffix, resolveJoinSuffix } from '../core/segmentation.js';
 import { getEditorRenderOptions } from '../core/tagDisplayPrefs.js';
 import {
@@ -111,6 +129,28 @@ export { refreshRowCharCount };
 
 const SILENT_SAVE_MS = 500;
 const WHITESPACE_DECORATE_MS = 100;
+const VIRTUAL_ITEM_GAP_PX = 8;
+
+const virtualList = createEditorVirtualList();
+/** @type {Map<string, HTMLElement>} */
+let mountedNodes = new Map();
+/** @type {HTMLElement|null} */
+let topSpacerEl = null;
+/** @type {HTMLElement|null} */
+let bottomSpacerEl = null;
+/** @type {ResizeObserver|null} */
+let rowResizeObserver = null;
+/** @type {ResizeObserver|null} */
+let containerResizeObserver = null;
+/** @type {number|null} */
+let scrollRafId = null;
+let suppressScrollAnchor = false;
+let scrollbarDragging = false;
+let currentViewportTopItemIndex = 0;
+let mountedStartIndex = 0;
+let mountedEndIndex = -1;
+/** @type {object|null} */
+let currentRenderCtx = null;
 
 /** @type {Map<number, ReturnType<typeof setTimeout>>} */
 const silentSaveTimers = new Map();
@@ -161,23 +201,414 @@ export function getSegmentRowById(segmentId) {
     return document.querySelector(`.segment-row[data-segment-id="${segmentId}"]`);
 }
 
+/**
+ * Refreshes cached tag/display render options (e.g. after toggling Show spaces or language).
+ */
+export function refreshEditorRenderContext() {
+    currentRenderCtx = {
+        profile: getEditorTagProfile(),
+        renderOptions: getEditorRenderOptions(),
+        sourceRenderOptions: getSourceEditorRenderOptions(),
+        targetRenderOptions: getTargetEditorRenderOptions(),
+        formatToolbarHtml: buildFormatToolbarHtml(),
+        fuzzyLabel: t('editor_import_fuzzy')
+    };
+}
+
+/**
+ * Returns true if a mounted wrapper must remain in the DOM even when scrolled out of range.
+ * Protects active, focused, IME-composing, diacritic-pending, and voice-active rows.
+ * @param {HTMLElement} wrap
+ * @returns {boolean}
+ */
+function isWrapperPinned(wrap) {
+    const row = wrap.classList.contains('segment-row') ? wrap : wrap.querySelector('.segment-row');
+    if (!row) return false;
+    const segId = Number(row.dataset.segmentId);
+    if (segId > 0 && segId === getActiveSegmentId()) return true;
+    if (row.classList.contains('state-active')) return true;
+    if (row.classList.contains('is-voice-active')) return true;
+    const activeEl = document.activeElement;
+    if (activeEl && wrap.contains(activeEl)) return true;
+    const targetBox = row.querySelector('.text-box.target-editor');
+    if (targetBox && (composingTargets.has(targetBox) || pendingDiacriticTargets.has(targetBox))) return true;
+    return false;
+}
+
+/**
+ * Flushes any pending debounced target/note save on a row before unmounting it.
+ * @param {HTMLElement} wrap
+ */
+function flushWrapperBeforeUnmount(wrap) {
+    const row = wrap.classList.contains('segment-row') ? wrap : wrap.querySelector('.segment-row');
+    if (!row) return;
+    const segId = Number(row.dataset.segmentId);
+    if (!segId) return;
+    if (silentSaveTimers.has(segId)) {
+        const targetBox = row.querySelector('.text-box.target-editor');
+        if (targetBox) {
+            const plain = extractPlainTextFromElement(targetBox, getEditorTagProfile());
+            row.dataset.targetPlain = plain;
+            updateEditorSegmentRecord(segId, { target: plain });
+        }
+        void persistTargetNow(row);
+    }
+    if (noteSaveTimers.has(segId)) {
+        const textarea = row.querySelector('[data-note-input]');
+        if (textarea) {
+            updateEditorSegmentRecord(segId, { note: normalizeSegmentNote(textarea.value) });
+        }
+        void persistNoteNow(row);
+    }
+}
+
+function ensureSpacerElements(container) {
+    if (!topSpacerEl || topSpacerEl.parentElement !== container) {
+        topSpacerEl = document.createElement('div');
+        topSpacerEl.className = 'editor-virtual-spacer';
+        topSpacerEl.dataset.spacer = 'top';
+        topSpacerEl.setAttribute('aria-hidden', 'true');
+    }
+    if (!bottomSpacerEl || bottomSpacerEl.parentElement !== container) {
+        bottomSpacerEl = document.createElement('div');
+        bottomSpacerEl.className = 'editor-virtual-spacer';
+        bottomSpacerEl.dataset.spacer = 'bottom';
+        bottomSpacerEl.setAttribute('aria-hidden', 'true');
+    }
+}
+
+function initVirtualObservers(container) {
+    if (!rowResizeObserver && typeof ResizeObserver !== 'undefined') {
+        rowResizeObserver = new ResizeObserver((entries) => {
+            if (!container.isConnected) return;
+            let anchorDelta = 0;
+            for (const entry of entries) {
+                const el = entry.target;
+                if (!(el instanceof HTMLElement)) continue;
+                if (el.classList.contains('is-virtual-pinned-offscreen')) continue;
+                const key = el.dataset.virtualKey;
+                if (!key) continue;
+                const rect = el.getBoundingClientRect();
+                const height = rect.height > 0 ? rect.height + VIRTUAL_ITEM_GAP_PX : 0;
+                if (height <= 0) continue;
+                anchorDelta += virtualList.updateMeasuredHeightByKey(key, height, {
+                    viewportTopItemIndex: currentViewportTopItemIndex,
+                    suppressAnchor: suppressScrollAnchor || scrollbarDragging
+                });
+            }
+            if (anchorDelta !== 0 && !suppressScrollAnchor && !scrollbarDragging) {
+                container.scrollTop = Math.max(0, container.scrollTop + anchorDelta);
+            }
+            updateVirtualSpacers();
+        });
+    }
+    if (!containerResizeObserver && typeof ResizeObserver !== 'undefined') {
+        containerResizeObserver = new ResizeObserver(() => {
+            if (!container.isConnected || container.classList.contains('is-hidden')) return;
+            renderVirtualWindow();
+        });
+        containerResizeObserver.observe(container);
+    }
+}
+
+function updateVirtualSpacers() {
+    if (!topSpacerEl || !bottomSpacerEl) return;
+    const container = document.getElementById('editor-container');
+    const items = virtualList.getItems();
+    if (!items.length || mountedEndIndex < mountedStartIndex) {
+        topSpacerEl.hidden = true;
+        topSpacerEl.style.height = '';
+        bottomSpacerEl.hidden = true;
+        bottomSpacerEl.style.height = '';
+        return;
+    }
+
+    const totalHeight = virtualList.getTotalHeight();
+    const clampedStart = Math.max(0, Math.min(mountedStartIndex, items.length - 1));
+    const clampedEnd = Math.max(clampedStart, Math.min(mountedEndIndex, items.length - 1));
+    const rawTopPx = virtualList.getItemTop(clampedStart);
+    const rawBottomPx = Math.max(0, totalHeight - virtualList.getItemTop(clampedEnd + 1));
+
+    const topPx = rawTopPx > 0 ? Math.max(0, Math.round(rawTopPx - VIRTUAL_ITEM_GAP_PX)) : 0;
+    const bottomPx = rawBottomPx > 0 ? Math.max(0, Math.round(rawBottomPx - VIRTUAL_ITEM_GAP_PX)) : 0;
+    topSpacerEl.hidden = topPx <= 0;
+    topSpacerEl.style.height = topPx > 0 ? `${topPx}px` : '';
+    bottomSpacerEl.hidden = bottomPx <= 0;
+    bottomSpacerEl.style.height = bottomPx > 0 ? `${bottomPx}px` : '';
+
+    // If height changes pushed the live scroll position outside the mounted slice, schedule a re-window.
+    const scrollTop = container?.scrollTop || 0;
+    const viewportHeight = container?.clientHeight || 0;
+    const liveRange = virtualList.computeVisibleRange({ scrollTop, viewportHeight });
+    currentViewportTopItemIndex = liveRange.viewportTopItemIndex;
+    if (liveRange.startIndex < mountedStartIndex || liveRange.endIndex > mountedEndIndex) {
+        if (scrollRafId == null) {
+            const schedule = typeof requestAnimationFrame === 'function'
+                ? requestAnimationFrame
+                : (cb) => setTimeout(cb, 16);
+            scrollRafId = schedule(() => {
+                scrollRafId = null;
+                renderVirtualWindow();
+            });
+        }
+    }
+}
+
+function buildContextHeaderNode(item) {
+    const contextHeader = document.createElement('div');
+    contextHeader.className = 'context-header';
+    contextHeader.dataset.blockId = String(item.blockId);
+    contextHeader.dataset.virtualKey = item.key;
+    contextHeader.innerHTML = `
+      <span class="context-badge">${escapeHtml(item.label || `block-${item.blockId}`)}</span>
+      <div class="context-line"></div>
+    `;
+    return contextHeader;
+}
+
+/**
+ * Reconciles the currently visible virtual window into #editor-container.
+ * Reuses already-mounted DOM nodes keyed by `item.key` and keeps pinned rows alive.
+ */
+export function renderVirtualWindow() {
+    const container = document.getElementById('editor-container');
+    if (!container) return;
+
+    const items = virtualList.getItems();
+    if (items.length === 0) {
+        for (const el of mountedNodes.values()) {
+            flushWrapperBeforeUnmount(el);
+            rowResizeObserver?.unobserve(el);
+            el.remove();
+        }
+        mountedNodes.clear();
+        mountedStartIndex = 0;
+        mountedEndIndex = -1;
+        if (topSpacerEl) topSpacerEl.hidden = true;
+        if (bottomSpacerEl) bottomSpacerEl.hidden = true;
+        return;
+    }
+
+    ensureSpacerElements(container);
+    initVirtualObservers(container);
+
+    const scrollTop = container.scrollTop || 0;
+    const viewportHeight = container.clientHeight || 0;
+    const range = virtualList.computeVisibleRange({ scrollTop, viewportHeight });
+    currentViewportTopItemIndex = range.viewportTopItemIndex;
+    mountedStartIndex = range.startIndex;
+    mountedEndIndex = range.endIndex;
+
+    if (!currentRenderCtx) refreshEditorRenderContext();
+    const repeatCounts = getEditorRepeatCounts();
+    const linkedSourceKeys = getEditorLinkedSourceKeys();
+    const syncedSources = getEditorSyncedSources();
+    const activeSegId = getActiveSegmentId();
+
+    /** @type {Set<string>} */
+    const nextVisibleKeys = new Set();
+    /** @type {HTMLElement[]} */
+    const orderedVisibleNodes = [];
+
+    for (let i = range.startIndex; i <= range.endIndex; i++) {
+        const item = items[i];
+        if (!item) continue;
+        nextVisibleKeys.add(item.key);
+        let el = mountedNodes.get(item.key);
+        if (!el) {
+            if (item.type === 'header') {
+                el = buildContextHeaderNode(item);
+            } else {
+                const seg = getEditorSegmentById(item.segmentId);
+                if (!seg) continue;
+                el = buildSegmentRow(
+                    seg,
+                    item.displayId,
+                    item.isLastInBlock,
+                    repeatCounts.get(seg.source || '') || 0,
+                    linkedSourceKeys,
+                    syncedSources,
+                    currentRenderCtx
+                );
+                el.dataset.virtualKey = item.key;
+                if (activeSegId && seg.id === activeSegId) {
+                    el.querySelector('.segment-row')?.classList.add('state-active');
+                }
+            }
+            mountedNodes.set(item.key, el);
+            rowResizeObserver?.observe(el);
+        } else if (el.classList.contains('is-virtual-pinned-offscreen')) {
+            el.classList.remove('is-virtual-pinned-offscreen');
+            el.style.top = '';
+        }
+        orderedVisibleNodes.push(el);
+    }
+
+    /** @type {HTMLElement[]} */
+    const pinnedOffscreenNodes = [];
+    for (const [key, el] of [...mountedNodes.entries()]) {
+        if (nextVisibleKeys.has(key)) continue;
+        if (isWrapperPinned(el)) {
+            const idx = virtualList.findItemIndexByKey(key);
+            if (idx >= 0) {
+                el.classList.add('is-virtual-pinned-offscreen');
+                el.style.top = `${Math.round(virtualList.getItemTop(idx))}px`;
+                pinnedOffscreenNodes.push(el);
+                continue;
+            }
+        }
+        flushWrapperBeforeUnmount(el);
+        rowResizeObserver?.unobserve(el);
+        el.remove();
+        mountedNodes.delete(key);
+    }
+
+    const topPx = range.topSpacerPx > 0 ? Math.max(0, Math.round(range.topSpacerPx - VIRTUAL_ITEM_GAP_PX)) : 0;
+    const bottomPx = range.bottomSpacerPx > 0 ? Math.max(0, Math.round(range.bottomSpacerPx - VIRTUAL_ITEM_GAP_PX)) : 0;
+    topSpacerEl.hidden = topPx <= 0;
+    topSpacerEl.style.height = topPx > 0 ? `${topPx}px` : '';
+    bottomSpacerEl.hidden = bottomPx <= 0;
+    bottomSpacerEl.style.height = bottomPx > 0 ? `${bottomPx}px` : '';
+
+    // Keep #editor-filter-empty preserved if present at the end.
+    const emptyHint = document.getElementById('editor-filter-empty');
+
+    // Insert elements in exact order with minimal DOM churn.
+    // Never call insertBefore() on an already-connected node containing document.activeElement:
+    // Chromium detaches/reattaches the element and dumps focus + IME to document.body.
+    const activeEl = document.activeElement;
+    const isFocusedInside = (node) => Boolean(activeEl && node instanceof HTMLElement && node.contains(activeEl));
+    const desiredSequence = [topSpacerEl, ...orderedVisibleNodes, bottomSpacerEl, ...pinnedOffscreenNodes];
+    if (emptyHint && emptyHint.parentElement === container) {
+        desiredSequence.push(emptyHint);
+    }
+
+    let cursor = container.firstChild;
+    for (const node of desiredSequence) {
+        if (cursor === node) {
+            cursor = cursor.nextSibling;
+            continue;
+        }
+        if (node.parentElement === container && isFocusedInside(node)) {
+            continue;
+        }
+        // Also never displace the focused node that happens to sit at `cursor`
+        if (cursor && isFocusedInside(cursor)) {
+            cursor = cursor.nextSibling;
+        }
+        if (cursor === node) {
+            cursor = cursor.nextSibling;
+            continue;
+        }
+        container.insertBefore(node, cursor);
+    }
+}
+
+/**
+ * Replaces the virtual list items (called by editorFilter.js after filtering).
+ * @param {Array<object>} items
+ */
+export function setFilteredEditorItems(items) {
+    setFilteredItems(items);
+    virtualList.setItems(items);
+    const container = document.getElementById('editor-container');
+    const activeId = getActiveSegmentId();
+    const activeIdx = (container && activeId != null)
+        ? virtualList.findItemIndexBySegmentId(activeId)
+        : -1;
+
+    suppressScrollAnchor = activeIdx >= 0;
+    renderVirtualWindow();
+    if (container && activeIdx >= 0) {
+        const vh = container.clientHeight || 0;
+        const curTop = container.scrollTop || 0;
+        const nearestTop = virtualList.getItemScrollOffset(activeIdx, vh, 'nearest', curTop);
+        if (nearestTop !== curTop) {
+            const targetTop = virtualList.getItemScrollOffset(activeIdx, vh, 'center', curTop);
+            // Set scrollTop AFTER renderVirtualWindow() expands scrollHeight so Chromium doesn't clamp to 0.
+            container.scrollTop = targetTop;
+            renderVirtualWindow();
+        }
+        suppressScrollAnchor = false;
+    }
+}
+
+/**
+ * Clears cached row measurements and re-renders the current window.
+ */
+export function resetVirtualMeasurements() {
+    virtualList.clearMeasuredHeights();
+    renderVirtualWindow();
+}
+
 const QA_FLASH_MS = 2000;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let qaFlashTimer = null;
 
 /**
- * Focuses a segment by Dexie id and optionally flashes the row (QA navigation).
+ * Ensures a segment row is mounted in the virtual window (clearing active filters
+ * if the segment is hidden by them) and scrolls to it cleanly.
  * @param {number} segmentId
- * @param {{ flash?: boolean }} [options]
+ * @param {{ flash?: boolean, align?: 'center'|'nearest'|'start', focus?: boolean }} [options]
+ * @returns {HTMLElement|null}
  */
-export function navigateToSegmentById(segmentId, { flash = false } = {}) {
-    const row = getSegmentRowById(segmentId);
-    const targetBox = row?.querySelector('.text-box.target-editor');
-    if (!row || !targetBox) return;
+export function ensureSegmentMountedAndVisible(segmentId, { flash = false, align = 'center', focus = true } = {}) {
+    const seg = getEditorSegmentById(segmentId);
+    const container = document.getElementById('editor-container');
+    if (!seg || !container) return null;
+
+    let itemIndex = virtualList.findItemIndexBySegmentId(seg.id);
+    if (itemIndex < 0) {
+        // Segment is hidden by active search/view filter: clear filter so navigation succeeds.
+        const searchInput = document.getElementById('editor-search-input');
+        const viewFilter = document.getElementById('editor-view-filter');
+        if (searchInput) searchInput.value = '';
+        if (viewFilter) viewFilter.value = 'all';
+        applyEditorFilters();
+        showToast(t('editor_nav_filter_cleared', { num: seg.displayId }));
+        itemIndex = virtualList.findItemIndexBySegmentId(seg.id);
+    }
+
+    if (itemIndex < 0) return null;
+
+    suppressScrollAnchor = true;
+    const targetScroll = virtualList.getItemScrollOffset(
+        itemIndex,
+        container.clientHeight || 0,
+        align,
+        container.scrollTop || 0
+    );
+    container.scrollTop = targetScroll;
+    renderVirtualWindow();
+
+    const row = getSegmentRowById(seg.id);
+    if (!row) {
+        suppressScrollAnchor = false;
+        return null;
+    }
+
+    const wrap = row.closest('.segment-row-wrap');
+    if (wrap?.classList.contains('is-virtual-pinned-offscreen')) {
+        wrap.classList.remove('is-virtual-pinned-offscreen');
+        wrap.style.top = '';
+    }
 
     activateSegmentRow(row);
-    targetBox.focus();
-    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const targetBox = row.querySelector('.text-box.target-editor');
+    if (focus && targetBox) {
+        targetBox.focus({ preventScroll: true });
+    }
+
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+            if (row.isConnected && typeof row.scrollIntoView === 'function') {
+                row.scrollIntoView({ behavior: 'smooth', block: align });
+            }
+            suppressScrollAnchor = false;
+        });
+    } else {
+        suppressScrollAnchor = false;
+    }
 
     if (flash) {
         row.classList.add('qa-issue-flash');
@@ -187,6 +618,17 @@ export function navigateToSegmentById(segmentId, { flash = false } = {}) {
             qaFlashTimer = null;
         }, QA_FLASH_MS);
     }
+
+    return row;
+}
+
+/**
+ * Focuses a segment by Dexie id and optionally flashes the row (QA navigation).
+ * @param {number} segmentId
+ * @param {{ flash?: boolean }} [options]
+ */
+export function navigateToSegmentById(segmentId, { flash = false } = {}) {
+    ensureSegmentMountedAndVisible(segmentId, { flash, align: 'center', focus: true });
 }
 
 /**
@@ -241,6 +683,14 @@ function scheduleSilentSave(row, options = {}) {
             writeTargetToDocumentBlocks(getState('documentBlocks'), blockId, sentenceIndex, plain, { validated });
             row.dataset.targetPlain = plain;
             row.dataset.lastPersistedPlain = plain;
+            updateEditorSegmentRecord(segmentId, {
+                target: plain,
+                lastPersistedPlain: plain,
+                validated,
+                ...(aiOptions.aiMeta !== undefined || aiOptions.aiDraft === false
+                    ? { aiDraft: Boolean(aiOptions.aiDraft ?? row.dataset.aiDraft === 'true'), aiMeta: aiOptions.aiMeta ?? null }
+                    : {})
+            });
             if (aiOptions.aiMeta !== undefined || aiOptions.aiDraft === false) {
                 applyAiDraftDatasets(row, Boolean(aiOptions.aiDraft ?? row.dataset.aiDraft === 'true'), aiOptions.aiMeta);
                 refreshAiDraftBadge(row);
@@ -289,6 +739,14 @@ async function persistTargetNow(row, { showBadge = false } = {}) {
     writeTargetToDocumentBlocks(getState('documentBlocks'), blockId, sentenceIndex, plain, { validated });
     row.dataset.targetPlain = plain;
     row.dataset.lastPersistedPlain = plain;
+    updateEditorSegmentRecord(segmentId, {
+        target: plain,
+        lastPersistedPlain: plain,
+        validated,
+        ...(aiOptions.aiMeta !== undefined || aiOptions.aiDraft === false
+            ? { aiDraft: Boolean(aiOptions.aiDraft ?? row.dataset.aiDraft === 'true'), aiMeta: aiOptions.aiMeta ?? null }
+            : {})
+    });
     if (aiOptions.aiMeta !== undefined || aiOptions.aiDraft === false) {
         applyAiDraftDatasets(row, Boolean(aiOptions.aiDraft ?? row.dataset.aiDraft === 'true'), aiOptions.aiMeta);
     }
@@ -507,6 +965,7 @@ async function persistNoteNow(row) {
     await updateSegmentNote(segmentId, note);
     row.dataset.savedNote = note;
     textarea.value = note;
+    updateEditorSegmentRecord(segmentId, { note });
     syncNoteRowState(row);
     applyEditorFilters();
 }
@@ -519,6 +978,10 @@ function scheduleSilentNoteSave(row) {
     const segmentId = Number(row.dataset.segmentId);
     if (!segmentId) return;
 
+    const noteTextarea = row.querySelector('[data-note-input]');
+    if (noteTextarea) {
+        updateEditorSegmentRecord(segmentId, { note: normalizeSegmentNote(noteTextarea.value) });
+    }
     syncNoteRowState(row);
     applyEditorFilters();
 
@@ -730,7 +1193,7 @@ function buildSegmentRow(seg, displayId, isLastInBlock = false, repeatCount = 0,
     }
 
     const wrap = document.createElement('div');
-    wrap.className = displayId > 25 ? 'segment-row-wrap is-deferred-row' : 'segment-row-wrap';
+    wrap.className = 'segment-row-wrap';
     wrap.appendChild(row);
     return wrap;
 }
@@ -773,7 +1236,17 @@ export async function renderSegments() {
     clearBatchHistory();
 
     if (!currentProjectId) {
+        for (const el of mountedNodes.values()) {
+            rowResizeObserver?.unobserve(el);
+            el.remove();
+        }
+        mountedNodes.clear();
+        clearEditorStore();
+        virtualList.setItems([]);
+        virtualList.clearMeasuredHeights();
         container.innerHTML = '';
+        topSpacerEl = null;
+        bottomSpacerEl = null;
         displaySegmentCounter = 0;
         lastRenderedProjectId = null;
         resetSegmentAnnouncer();
@@ -787,8 +1260,7 @@ export async function renderSegments() {
         const isNewProject = currentProjectId !== lastRenderedProjectId;
         if (isNewProject) resetSegmentAnnouncer();
         const segments = await fetchProjectSegments(currentProjectId);
-        const fragment = document.createDocumentFragment();
-        displaySegmentCounter = 0;
+        displaySegmentCounter = segments.length;
         import('./qaPanel.js').then((module) => module.resetQaCache());
 
         const restoreSel = isNewProject
@@ -806,49 +1278,38 @@ export async function renderSegments() {
                 ));
 
         if (segments.length === 0) {
+            for (const el of mountedNodes.values()) {
+                rowResizeObserver?.unobserve(el);
+                el.remove();
+            }
+            mountedNodes.clear();
+            clearEditorStore();
+            virtualList.setItems([]);
             container.innerHTML = '';
+            topSpacerEl = null;
+            bottomSpacerEl = null;
             syncRepetitionsViewFilterOption(false);
             syncAiDraftsViewFilterOption(false);
             return;
         }
 
-        const repeatCounts = buildSourceRepeatCounts(segments);
-        const linkedSourceKeys = buildLinkedFamilySourceKeys(segments);
-        const syncedSources = buildSyncedRepeatSources(segments);
+        // Clear previously mounted DOM nodes before hydrating the new snapshot.
+        for (const el of mountedNodes.values()) {
+            rowResizeObserver?.unobserve(el);
+            el.remove();
+        }
+        mountedNodes.clear();
+        container.innerHTML = '';
+        topSpacerEl = null;
+        bottomSpacerEl = null;
+
+        hydrateEditorStore(segments);
+        const repeatCounts = getEditorRepeatCounts();
         syncRepetitionsViewFilterOption([...repeatCounts.values()].some((count) => count >= 2));
-        const renderCtx = {
-            profile: getEditorTagProfile(),
-            renderOptions: getEditorRenderOptions(),
-            sourceRenderOptions: getSourceEditorRenderOptions(),
-            targetRenderOptions: getTargetEditorRenderOptions(),
-            formatToolbarHtml: buildFormatToolbarHtml(),
-            fuzzyLabel: t('editor_import_fuzzy')
-        };
-        let previousBlockId = null;
+        refreshEditorRenderContext();
+        virtualList.clearMeasuredHeights();
+        virtualList.setItems(getFilteredItems());
 
-        segments.forEach((seg, index) => {
-            if (seg.blockId !== previousBlockId) {
-                const contextHeader = document.createElement('div');
-                contextHeader.className = 'context-header';
-                contextHeader.dataset.blockId = String(seg.blockId);
-                contextHeader.innerHTML = `
-              <span class="context-badge">${escapeHtml(seg.contextLabel || `block-${seg.blockId}`)}</span>
-              <div class="context-line"></div>
-            `;
-                fragment.appendChild(contextHeader);
-                previousBlockId = seg.blockId;
-            }
-
-            const isLastInBlock = index === segments.length - 1
-                || segments[index + 1].blockId !== seg.blockId;
-            displaySegmentCounter += 1;
-            const repeatCount = repeatCounts.get(seg.source || '') || 0;
-            fragment.appendChild(
-                buildSegmentRow(seg, displaySegmentCounter, isLastInBlock, repeatCount, linkedSourceKeys, syncedSources, renderCtx)
-            );
-        });
-
-        container.replaceChildren(fragment);
         lastRenderedProjectId = currentProjectId;
         if (isNewProject) {
             container.scrollTop = 0;
@@ -866,15 +1327,18 @@ export async function renderSegments() {
 
         import('./interface.js').then((module) => module.updateSaveButtonsState());
 
-        const restoredRow = restoreSel
-            ? document.querySelector(
-                  `#editor-container .segment-row[data-block-id="${restoreSel.blockId}"][data-sentence-index="${restoreSel.sentenceIndex}"]`
-              )
+        const restoreRecord = restoreSel
+            ? getEditorSegmentByKey(restoreSel.blockId, restoreSel.sentenceIndex)
             : null;
-        const activeRow =
-            restoredRow instanceof HTMLElement
-                ? restoredRow
-                : document.querySelector('#editor-container .segment-row.state-active');
+        let activeRow = null;
+        if (restoreRecord) {
+            activeRow = ensureSegmentMountedAndVisible(restoreRecord.id, {
+                align: 'nearest',
+                focus: false
+            });
+        } else {
+            activeRow = document.querySelector('#editor-container .segment-row.state-active');
+        }
         if (
             shouldRestoreFocus &&
             activeRow instanceof HTMLElement &&
@@ -946,6 +1410,7 @@ export function activateSegmentRow(row) {
         activeRow.classList.remove('state-active');
     });
     row.classList.add('state-active');
+    setActiveSegmentId(Number(row.dataset.segmentId));
 
     if (!wasActive) {
         collapseEmptyComposePanels(row);
@@ -1049,6 +1514,10 @@ export function getSegmentRowForEditorAction() {
     if (lastFocusedSegment) {
         const blockId = getBlockIdForEntryIndex(documentBlocks, lastFocusedSegment.entryIndex);
         if (blockId >= 0) {
+            const seg = getEditorSegmentByKey(blockId, lastFocusedSegment.segmentIndex);
+            if (seg) {
+                return ensureSegmentMountedAndVisible(seg.id, { align: 'nearest', focus: false });
+            }
             const row = document.querySelector(
                 `#editor-container .segment-row[data-block-id="${blockId}"][data-sentence-index="${lastFocusedSegment.segmentIndex}"]`
             );
@@ -1077,6 +1546,7 @@ async function toggleSegmentValidation(row) {
         delete row.dataset.validatedTargetPlain;
         checkIcon?.classList.remove('validated');
         validateBtn?.setAttribute('aria-pressed', 'false');
+        updateEditorSegmentRecord(segmentId, { validated: false, validatedTargetPlain: '' });
         syncSegmentStatusA11y(row);
         refreshAiDraftBadge(row);
 
@@ -1109,6 +1579,10 @@ async function toggleSegmentValidation(row) {
 
     row.dataset.validated = 'true';
     captureValidatedTargetPlain(row);
+    updateEditorSegmentRecord(segmentId, {
+        validated: true,
+        validatedTargetPlain: row.dataset.validatedTargetPlain || row.dataset.targetPlain || ''
+    });
     checkIcon?.classList.add('validated');
     validateBtn?.setAttribute('aria-pressed', 'true');
     syncSegmentStatusA11y(row);
@@ -1170,6 +1644,7 @@ export async function copySourceToTarget(row) {
     const renderOptions = getTargetEditorRenderOptions();
     targetBox.innerHTML = renderInlineTokens(sourcePlain, profile, renderOptions);
     row.dataset.targetPlain = sourcePlain;
+    updateEditorSegmentRecord(Number(row.dataset.segmentId), { target: sourcePlain });
     refreshRowCharCount(row);
     handleSegmentEditSideEffects(row);
     syncSegmentStatusA11y(row);
@@ -1237,9 +1712,10 @@ function commitTargetEditorProjection(targetBox, row, options = {}) {
     let caretOffset = options.caretOffset ?? getCanonicalSelectionOffsets(targetBox, profile).end;
     const plain = extractPlainTextFromElement(targetBox, profile);
     if (options.skipUndoRecord !== true) {
-        recordSegmentEdit(targetBox, plain);
+        recordSegmentEdit(targetBox, plain, Number(row.dataset.segmentId));
     }
     row.dataset.targetPlain = plain;
+    updateEditorSegmentRecord(Number(row.dataset.segmentId), { target: plain });
     refreshRowCharCount(row);
     handleSegmentEditSideEffects(row);
     refreshSegmentStatusCorner(row);
@@ -1269,6 +1745,7 @@ export function applySegmentPlainFromHistory(targetBox, row, plain) {
     const next = String(plain ?? '');
     targetBox.innerHTML = renderInlineTokens(next, profile, renderOptions);
     row.dataset.targetPlain = next;
+    updateEditorSegmentRecord(Number(row.dataset.segmentId), { target: next });
     setCanonicalCaretOffset(targetBox, next.length, profile);
     releasePinnedTargetSelection(targetBox);
     refreshRowCharCount(row);
@@ -1285,14 +1762,15 @@ export function applySegmentPlainFromHistory(targetBox, row, plain) {
  * @returns {boolean}
  */
 export async function undoActiveTargetEdit(targetBox, row) {
-    if (newerUndoIsBatch(targetBox)) {
+    const segId = Number(row?.dataset?.segmentId) || getActiveSegmentId();
+    if (newerUndoIsBatch(targetBox, segId)) {
         const batch = undoBatchEdit();
         if (batch) {
             await restoreBatchEdit(batch, 'before');
             return true;
         }
     }
-    const previous = undoSegmentEdit(targetBox);
+    const previous = undoSegmentEdit(targetBox, segId);
     if (previous === null) return false;
     applySegmentPlainFromHistory(targetBox, row, previous);
     return true;
@@ -1305,14 +1783,15 @@ export async function undoActiveTargetEdit(targetBox, row) {
  * @returns {boolean}
  */
 export async function redoActiveTargetEdit(targetBox, row) {
-    if (newerRedoIsBatch(targetBox)) {
+    const segId = Number(row?.dataset?.segmentId) || getActiveSegmentId();
+    if (newerRedoIsBatch(targetBox, segId)) {
         const batch = redoBatchEdit();
         if (batch) {
             await restoreBatchEdit(batch, 'after');
             return true;
         }
     }
-    const next = redoSegmentEdit(targetBox);
+    const next = redoSegmentEdit(targetBox, segId);
     if (next === null) return false;
     applySegmentPlainFromHistory(targetBox, row, next);
     return true;
@@ -1324,45 +1803,73 @@ export async function redoActiveTargetEdit(targetBox, row) {
  */
 async function restoreBatchEdit(batch, side) {
     const { writeTargetToSegmentRow } = await import('./segmentInsert.js');
-    const { updateSegmentValidated, updateSegmentPropagation } = await import('../core/projectStore.js');
+    const { updateSegmentTarget, updateSegmentValidated, updateSegmentPropagation } = await import('../core/projectStore.js');
+
+    const blocks = getState('documentBlocks');
 
     for (const change of batch.changes) {
-        const row = document.querySelector(
-            `#editor-container .segment-row[data-segment-id="${change.segmentId}"]`
-        );
-        if (!row) continue;
+        const segmentId = Number(change.segmentId);
+        if (!segmentId) continue;
         const snap = side === 'before' ? change.before : change.after;
-        row.dataset.validated = snap.validated ? 'true' : 'false';
-        row.querySelector('.status-check')?.classList.toggle('validated', snap.validated);
-        row.querySelector('[data-action="toggle-validate"]')?.setAttribute(
-            'aria-pressed',
-            snap.validated ? 'true' : 'false'
+        const rec = getEditorSegmentById(segmentId);
+        const row = document.querySelector(
+            `#editor-container .segment-row[data-segment-id="${segmentId}"]`
         );
-        if (!snap.validated) delete row.dataset.validatedTargetPlain;
 
-        await writeTargetToSegmentRow(row, snap.plain, { propagatedFrom: snap.propagatedFrom });
-        row.dataset.propagationLocked = snap.propagationLocked ? 'true' : 'false';
-        const segmentId = Number(row.dataset.segmentId);
-        if (segmentId) {
+        if (rec) {
+            updateEditorSegmentRecord(segmentId, {
+                target: snap.plain,
+                lastPersistedPlain: snap.plain,
+                validated: snap.validated,
+                validatedTargetPlain: snap.validated ? snap.plain : '',
+                propagatedFrom: snap.propagatedFrom,
+                propagationLocked: snap.propagationLocked
+            });
+            writeTargetToDocumentBlocks(blocks, rec.blockId, rec.sentenceIndex, snap.plain, {
+                validated: snap.validated
+            });
+        }
+
+        if (row) {
+            row.dataset.validated = snap.validated ? 'true' : 'false';
+            row.querySelector('.status-check')?.classList.toggle('validated', snap.validated);
+            row.querySelector('[data-action="toggle-validate"]')?.setAttribute(
+                'aria-pressed',
+                snap.validated ? 'true' : 'false'
+            );
+            if (!snap.validated) delete row.dataset.validatedTargetPlain;
+            else row.dataset.validatedTargetPlain = snap.plain;
+
+            await writeTargetToSegmentRow(row, snap.plain, { propagatedFrom: snap.propagatedFrom });
+            row.dataset.propagationLocked = snap.propagationLocked ? 'true' : 'false';
             await updateSegmentValidated(segmentId, snap.validated);
             await updateSegmentPropagation(segmentId, {
                 propagatedFrom: snap.propagatedFrom,
                 propagationLocked: snap.propagationLocked,
                 silent: true
             });
-        }
-        const targetBox = row.querySelector('.text-box.target-editor');
-        notePlainWithoutUndo(targetBox, snap.plain);
-        refreshSegmentStatusCorner(row);
-        syncSegmentStatusA11y(row);
-        if (row.classList.contains('state-active') && targetBox) {
-            setCanonicalCaretOffset(targetBox, snap.plain.length, getEditorTagProfile());
+            const targetBox = row.querySelector('.text-box.target-editor');
+            notePlainWithoutUndo(targetBox, snap.plain, segmentId);
+            refreshSegmentStatusCorner(row);
+            syncSegmentStatusA11y(row);
+            if (row.classList.contains('state-active') && targetBox) {
+                setCanonicalCaretOffset(targetBox, snap.plain.length, getEditorTagProfile());
+            }
+        } else {
+            await updateSegmentTarget(segmentId, snap.plain, { validated: snap.validated, silent: true });
+            await updateSegmentPropagation(segmentId, {
+                propagatedFrom: snap.propagatedFrom,
+                propagationLocked: snap.propagationLocked,
+                silent: true
+            });
+            notePlainWithoutUndo(null, snap.plain, segmentId);
         }
     }
 
     updateStatsDisplay();
     applyEditorFilters();
     import('./qaPanel.js').then((module) => module.scheduleQaRefreshIfActive()).catch(() => {});
+    import('./previewPanel.js').then((mod) => mod.refreshPreviewBulkTargets()).catch(() => {});
 }
 
 /** Single delegated interaction layer on #editor-container. */
@@ -1373,7 +1880,31 @@ export function bindEditorContainerEvents() {
     const container = document.getElementById('editor-container');
     if (!container) return;
 
+    container.addEventListener('scroll', () => {
+        if (scrollRafId != null) return;
+        const schedule = typeof requestAnimationFrame === 'function'
+            ? requestAnimationFrame
+            : (cb) => setTimeout(cb, 16);
+        scrollRafId = schedule(() => {
+            scrollRafId = null;
+            renderVirtualWindow();
+        });
+    }, { passive: true });
+
+    container.addEventListener('pointerdown', (event) => {
+        // Clicking the scrollbar track/thumb sets clientX past clientWidth.
+        if (event.target === container && event.offsetX >= container.clientWidth) {
+            scrollbarDragging = true;
+        }
+    });
+    const endScrollbarDrag = () => {
+        scrollbarDragging = false;
+    };
+    window.addEventListener('pointerup', endScrollbarDrag);
+    window.addEventListener('pointercancel', endScrollbarDrag);
+
     document.addEventListener('algoloc-language-changed', () => {
+        refreshEditorRenderContext();
         const rows = document.querySelectorAll('#editor-container .segment-row');
         if (!rows.length) return;
         rows.forEach((row) => {
@@ -1461,7 +1992,11 @@ export function bindEditorContainerEvents() {
 
         activateSegmentRow(row);
         seedFormatTagsOnFocus(row, targetBox);
-        seedSegmentUndoBaseline(targetBox, row.dataset.targetPlain || extractPlainTextFromElement(targetBox, getEditorTagProfile()));
+        seedSegmentUndoBaseline(
+            targetBox,
+            row.dataset.targetPlain || extractPlainTextFromElement(targetBox, getEditorTagProfile()),
+            Number(row.dataset.segmentId)
+        );
     });
 
     container.addEventListener('beforeinput', (event) => {
@@ -1572,8 +2107,10 @@ export function bindEditorContainerEvents() {
         releasePinnedTargetSelection(targetBox);
 
         if (row) {
-            recordSegmentEdit(targetBox, plain);
+            const segId = Number(row.dataset.segmentId);
+            recordSegmentEdit(targetBox, plain, segId);
             row.dataset.targetPlain = plain;
+            updateEditorSegmentRecord(segId, { target: plain });
             refreshRowCharCount(row);
             handleSegmentEditSideEffects(row);
             refreshSegmentStatusCorner(row);
@@ -1665,6 +2202,7 @@ export function bindEditorContainerEvents() {
                 targetBox.innerHTML = renderInlineTokens(canonical, profile, renderOptions);
             }
             row.dataset.targetPlain = canonical;
+            updateEditorSegmentRecord(Number(row.dataset.segmentId), { target: canonical });
         }
     });
 
@@ -1777,6 +2315,12 @@ export function navigateToTranslation(entryIndex, segmentIndex) {
     const blockId = getBlockIdForEntryIndex(getState('documentBlocks'), entryIndex);
     if (blockId < 0) return;
 
+    const seg = getEditorSegmentByKey(blockId, segmentIndex);
+    if (seg) {
+        ensureSegmentMountedAndVisible(seg.id, { align: 'center', focus: true });
+        return;
+    }
+
     const row = document.querySelector(
         `.segment-row[data-block-id="${blockId}"][data-sentence-index="${segmentIndex}"]`
     );
@@ -1812,6 +2356,12 @@ export function ensureFirstSegmentActive() {
     if (document.querySelector('#editor-container .segment-row.state-active')) {
         return true;
     }
+    const items = getFilteredItems();
+    for (const item of items) {
+        if (item?.type !== 'segment') continue;
+        const row = ensureSegmentMountedAndVisible(item.segmentId, { align: 'nearest', focus: false });
+        if (row) return true;
+    }
     for (const row of getSegmentRowsInDocumentOrder()) {
         if (!isRowNavigable(row)) continue;
         activateSegmentRow(row);
@@ -1838,6 +2388,20 @@ export function getCurrentFocusedSegment() {
 /** @returns {HTMLElement[]} */
 function getSegmentRowsInDocumentOrder() {
     return Array.from(document.querySelectorAll('#editor-container .segment-row'));
+}
+
+/** @returns {Array<import('./editorStore.js').EditorSegmentRecord>} */
+function getNavigableStoreSegments() {
+    const items = getFilteredItems();
+    if (!items.length) return [];
+    const out = [];
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item?.type !== 'segment') continue;
+        const seg = getEditorSegmentById(item.segmentId);
+        if (seg) out.push(seg);
+    }
+    return out;
 }
 
 /** @param {HTMLElement} row */
@@ -1868,25 +2432,29 @@ function isRowNavigable(row, { skipValidated = false } = {}) {
 /**
  * @param {string | null} currentKey
  * @param {{ skipValidated?: boolean, allowWrap?: boolean }} options
- * @returns {HTMLElement | null}
+ * @returns {import('./editorStore.js').EditorSegmentRecord | null}
  */
-function findNextNavigableRow(currentKey, { skipValidated = false, allowWrap = false } = {}) {
-    const rows = getSegmentRowsInDocumentOrder();
+function findNextNavigableSegment(currentKey, { skipValidated = false, allowWrap = false } = {}) {
+    const segments = getNavigableStoreSegments();
 
     let pastCurrent = !currentKey;
-    for (const row of rows) {
+    for (const seg of segments) {
+        const key = `${seg.blockId}-${seg.sentenceIndex}`;
         if (currentKey && !pastCurrent) {
-            if (segmentRowKey(row) === currentKey) pastCurrent = true;
+            if (key === currentKey) pastCurrent = true;
             continue;
         }
-        if (isRowNavigable(row, { skipValidated })) return row;
+        if (skipValidated && seg.validated) continue;
+        return seg;
     }
 
     if (!allowWrap || !skipValidated) return null;
 
-    for (const row of rows) {
-        if (currentKey && segmentRowKey(row) === currentKey) break;
-        if (isRowNavigable(row, { skipValidated })) return row;
+    for (const seg of segments) {
+        const key = `${seg.blockId}-${seg.sentenceIndex}`;
+        if (currentKey && key === currentKey) break;
+        if (skipValidated && seg.validated) continue;
+        return seg;
     }
 
     return null;
@@ -1900,9 +2468,9 @@ function areAllSegmentsValidated() {
 /** Context-aware feedback when there is no next segment to focus. */
 function showEndOfNavigationMessage() {
     if (!areAllSegmentsValidated()) {
-        const unvalidatedRow = findNextNavigableRow(null, { skipValidated: true, allowWrap: true });
-        if (unvalidatedRow) {
-            navigateToSegmentRow(unvalidatedRow);
+        const unvalidatedSeg = findNextNavigableSegment(null, { skipValidated: true, allowWrap: true });
+        if (unvalidatedSeg) {
+            ensureSegmentMountedAndVisible(unvalidatedSeg.id, { align: 'center', focus: true });
             return;
         }
     }
@@ -1924,13 +2492,13 @@ export function goToNextTranslation(currentEntryIndex, currentSegmentIndex, { sk
     const blockId = getBlockIdForEntryIndex(getState('documentBlocks'), currentEntryIndex);
     const currentKey = blockId >= 0 ? `${blockId}-${currentSegmentIndex}` : null;
 
-    const nextRow = findNextNavigableRow(currentKey, {
+    const nextSeg = findNextNavigableSegment(currentKey, {
         skipValidated,
         allowWrap: skipValidated
     });
 
-    if (nextRow) {
-        navigateToSegmentRow(nextRow);
+    if (nextSeg) {
+        ensureSegmentMountedAndVisible(nextSeg.id, { align: 'center', focus: true });
         return;
     }
 
@@ -1943,18 +2511,17 @@ export function goToPreviousTranslation(currentEntryIndex, currentSegmentIndex) 
     const currentKey = `${blockId}-${currentSegmentIndex}`;
 
     let previousNavigable = null;
-    for (const row of getSegmentRowsInDocumentOrder()) {
-        if (segmentRowKey(row) === currentKey) {
+    for (const seg of getNavigableStoreSegments()) {
+        const key = `${seg.blockId}-${seg.sentenceIndex}`;
+        if (key === currentKey) {
             if (previousNavigable) {
-                navigateToSegmentRow(previousNavigable);
+                ensureSegmentMountedAndVisible(previousNavigable.id, { align: 'center', focus: true });
                 return;
             }
             showToast(t('reached_first'));
             return;
         }
-        if (isRowNavigable(row)) {
-            previousNavigable = row;
-        }
+        previousNavigable = seg;
     }
 
     showToast(t('reached_first'));
