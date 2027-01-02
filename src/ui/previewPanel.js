@@ -13,6 +13,7 @@ import {
     getSegmentDisplayData
 } from '../core/preview/previewFormatters.js';
 import { setInlineNotice } from './inlineNotice.js';
+import { escapeHtml } from '../core/feedbackDiff.js';
 
 const OPEN_KEY = 'algoloc_preview_open';
 const MODE_KEY = 'algoloc_preview_mode';
@@ -282,10 +283,12 @@ function wireIframeInteractions(iframe, role) {
             innerDoc.body.style.userSelect = '';
             innerDoc.removeEventListener('mousemove', onMove);
             innerDoc.removeEventListener('mouseup', cleanup);
+            window.removeEventListener('mouseup', cleanup);
             win?.removeEventListener('blur', cleanup);
         };
         innerDoc.addEventListener('mousemove', onMove);
         innerDoc.addEventListener('mouseup', cleanup);
+        window.addEventListener('mouseup', cleanup);
         win?.addEventListener('blur', cleanup);
     });
 
@@ -1107,17 +1110,17 @@ export function openPreviewInSeparateWindow() {
 <body>
   <div class="preview-bar">
     <div class="preview-bar-group">
-      <div class="preview-mode-group" role="group">
+      <div class="preview-mode-group" role="group" aria-label="${escapeHtml(t('preview_mode_aria'))}">
         <button type="button" class="preview-mode-btn" data-preview-mode="source"></button>
         <button type="button" class="preview-mode-btn" data-preview-mode="target"></button>
         <button type="button" class="preview-mode-btn" data-preview-mode="both"></button>
       </div>
     </div>
     <div class="preview-bar-group is-hidden" id="preview-section-wrap">
-      <select class="preview-section-select" id="preview-section-select"></select>
+      <select class="preview-section-select" id="preview-section-select" aria-label="${escapeHtml(t('preview_section_aria'))}"></select>
     </div>
     <div class="preview-bar-group preview-bar-actions">
-      <button type="button" class="preview-action-btn preview-icon-btn is-hidden" id="preview-show-cols-btn" aria-label="Show all columns" title="Show all columns">
+      <button type="button" class="preview-action-btn preview-icon-btn is-hidden" id="preview-show-cols-btn" aria-label="${escapeHtml(t('preview_show_all_columns'))}" title="${escapeHtml(t('preview_show_all_columns'))}">
         <svg class="preview-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
           <circle cx="12" cy="12" r="3"></circle>

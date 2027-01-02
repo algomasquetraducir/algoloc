@@ -2,8 +2,10 @@
 // Zero UI or Vite-raw imports so unit tests can parse and verify every sample directly.
 
 import JSZip from 'jszip';
-import { ALGOLOC_VERSION } from './algolocSchema.js';
+import { ALGOLOC_VERSION_MULTI } from './algolocSchema.js';
 import { parseHtmlProject } from './parsers/html.js';
+import { parsePoContent } from './parsers/po.js';
+import { flattenBlocksToSegments } from './projectStore.js';
 
 const DOCX_ROOT_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -161,8 +163,9 @@ export const TOUR_HTML = `<!DOCTYPE html>
     <p>Everything stays 100% on your computer with no account or API key, whether you use built-in browser AI (Google's Gemma 4) or connect a local AI app such as LM Studio, Jan, or Ollama.</p>
     <p>Click the microphone icon (or press <b>Shift</b> twice) to dictate straight into a segment, or speak post-editing changes when AI is connected, with all speech recognition running locally and privately in your browser.</p>
     <p>Export your finished file anytime from the <b>File</b> menu using <b>Export final file</b>, or choose <b>Save AlgoLoc project</b> in the same menu to keep an <b>.algoloc</b> bundle with your file, translation memory, and glossary.</p>
+    <p>When a project spans several files, drop them together (or a folder) or use <b>Add files to project</b> under <b>File</b>: switch files from the top bar, search or replace across every file, run combined <b>QA</b> (including inconsistent translations and optional local AI checks), export a pseudo-translation test copy, and download everything together with <b>Export all files (.zip)</b>.</p>
     <p>To reuse your translation memory or glossary outside AlgoLoc, click <b>Manage</b> in the Translation memory or Glossary panel on the right to edit entries, extract repeated terms, or export standalone <b>TMX</b> and <b>TBX</b> files for other projects or CAT tools.</p>
-    <p>When you are ready to explore more, click <b>AlgoLoc</b> in the top-left corner and confirm to return to the start screen (your tour stays in Recent projects), then try the other chips under <b>Supported files</b> for Word, XLIFF, software .po, InDesign, memories, glossaries, and screenshot review for visual LQA.</p>
+    <p>When you are ready to explore more, click <b>AlgoLoc</b> in the top-left corner to save automatically and return to the start screen (your tour stays in Recent projects), try the other chips under <b>Supported files</b> (including <b>AlgoLoc project</b>, which opens a ready-made 2-file project with pre-loaded memory, glossary, and review notes), or open the <b>Screenshot LQA</b> tab for visual review.</p>
     <p class="tour-footer">Well, mission complete! If you enjoyed this quest, discover more localization tips, guides, and tools at <a href="https://algomasquetraducir.substack.com" target="_blank" rel="noopener noreferrer">Algo más que traducir</a>.</p>
   </main>
 </body>
@@ -558,18 +561,76 @@ const TUTORIAL_TMX_UNITS = [
     {
         source: 'Autumn Indie Book and Game Fair',
         target: 'Feria de Otoño del Libro y Videojuego Independiente'
+    },
+    {
+        source: 'Open',
+        target: 'Abrir',
+        contextKey: 'menu.file.open',
+        prevSource: 'Glossary',
+        nextSource: 'Open'
     }
 ];
 
+/** Companion 6-entry .po file bundled in the guided v4 .algoloc tour. */
+const TOUR_UI_PO = `msgid ""
+msgstr ""
+"Project-Id-Version: AlgoLoc Tour\\n"
+"Language: es\\n"
+"MIME-Version: 1.0\\n"
+"Content-Type: text/plain; charset=UTF-8\\n"
+"Content-Transfer-Encoding: 8bit\\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\\n"
+
+#. Sidebar navigation heading
+msgctxt "nav.glossary"
+msgid "Glossary"
+msgstr "Glosario"
+
+#. File menu action (matches the bundled TM entry in context: 101%)
+msgctxt "menu.file.open"
+msgid "Open"
+msgstr ""
+
+#. Mission status badge (same word under a different context: triggers Check context)
+msgctxt "status.mission.open"
+msgid "Open"
+msgstr ""
+
+#. Max 20 chars
+msgctxt "btn.save_bundle"
+msgid "Save project bundle"
+msgstr ""
+
+#. Status counter with editable plural forms and protected placeholder
+msgctxt "status.files_ready"
+msgid "{count} file ready"
+msgid_plural "{count} files ready"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Short helper shown next to the editor
+msgctxt "hint.tm_reuse"
+msgid "Matches from your translation memory appear on the right."
+msgstr ""
+`;
+
 /**
- * Builds the 12-unit populated EN-US -> ES-ES TMX memory matching exact and fuzzy tutorial rows.
+ * Builds the 13-unit populated EN-US -> ES-ES TMX memory matching exact, fuzzy,
+ * and context-keyed (101% vs Check context) tutorial rows.
  * @returns {string}
  */
 export function buildTutorialTmx() {
-    const units = TUTORIAL_TMX_UNITS.map(({ source, target }) => `    <tu>
+    const units = TUTORIAL_TMX_UNITS.map(({ source, target, contextKey, prevSource, nextSource }) => {
+        const props = [];
+        if (prevSource) props.push(`      <prop type="x-context-pre">${escapeXml(prevSource)}</prop>`);
+        if (nextSource) props.push(`      <prop type="x-context-post">${escapeXml(nextSource)}</prop>`);
+        if (contextKey) props.push(`      <prop type="x-context-key">${escapeXml(contextKey)}</prop>`);
+        const propBlock = props.length ? `\n${props.join('\n')}` : '';
+        return `    <tu>${propBlock}
       <tuv xml:lang="en-US"><seg>${escapeXml(source)}</seg></tuv>
       <tuv xml:lang="es-ES"><seg>${escapeXml(target)}</seg></tuv>
-    </tu>`).join('\n');
+    </tu>`;
+    }).join('\n');
 
     return `<?xml version="1.0" encoding="UTF-8"?>
 <tmx version="1.4">
@@ -630,7 +691,7 @@ const TUTORIAL_TBX_ENTRIES = [
         target: 'modelo local',
         pos: 'noun',
         definition: 'AI model running offline on your own hardware without cloud uploads.',
-        note: 'Runs directly in your browser or on your own computer through LM Studio.'
+        note: 'Runs directly in your browser or on your own computer through LM Studio, Jan, or Ollama.'
     }
 ];
 
@@ -673,16 +734,20 @@ ${concepts}
 }
 
 /**
- * Builds the 18-segment guided .algoloc bundle with segment 0 pre-validated plus
- * bundled memory.tmx and glossary.tbx so TM matches and glossary hits load immediately.
+ * Builds the 2-file v4 guided .algoloc bundle:
+ * - File 0: algoloc-tour.html (23 segments, segment 0 pre-validated, 1 sample Kudos review note)
+ * - File 1: ui-strings.po (6 entries: pre-validated Glossary, 101% vs Check context Open,
+ *   Max 20 chars limit, editable plural forms, shared TM/glossary terms)
+ * Plus bundled memory.tmx (13 units) and glossary.tbx (8 concepts).
  * @returns {Promise<Uint8Array>}
  */
 export async function buildAlgolocTourBytes() {
+    const now = Date.now();
     const { entries } = parseHtmlProject(TOUR_HTML);
     const firstTranslation =
         '¡Te damos la bienvenida a AlgoLoc, donde tu primera misión es traducir este texto en la columna derecha de la fila 1 y pulsar <b>Ctrl+Enter</b> para confirmarlo y avanzar!';
 
-    const documentBlocks = entries.map((entry, index) => {
+    const htmlDocumentBlocks = entries.map((entry, index) => {
         const translation = index === 0 ? firstTranslation : '';
         const wordCountTranslation = translation ? translation.split(/\s+/).filter(Boolean).length : 0;
         const source = entry.sentenceSegments?.[0]?.original ?? entry.msgid;
@@ -702,7 +767,7 @@ export async function buildAlgolocTourBytes() {
         };
     });
 
-    const segments = documentBlocks.map((entry, index) => ({
+    const htmlSegments = htmlDocumentBlocks.map((entry, index) => ({
         blockId: index,
         contextLabel: entry.tagPath || '',
         sentenceIndex: 0,
@@ -720,26 +785,65 @@ export async function buildAlgolocTourBytes() {
         reviewPreviousTarget: null
     }));
 
+    const poDocumentBlocks = parsePoContent(TOUR_UI_PO);
+    const poSegments = flattenBlocksToSegments(poDocumentBlocks, (key) => key).map((seg) => {
+        const isGlossaryNav = seg.source === 'Glossary' && seg.target === 'Glosario';
+        return {
+            ...seg,
+            validated: isGlossaryNav
+        };
+    });
+
     const snapshot = {
-        version: ALGOLOC_VERSION,
+        version: ALGOLOC_VERSION_MULTI,
         project: {
-            name: 'algoloc-tour.html',
+            name: 'algoloc-tour',
             sourceLang: 'en-US',
             targetLang: 'es-ES',
-            format: 'html',
-            fileName: 'algoloc-tour.html',
-            createdAt: Date.now(),
+            createdAt: now,
             aiPreferences: {}
         },
-        segments,
-        feedback: [],
-        documentBlocks,
-        formatState: { currentRawHtml: TOUR_HTML }
+        activeFileIndex: 0,
+        files: [
+            {
+                order: 0,
+                fileName: 'algoloc-tour.html',
+                relativePath: 'algoloc-tour.html',
+                format: 'html',
+                sourceEntryPath: 'sources/0-algoloc-tour.html',
+                documentBlocks: htmlDocumentBlocks,
+                formatState: { currentRawHtml: TOUR_HTML },
+                segments: htmlSegments,
+                feedback: [
+                    {
+                        blockId: 0,
+                        sentenceIndex: 0,
+                        category: 'kudos',
+                        severity: 'preferential',
+                        comment: 'Clear, natural Spanish phrasing with the bold tag around Ctrl+Enter intact.',
+                        createdAt: now,
+                        updatedAt: now
+                    }
+                ]
+            },
+            {
+                order: 1,
+                fileName: 'ui-strings.po',
+                relativePath: 'ui-strings.po',
+                format: 'po',
+                sourceEntryPath: 'sources/1-ui-strings.po',
+                documentBlocks: poDocumentBlocks,
+                formatState: {},
+                segments: poSegments,
+                feedback: []
+            }
+        ]
     };
 
     const zip = new JSZip();
     zip.file('project.json', JSON.stringify(snapshot, null, 2));
-    zip.file('algoloc-tour.html', TOUR_HTML);
+    zip.file('sources/0-algoloc-tour.html', TOUR_HTML);
+    zip.file('sources/1-ui-strings.po', TOUR_UI_PO);
     zip.file('memory.tmx', buildTutorialTmx());
     zip.file('glossary.tbx', buildTutorialTbx());
     return zip.generateAsync({ type: 'uint8array' });

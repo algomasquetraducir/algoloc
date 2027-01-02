@@ -2198,6 +2198,8 @@ async function onBodyClick(event) {
     }
     if (action === 'find-ai') {
         if (actionBtn.getAttribute('aria-disabled') === 'true') return;
+        const { isCurrentAiJobLocked } = await import('../core/ai/aiJobLockStore.js');
+        if (isCurrentAiJobLocked()) return;
         await suggestExtractTargets();
         return;
     }

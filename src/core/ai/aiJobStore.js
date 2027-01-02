@@ -9,6 +9,7 @@ import { getDb } from '../db.js';
  * @typedef {object} AiJobRecord
  * @property {number} [id]
  * @property {number} projectId
+ * @property {number|null} [fileId]
  * @property {AiJobDbStatus} status
  * @property {number} createdAt
  * @property {number} updatedAt
@@ -88,19 +89,6 @@ export async function findActiveAiJobForProject(projectId) {
 }
 
 /**
- * Latest completed AI job for a project (includes pre-translate and External AI Chat Handoff runs).
- * @param {number} projectId
- * @returns {Promise<AiJobRecord|undefined>}
- */
-export async function findLatestCompletedAiJobForProject(projectId) {
-    const rows = await getDb().aiJobs.where('projectId').equals(projectId).toArray();
-    const completed = rows
-        .filter((j) => j.status === 'completed' && j.runId)
-        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    return completed[0];
-}
-
-/**
  * @param {Omit<AiJobItemRecord, 'id'>[]} items
  * @returns {Promise<number>}
  */
@@ -149,17 +137,4 @@ export async function resetInFlightItemsToPending(jobId) {
         await updateAiJobItem(item.id, { status: 'pending' });
     }
     return items.length;
-}
-
-/**
- * @param {number} jobId
- */
-export async function deleteAiJobAndItems(jobId) {
-    const items = await listAiJobItems(jobId);
-    await getDb().transaction('rw', getDb().aiJobs, getDb().aiJobItems, async () => {
-        if (items.length) {
-            await getDb().aiJobItems.bulkDelete(items.map((i) => i.id));
-        }
-        await getDb().aiJobs.delete(jobId);
-    });
 }

@@ -12,7 +12,8 @@ import {
     moveMarkRect,
     resizeMarkRect
 } from '../core/screenshotState.js';
-import { createListPicker } from './listPicker.js';
+import { getLocalAiServerLabel } from '../core/ai/providers/lmstudio.js';
+import { createListPicker, closeListPicker } from './listPicker.js';
 import {
     SCREENSHOT_FEEDBACK_CATEGORIES,
     FEEDBACK_SEVERITIES,
@@ -293,15 +294,29 @@ function currentProjectDisplayTitle() {
     return sampleFlag ? t('shot_example') : projectTitle;
 }
 
+let langPairKey = '';
+
 function paintLangPairBar() {
     const slot = document.getElementById('screenshot-lang-pair');
     if (!slot) return;
     if (view === 'setup' || !pairs.length) {
+        if (langPairKey) {
+            closeListPicker(slot.querySelector('#shot-src-lang-picker'));
+            closeListPicker(slot.querySelector('#shot-tgt-lang-picker'));
+            langPairKey = '';
+        }
         slot.hidden = true;
         slot.replaceChildren();
         return;
     }
     slot.hidden = false;
+    const nextKey = `${getState('currentLanguage') || 'en'}|${projectSourceLang}|${projectTargetLang}`;
+    if (langPairKey === nextKey && slot.children.length > 0) return;
+    if (slot.children.length > 0) {
+        closeListPicker(slot.querySelector('#shot-src-lang-picker'));
+        closeListPicker(slot.querySelector('#shot-tgt-lang-picker'));
+    }
+    langPairKey = nextKey;
     const options = [
         { value: '', label: t('shot_lang_auto') },
         ...isoLanguagesData.map((entry) => ({
@@ -317,6 +332,7 @@ function paintLangPairBar() {
         options,
         onChange: (value) => {
             projectSourceLang = String(value || '');
+            langPairKey = `${getState('currentLanguage') || 'en'}|${projectSourceLang}|${projectTargetLang}`;
             void persistLangPair();
         }
     });
@@ -382,10 +398,11 @@ function syncSelectedModelFromSettings() {
 function activeLocalAiTitle() {
     const provider = getAiProvider();
     if (provider === 'lmstudio') {
-        const model = getAiCredentials('lmstudio').model;
-        return model
-            ? `${t('ai_provider_lmstudio')} · ${model}`
-            : t('ai_provider_lmstudio');
+        const creds = getAiCredentials('lmstudio');
+        const label = getLocalAiServerLabel(creds.baseUrl);
+        return creds.model
+            ? `${label} · ${creds.model}`
+            : label;
     }
     const spec = getWebGpuModelSpec(getAiModel('webgpu') || selectedShotAiModel);
     return `${t('shot_ai_card_title')} · ${t(tierCopyFor(spec.tier).tierKey)}`;
@@ -819,7 +836,7 @@ function paintOverview() {
         const checking = aiRun.active && aiRun.mode === 'batch' && aiRun.currentPair === index;
         return `
       <button type="button" class="shot-overview-card${checking ? ' is-ai-checking' : ''}" data-shot="open" data-pair="${index}">
-        <img src="${pair.target}" alt="${escapeHtml(pair.targetName || '')}">
+        <img src="${pair.target}" alt="">
         <span class="shot-overview-meta">
           <span class="shot-overview-name">${escapeHtml(pair.targetName || t('shot_pair', { current: index + 1, total: pairs.length }))}</span>
           <span class="shot-overview-status is-${pairKind(index)}${checking ? ' is-checking' : ''}">${escapeHtml(overviewCardStatusText(index))}</span>
@@ -844,7 +861,7 @@ function slotCard(item, side, index) {
         <img src="${item.url}" alt="${escapeHtml(item.name)}">
         <span class="shot-slot-index">${escapeHtml(t('shot_pair_slot', { n: index + 1 }))}</span>
         <figcaption>${escapeHtml(item.name)}</figcaption>
-        <button type="button" class="btn-secondary btn-panel-action" data-shot="unslot" data-side="${side}" data-id="${item.id}">${escapeHtml(t('shot_remove_slot'))}</button>
+        <button type="button" class="btn-secondary btn-panel-action" data-shot="unslot" data-side="${side}" data-id="${item.id}" aria-label="${escapeHtml(t('shot_remove_slot'))}: ${escapeHtml(item.name)}">${escapeHtml(t('shot_remove_slot'))}</button>
       </figure>`;
 }
 
@@ -875,8 +892,8 @@ function paintSetup() {
         <img src="${item.url}" alt="${escapeHtml(item.name)}">
         <figcaption>${escapeHtml(item.name)}</figcaption>
         <span class="shot-setup-actions">
-          <button type="button" class="btn-secondary btn-panel-action" data-shot="to-source" data-id="${item.id}" data-tooltip="${escapeHtml(t('shot_use_source_tip'))}">${escapeHtml(t('shot_use_source'))}</button>
-          <button type="button" class="btn-secondary btn-panel-action" data-shot="to-target" data-id="${item.id}" data-tooltip="${escapeHtml(t('shot_use_target_tip'))}">${escapeHtml(t('shot_use_target'))}</button>
+          <button type="button" class="btn-secondary btn-panel-action" data-shot="to-source" data-id="${item.id}" data-tooltip="${escapeHtml(t('shot_use_source_tip'))}" aria-label="${escapeHtml(t('shot_use_source'))}: ${escapeHtml(item.name)}">${escapeHtml(t('shot_use_source'))}</button>
+          <button type="button" class="btn-secondary btn-panel-action" data-shot="to-target" data-id="${item.id}" data-tooltip="${escapeHtml(t('shot_use_target_tip'))}" aria-label="${escapeHtml(t('shot_use_target'))}: ${escapeHtml(item.name)}">${escapeHtml(t('shot_use_target'))}</button>
         </span>
       </figure>`).join('')}</div>`
         : '';
@@ -934,7 +951,7 @@ function cardHtml(side, src, fileName = '') {
     return `
       <figure class="shot-card" data-side="${side}">
         <figcaption class="shot-card-label"><span class="shot-card-side">${escapeHtml(label)}</span>${fileName ? `<span class="shot-card-filename">${escapeHtml(fileName)}</span>` : ''}</figcaption>
-        <div class="shot-frame" data-side="${side}"${side === 'target' ? ' tabindex="0"' : ''}>
+        <div class="shot-frame" data-side="${side}"${side === 'target' ? ` tabindex="0" role="region" aria-label="${escapeHtml(t('shot_target'))}${fileName ? `: ${escapeHtml(fileName)}` : ''}"` : ''}>
           <div class="shot-zoom" style="transform: translate(${panX}px, ${panY}px) scale(${scale})">
             <img src="${src}" alt="${escapeHtml(label)}" draggable="false">
             ${markShapes(side)}
@@ -1021,7 +1038,7 @@ function paintStage() {
           ${tipButton('layout', t('shot_side'), t('shot_tip_side'), ` aria-pressed="${layoutMode === 'side' ? 'true' : 'false'}"`)}
           ${peekBtn}
           ${tipButton('hide-marks', toggleMarksLabel, toggleMarksTip, ` aria-pressed="${hideMarks ? 'true' : 'false'}"${anchoredHere ? '' : ' disabled'}`)}
-          ${tipButton('zoom', zoomLabel, t('shot_tip_zoom'), ` aria-pressed="${scale > 1 ? 'true' : 'false'}"`)}
+          ${tipButton('zoom', zoomLabel, t('shot_tip_zoom'), ` data-tooltip-placement="below" aria-pressed="${scale > 1 ? 'true' : 'false'}"`)}
         </div>
       </div>
       <div class="shot-cards">
@@ -1107,6 +1124,14 @@ function renderSidebarCards(form) {
         const sevClass = item.category === 'kudos' ? 'kudos' : (item.severity || 'minor');
         const card = document.createElement('article');
         card.className = `shot-issue-card severity-${sevClass}${item.id === activeId ? ' is-active' : ''}${item.id === pinningMarkId ? ' is-pinning' : ''}`;
+        card.addEventListener('keydown', (event) => {
+            if (event.target !== card) return;
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            activeId = item.id;
+            deleteArmedId = null;
+            paint();
+        });
         card.dataset.cardId = String(item.id);
         card.tabIndex = 0;
 
@@ -1821,6 +1846,8 @@ async function createShotProject(packed, { sample = false, fileName = '', persis
             sourceBlob: pair.sourceBlob,
             targetBlob: pair.targetBlob
         })));
+        const { pruneStoredProjects } = await import('../core/projectStore.js');
+        await pruneStoredProjects();
     }
     projectId = id;
     sampleFlag = sample;
@@ -2894,7 +2921,12 @@ export function initScreenshotRoom() {
             closeScreenshotRoom();
             return;
         }
-        if (event.key === ' ' && view === 'review' && !typing) {
+        const openModal = Boolean(document.querySelector('.modal:not(.hidden)'));
+        if (openModal) return;
+        const targetEl = event.target instanceof Element ? event.target : null;
+        const inInteractive = Boolean(targetEl?.closest('button, a, [role="button"], [role="option"], summary'));
+
+        if (event.key === ' ' && view === 'review' && !typing && !inInteractive) {
             event.preventDefault();
             if (!event.repeat) {
                 spaceDown = true;
@@ -2903,36 +2935,36 @@ export function initScreenshotRoom() {
             return;
         }
         if (view !== 'review' || typing) return;
-        if ((event.key === 's' || event.key === 'S') && layoutMode === 'single') {
+        if ((event.key === 's' || event.key === 'S') && layoutMode === 'single' && !inInteractive) {
             event.preventDefault();
             if (!peekingSource) syncPeekState(true);
             return;
         }
-        if ((event.key === 'h' || event.key === 'H') && !event.ctrlKey && !event.metaKey && !event.altKey && hasCanvasMarks()) {
+        if ((event.key === 'h' || event.key === 'H') && !event.ctrlKey && !event.metaKey && !event.altKey && !inInteractive && hasCanvasMarks()) {
             event.preventDefault();
             toggleHideMarks();
             return;
         }
-        if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === '+' || event.key === '=')) {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && !inInteractive && (event.key === '+' || event.key === '=')) {
             event.preventDefault();
             scale = Math.min(4, Number((scale * 1.25).toFixed(2)));
             applyTransform();
             return;
         }
-        if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === '-') {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && !inInteractive && event.key === '-') {
             event.preventDefault();
             scale = Math.max(1, Number((scale / 1.25).toFixed(2)));
             if (scale <= 1.02) resetZoom();
             applyTransform();
             return;
         }
-        if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === '0' && scale > 1) {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && !inInteractive && event.key === '0' && scale > 1) {
             event.preventDefault();
             resetZoom();
             applyTransform();
             return;
         }
-        if ((event.key === 'Delete' || event.key === 'Backspace') && activeId) {
+        if ((event.key === 'Delete' || event.key === 'Backspace') && activeId && !inInteractive) {
             event.preventDefault();
             if (editing && editing.id === activeId && editing.isNew && isMarkBlank(editingMark())) {
                 removeMarkById(activeId);
@@ -2949,17 +2981,23 @@ export function initScreenshotRoom() {
             paint({ preserveFocus: false });
             return;
         }
-        if (event.key === 'Enter' && event.target instanceof Element && event.target.closest('.shot-frame[data-side="target"]')) {
+        if (
+            event.key === 'Enter' &&
+            targetEl &&
+            targetEl.closest('.shot-frame[data-side="target"]') &&
+            !targetEl.closest('.shot-pin, .shot-area, button')
+        ) {
             event.preventDefault();
             addMark({ kind: 'pin', x: 0.5, y: 0.5 });
             return;
         }
-        if ((event.key === 'n' || event.key === 'N') && !pairMarks().length) {
+        if ((event.key === 'n' || event.key === 'N') && !inInteractive && !pairMarks().length) {
             event.preventDefault();
             toggleCurrentPairClear();
             return;
         }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        if (inInteractive) return;
         event.preventDefault();
         settleActiveEdit();
         if (event.key === 'ArrowLeft' && pairIndex > 0) pairIndex -= 1;

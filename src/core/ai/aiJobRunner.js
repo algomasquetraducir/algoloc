@@ -165,6 +165,7 @@ export async function startPretranslateJob() {
     const scoped = segments.filter((s) => segmentInPretranslateScope(s, { scope: 'empty' }));
     if (!scoped.length) return { ok: false, errorKey: 'ai_pretranslate_none_empty' };
 
+    const activeFileId = getState('currentFileId');
     const providerId = getAiProvider();
     const provider = getProvider(providerId);
     const prefs = await getProjectAiPreferences(projectId);
@@ -173,6 +174,7 @@ export async function startPretranslateJob() {
 
     const jobId = await createAiJob({
         projectId,
+        fileId: activeFileId != null ? Number(activeFileId) : null,
         status: 'preparing',
         createdAt: now,
         updatedAt: now,
@@ -226,7 +228,7 @@ export async function startPretranslateJob() {
     pauseRequested = false;
     stopRequested = false;
     recentDurationsMs = [];
-    void runJobLoop(jobId);
+    activeLoopPromise = runJobLoop(jobId);
 
     return { ok: true, jobId, emptyCount: scoped.length };
 }
@@ -245,7 +247,7 @@ export async function resumePretranslateJob(jobId) {
     stopRequested = false;
     await updateAiJob(id, { status: 'running', blockedReasonCode: null });
     dispatchAiJobLock({ type: 'AI_JOB_RESUME', jobId: id, phase: 'running' });
-    void runJobLoop(id);
+    activeLoopPromise = runJobLoop(id);
     return { ok: true, jobId: id };
 }
 
@@ -271,7 +273,14 @@ export async function stopPretranslateJob(_mode = 'publish') {
     runAbort?.abort();
     const lock = getAiJobLockState();
     const jobId = lock.jobId;
+    if (jobId) cancelledJobIds.add(jobId);
     try {
+        if (activeLoopPromise) {
+            await Promise.race([
+                activeLoopPromise.catch(() => {}),
+                new Promise((resolve) => setTimeout(resolve, 1500))
+            ]);
+        }
         if (!jobId) {
             dispatchAiJobLock({ type: 'AI_JOB_RESET' });
             return { ok: true, published: 0 };
@@ -286,6 +295,7 @@ export async function stopPretranslateJob(_mode = 'publish') {
         await refreshEditorSoft();
         return { ok: true, published: publishedResult.published || 0 };
     } catch (error) {
+        if (jobId) cancelledJobIds.delete(jobId);
         console.error('[AlgoLoc:stopPretranslateJob]', error);
         if (jobId) {
             try {
@@ -609,7 +619,9 @@ async function runJobLoop(jobId) {
 }
 
 async function handlePauseExit(jobId) {
-    if (stopRequested) return;
+    if (stopRequested || cancelledJobIds.has(jobId)) return;
+    const existing = await getAiJob(jobId);
+    if (!existing || existing.status === 'cancelled' || existing.status === 'completed') return;
     await flushStagedToEditor(jobId);
     await resetInFlightItemsToPending(jobId);
     await updateAiJob(jobId, { status: 'paused' });
@@ -647,11 +659,15 @@ async function stageNonAiItems(jobId) {
     if (!job) return;
 
     const projectId = job.projectId;
+    const segOpts = job.fileId != null ? { fileId: job.fileId } : {};
     const [segments, project] = await Promise.all([
-        fetchProjectSegments(projectId),
+        fetchProjectSegments(projectId, segOpts),
         getDb().projects.get(projectId)
     ]);
-    const liveBlocks = getState('documentBlocks');
+    const sameActive =
+        Number(projectId) === Number(getState('currentProjectId')) &&
+        (job.fileId == null || Number(job.fileId) === Number(getState('currentFileId')));
+    const liveBlocks = sameActive ? getState('documentBlocks') : null;
     const blocks = Array.isArray(liveBlocks) && liveBlocks.length
         ? liveBlocks
         : project?.documentBlocks;
@@ -659,6 +675,8 @@ async function stageNonAiItems(jobId) {
     const pending = await listAiJobItemsByStatus(jobId, 'pending');
     const profile = getEditorTagProfile();
     const tmEntries = await fetchAllTmEntries();
+    runnerTmCache = { jobId, entries: tmEntries };
+    runnerGlossaryCache = { jobId, entries: await fetchAllGlossaryEntries() };
     const dedupeMap = new Map();
 
     let staged = job.staged || 0;
@@ -743,6 +761,14 @@ async function stageNonAiItems(jobId) {
     await flushStagedToEditor(jobId);
 }
 
+/** @type {Promise<void>|null} */
+let activeLoopPromise = null;
+/** @type {Set<number>} */
+const cancelledJobIds = new Set();
+/** @type {{ jobId: number, entries: Array<object> }|null} */
+let runnerTmCache = null;
+/** @type {{ jobId: number, entries: Array<object> }|null} */
+let runnerGlossaryCache = null;
 /** @type {Map<string, string>} */
 let runnerDedupeMap = new Map();
 /** @type {Set<number>} */
@@ -782,13 +808,19 @@ async function processAiBatch(jobId, batchItems, signal) {
     if (!job || batchItems.length < 2) return { stagedCount: 0 };
 
     const profile = getEditorTagProfile();
+    const segOpts = job.fileId != null ? { fileId: job.fileId } : {};
     const [segments, tmEntries, glossaryEntries, project] = await Promise.all([
-        fetchProjectSegments(job.projectId),
-        fetchAllTmEntries(),
-        fetchAllGlossaryEntries(),
+        fetchProjectSegments(job.projectId, segOpts),
+        runnerTmCache?.jobId === jobId ? runnerTmCache.entries : fetchAllTmEntries(),
+        runnerGlossaryCache?.jobId === jobId ? runnerGlossaryCache.entries : fetchAllGlossaryEntries(),
         getDb().projects.get(job.projectId)
     ]);
-    const liveBlocks = getState('documentBlocks');
+    runnerTmCache = { jobId, entries: tmEntries };
+    runnerGlossaryCache = { jobId, entries: glossaryEntries };
+    const sameActive =
+        Number(job.projectId) === Number(getState('currentProjectId')) &&
+        (job.fileId == null || Number(job.fileId) === Number(getState('currentFileId')));
+    const liveBlocks = sameActive ? getState('documentBlocks') : null;
     const blocks = Array.isArray(liveBlocks) && liveBlocks.length
         ? liveBlocks
         : project?.documentBlocks;
@@ -984,8 +1016,12 @@ async function processAiItem(jobId, item, signal) {
 
     const source = String(seg.source ?? '');
     const profile = getEditorTagProfile();
-    const segments = await fetchProjectSegments(job.projectId);
-    const liveBlocks = getState('documentBlocks');
+    const segOpts = job.fileId != null ? { fileId: job.fileId } : {};
+    const segments = await fetchProjectSegments(job.projectId, segOpts);
+    const sameActive =
+        Number(job.projectId) === Number(getState('currentProjectId')) &&
+        (job.fileId == null || Number(job.fileId) === Number(getState('currentFileId')));
+    const liveBlocks = sameActive ? getState('documentBlocks') : null;
     const blocks = Array.isArray(liveBlocks) && liveBlocks.length
         ? liveBlocks
         : (await getDb().projects.get(job.projectId))?.documentBlocks;
@@ -993,9 +1029,11 @@ async function processAiItem(jobId, item, signal) {
     const neighbors = buildAiNeighborContext(segments, seg.blockId, seg.sentenceIndex, 2);
 
     const [tmEntries, glossaryEntries] = await Promise.all([
-        fetchAllTmEntries(),
-        fetchAllGlossaryEntries()
+        runnerTmCache?.jobId === jobId ? runnerTmCache.entries : fetchAllTmEntries(),
+        runnerGlossaryCache?.jobId === jobId ? runnerGlossaryCache.entries : fetchAllGlossaryEntries()
     ]);
+    runnerTmCache = { jobId, entries: tmEntries };
+    runnerGlossaryCache = { jobId, entries: glossaryEntries };
     const tmMatches = rankTmMatches(
         tmEntries,
         source,
@@ -1208,16 +1246,6 @@ async function refreshEditorSoft() {
         void refreshAiJobLockUi();
     } catch {
         /* UI may not be mounted in tests */
-    }
-}
-
-async function refreshEditorAfterPublish() {
-    await refreshEditorSoft();
-    try {
-        const { refreshAiPanel } = await import('../../ui/aiPanel.js');
-        refreshAiPanel();
-    } catch {
-        /* optional */
     }
 }
 

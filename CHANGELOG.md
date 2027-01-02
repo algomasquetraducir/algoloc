@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.0.1 · Stabilization, accessibility, local AI reliability, and dark mode polish · January 2, 2027
+
+- **Safer project bundles and background runs:** Fixed `.idml` files reloading cleanly from `.algoloc` bundles without corrupting exports, kept single-file project saves from double-prompting or modifying live Office files, stopped background pre-translate runs from crossing into newly opened projects or resurrecting cancelled jobs, and closed lock bypasses on file removal, export, and bulk replace.
+- **More reliable local AI apps (LM Studio, Jan, and Ollama):** Normalized `/v1` server URLs automatically, added clear troubleshooting notices when Jan requests an API key or Ollama blocks the browser origin, honored token limits on local AI QA checks, added request timeouts, and fixed retry fallbacks for models that reject extra settings.
+- **Crisper dark mode and readable UI:** Switched native dark-mode checkboxes away from bright white, deepened Ciruela fills on primary buttons so white text stays crisp and easy to read, darkened inline-tag contrast issues, turned the multi-file `QA` scope bar into a clean segmented control, raised small readable notices and labels to comfortable reading sizes, and stopped format and zoom tooltips from covering nearby links.
+- **Balanced top bar and stronger keyboard support:** Centered the active filename and language pair on desktop screens (with compact two-row wrapping and About/Changelog links on mobile), fixed `Space` and `Enter` conflicts in Screenshot LQA, kept keyboard focus inside popovers and dialogs, blocked shortcuts behind newer modals, and expanded reduced-motion support.
+- **Refreshed tour, classroom guide, and documentation:** Upgraded the guided `.algoloc` tour to a 2-file v4 bundle (`algoloc-tour.html` plus `ui-strings.po` showcasing multi-file switching, `101%` vs `Check context`, character limits, editable plurals, and a sample review note), kept the HTML mini-tour single-file with a pointer to it, added a concise teacher and student `GUIDE.md`, refreshed `llms.txt` and link preview metadata, and removed unused legacy code and translation keys.
+
 ## v3.0.0 · Multi-file projects and refined start screen · January 2, 2027
 
 - **Zero-clutter multi-file projects:** Opening a single file looks and works exactly like before. Dropping multiple files or a folder (or using `File > Add files to project…`) turns the top-bar filename into a quiet file switcher with live progress, drag-free reordering, removal, and an end-of-file navigation bar.

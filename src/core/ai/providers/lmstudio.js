@@ -26,6 +26,36 @@ const ALLOWED_LOCAL_ORIGINS = new Set(AI_LOCAL_CONNECT_ORIGINS);
  * @param {string} rawUrl
  * @returns {boolean}
  */
+function normalizeServerBaseUrl(rawUrl) {
+    return String(rawUrl || LMSTUDIO_DEFAULT_BASE).trim().replace(/\/+$/, '').replace(/\/v1$/i, '');
+}
+
+const LMSTUDIO_CHAT_TIMEOUT_MS = 120000;
+
+function createRequestTimeoutSignal(outerSignal, timeoutMs = LMSTUDIO_CHAT_TIMEOUT_MS) {
+    const controller = new AbortController();
+    let timedOut = false;
+    const onOuterAbort = () => controller.abort();
+    if (outerSignal) {
+        if (outerSignal.aborted) controller.abort();
+        else outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+    }
+    const timer = timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, timeoutMs)
+        : null;
+    return {
+        signal: controller.signal,
+        didTimeout: () => timedOut,
+        cleanup: () => {
+            if (timer) clearTimeout(timer);
+            if (outerSignal) outerSignal.removeEventListener('abort', onOuterAbort);
+        }
+    };
+}
+
 export function isAllowedLocalAiBaseUrl(rawUrl) {
     try {
         const parsed = new URL(String(rawUrl || '').trim());
@@ -78,15 +108,20 @@ export async function discoverLocalAiServers(opts = {}) {
                     label: server.label,
                     baseUrl: server.baseUrl,
                     reachable: true,
-                    models
+                    models,
+                    authRequired: false,
+                    originBlocked: false
                 };
-            } catch {
+            } catch (err) {
+                const status = Number(err?.httpStatus || 0);
                 return {
                     id: server.id,
                     label: server.label,
                     baseUrl: server.baseUrl,
                     reachable: false,
-                    models: []
+                    models: [],
+                    authRequired: status === 401,
+                    originBlocked: status === 403
                 };
             } finally {
                 clearTimeout(timer);
@@ -114,7 +149,7 @@ function delay(ms) {
  * @returns {Promise<string[]>}
  */
 export async function listLmStudioModels(creds = {}, opts = {}) {
-    const baseUrl = (creds.baseUrl || LMSTUDIO_DEFAULT_BASE).replace(/\/+$/, '');
+    const baseUrl = normalizeServerBaseUrl(creds.baseUrl);
     const response = await fetchRaw({
         url: joinUrl(baseUrl, 'v1/models'),
         method: 'GET',
@@ -258,10 +293,10 @@ function looksLikeVisionUnsupported(httpStatus, bodyHint) {
     );
 }
 
-function createVisionUnsupportedError(httpStatus) {
+function createVisionUnsupportedError(httpStatus, serverLabel = 'local AI') {
     return createAiError({
         code: 'vision_unsupported',
-        message: 'The loaded LM Studio model does not support images. Load a vision-capable model in LM Studio or switch to Built-in AI.',
+        message: `The loaded ${serverLabel} model does not support images. Load a vision-capable model or switch to Built-in AI.`,
         retryable: false,
         provider: 'lmstudio',
         httpStatus
@@ -274,7 +309,8 @@ function createVisionUnsupportedError(httpStatus) {
  * @returns {Promise<import('./types.js').AiChatResponse>}
  */
 export async function sendLmStudioChat(creds = {}, request) {
-    const baseUrl = (creds.baseUrl || LMSTUDIO_DEFAULT_BASE).replace(/\/+$/, '');
+    const baseUrl = normalizeServerBaseUrl(creds.baseUrl);
+    const serverLabel = getLocalAiServerLabel(baseUrl);
     const model = String(request.model || creds.model || '').trim();
     const wantsStream = typeof request.onChunk === 'function';
     const hasImages = messagesContainImages(request.messages);
@@ -291,20 +327,33 @@ export async function sendLmStudioChat(creds = {}, request) {
         ...(request.allowReasoning ? {} : { reasoning_effort: 'none' })
     };
     if (model) body.model = model;
+    if (Number.isFinite(Number(request.maxTokens)) && Number(request.maxTokens) > 0) {
+        body.max_tokens = Math.round(Number(request.maxTokens));
+    }
 
+    const timeout = createRequestTimeoutSignal(request.signal, request.timeoutMs);
+    const effectiveSignal = timeout.signal;
+    const isReasoningStatus = (status) => status === 400 || status === 422;
+
+    try {
     if (wantsStream) {
         const sendStream = (payload) => fetchRaw({
             url: joinUrl(baseUrl, 'v1/chat/completions'),
             method: 'POST',
             provider: 'lmstudio',
             fetchImpl: request.fetchImpl,
-            signal: request.signal,
+            signal: effectiveSignal,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
 
         let response = await sendStream(body);
-        if (response.status === 400 && !request.allowReasoning) {
+        if (isReasoningStatus(response.status) && !request.allowReasoning) {
+            const firstRaw = await response.text().catch(() => '');
+            const firstHint = extractErrorBodyHint(firstRaw);
+            if (hasImages && looksLikeVisionUnsupported(response.status, `${firstHint} ${firstRaw}`)) {
+                throw createVisionUnsupportedError(response.status, serverLabel);
+            }
             const { reasoning_effort: _ignored, ...fallbackBody } = body;
             response = await sendStream(fallbackBody);
         }
@@ -313,7 +362,7 @@ export async function sendLmStudioChat(creds = {}, request) {
             const rawText = await response.text().catch(() => '');
             const bodyHint = extractErrorBodyHint(rawText);
             if (hasImages && looksLikeVisionUnsupported(response.status, `${bodyHint} ${rawText}`)) {
-                throw createVisionUnsupportedError(response.status);
+                throw createVisionUnsupportedError(response.status, serverLabel);
             }
             throw normalizeHttpError(response.status, {
                 provider: 'lmstudio',
@@ -324,7 +373,7 @@ export async function sendLmStudioChat(creds = {}, request) {
 
         const contentType = String(response.headers?.get?.('content-type') || '').toLowerCase();
         if (contentType.includes('text/event-stream') && response.body?.getReader) {
-            return readLmStudioSseStream(response, request.onChunk, model);
+            return await readLmStudioSseStream(response, request.onChunk, model);
         }
 
         // Fallback if server/mock answered with regular JSON despite stream: true
@@ -335,7 +384,7 @@ export async function sendLmStudioChat(creds = {}, request) {
         } catch {
             throw createAiError({
                 code: 'unknown',
-                message: 'LM Studio returned invalid JSON.',
+                message: `${serverLabel} returned invalid JSON.`,
                 retryable: true,
                 provider: 'lmstudio'
             });
@@ -344,7 +393,7 @@ export async function sendLmStudioChat(creds = {}, request) {
         if (typeof text !== 'string' || !text) {
             throw createAiError({
                 code: 'unknown',
-                message: 'LM Studio returned an empty completion. Is a model loaded?',
+                message: `${serverLabel} returned an empty completion. Is a model loaded?`,
                 retryable: true,
                 provider: 'lmstudio'
             });
@@ -367,22 +416,32 @@ export async function sendLmStudioChat(creds = {}, request) {
             method: 'POST',
             provider: 'lmstudio',
             fetchImpl: request.fetchImpl,
-            signal: request.signal,
+            signal: effectiveSignal,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
 
         let response = await sendImageRequest(body);
-        if (response.status === 400 && !request.allowReasoning) {
-            const { reasoning_effort: _ignored, ...fallbackBody } = body;
-            response = await sendImageRequest(fallbackBody);
+        let rawText = '';
+        if (!response.ok) {
+            rawText = await response.text().catch(() => '');
+            const firstHint = extractErrorBodyHint(rawText);
+            if (looksLikeVisionUnsupported(response.status, `${firstHint} ${rawText}`)) {
+                throw createVisionUnsupportedError(response.status, serverLabel);
+            }
+            if (isReasoningStatus(response.status) && !request.allowReasoning) {
+                const { reasoning_effort: _ignored, ...fallbackBody } = body;
+                response = await sendImageRequest(fallbackBody);
+                rawText = await response.text().catch(() => '');
+            }
+        } else {
+            rawText = await response.text().catch(() => '');
         }
 
-        const rawText = await response.text().catch(() => '');
         if (!response.ok) {
             const bodyHint = extractErrorBodyHint(rawText);
             if (looksLikeVisionUnsupported(response.status, `${bodyHint} ${rawText}`)) {
-                throw createVisionUnsupportedError(response.status);
+                throw createVisionUnsupportedError(response.status, serverLabel);
             }
             throw normalizeHttpError(response.status, {
                 provider: 'lmstudio',
@@ -397,7 +456,7 @@ export async function sendLmStudioChat(creds = {}, request) {
         } catch {
             throw createAiError({
                 code: 'unknown',
-                message: 'LM Studio returned invalid JSON.',
+                message: `${serverLabel} returned invalid JSON.`,
                 retryable: true,
                 provider: 'lmstudio'
             });
@@ -406,7 +465,7 @@ export async function sendLmStudioChat(creds = {}, request) {
         if (typeof imgText !== 'string' || !imgText) {
             throw createAiError({
                 code: 'unknown',
-                message: 'LM Studio returned an empty completion. Is a model loaded?',
+                message: `${serverLabel} returned an empty completion. Is a model loaded?`,
                 retryable: true,
                 provider: 'lmstudio'
             });
@@ -427,7 +486,7 @@ export async function sendLmStudioChat(creds = {}, request) {
         method: 'POST',
         provider: 'lmstudio',
         fetchImpl: request.fetchImpl,
-        signal: request.signal,
+        signal: effectiveSignal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
     });
@@ -436,7 +495,7 @@ export async function sendLmStudioChat(creds = {}, request) {
     try {
         data = await sendWithBody(body);
     } catch (error) {
-        if (error?.httpStatus !== 400) throw error;
+        if (!isReasoningStatus(error?.httpStatus) || request.allowReasoning) throw error;
         const { reasoning_effort: _ignored, ...fallbackBody } = body;
         data = await sendWithBody(fallbackBody);
     }
@@ -445,7 +504,7 @@ export async function sendLmStudioChat(creds = {}, request) {
     if (typeof text !== 'string' || !text) {
         throw createAiError({
             code: 'unknown',
-            message: 'LM Studio returned an empty completion. Is a model loaded?',
+            message: `${serverLabel} returned an empty completion. Is a model loaded?`,
             retryable: true,
             provider: 'lmstudio'
         });
@@ -460,6 +519,9 @@ export async function sendLmStudioChat(creds = {}, request) {
             completionTokens: data?.usage?.completion_tokens
         }
     };
+    } finally {
+        timeout.cleanup();
+    }
 }
 
 /**
@@ -499,14 +561,15 @@ export async function probeLmStudio(creds = {}, opts = {}) {
     }
 
     if (!models.length) {
+        const label = getLocalAiServerLabel(creds.baseUrl);
         return {
             ok: false,
             stage: 'model',
             models: [],
-            detail: 'LM Studio is reachable but no models are loaded yet.',
+            detail: `${label} is reachable but no models are loaded yet.`,
             error: createAiError({
                 code: 'model',
-                message: 'No loaded models found. Load a model in LM Studio first.',
+                message: `No loaded models found. Load a model in ${label} first.`,
                 retryable: false,
                 provider: 'lmstudio'
             })
@@ -516,14 +579,15 @@ export async function probeLmStudio(creds = {}, opts = {}) {
     const wanted = String(creds.model || '').trim();
     const resolved = wanted ? models.find((m) => m === wanted) || '' : models[0];
     if (wanted && !resolved) {
+        const label = getLocalAiServerLabel(creds.baseUrl);
         return {
             ok: false,
             stage: 'model',
             models,
-            detail: 'Selected model is not loaded in LM Studio.',
+            detail: `Selected model is not loaded in ${label}.`,
             error: createAiError({
                 code: 'model',
-                message: `Model "${wanted}" is not available in LM Studio. Load it, then try again.`,
+                message: `Model "${wanted}" is not available in ${label}. Load it, then try again.`,
                 retryable: false,
                 provider: 'lmstudio'
             })

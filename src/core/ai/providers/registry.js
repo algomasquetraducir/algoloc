@@ -100,6 +100,7 @@ export async function sendChat(providerId, credentials, request) {
         ...request,
         model: request.model || creds.model,
         onChunk: request.onChunk,
+        ...(request.maxTokens !== undefined ? { maxTokens: request.maxTokens } : {}),
         ...(request.maxVisionTokensPerImage !== undefined
             ? { maxVisionTokensPerImage: request.maxVisionTokensPerImage }
             : {}),
@@ -132,24 +133,6 @@ export async function probeProvider(providerId, credentials, opts = {}) {
         },
         opts
     );
-}
-
-/**
- * True when a base URL should be treated as local (loopback).
- * @param {string} baseUrl
- * @returns {boolean}
- */
-export function isLoopbackBaseUrl(baseUrl) {
-    try {
-        const url = new URL(baseUrl);
-        return (
-            url.hostname === 'localhost' ||
-            url.hostname === '127.0.0.1' ||
-            url.hostname.endsWith('.local')
-        );
-    } catch {
-        return false;
-    }
 }
 
 /**

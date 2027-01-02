@@ -18,9 +18,6 @@ export const LOCAL_MODEL_CONNECT_ORIGINS = Object.freeze([
     'https://*.hf.co'
 ]);
 
-/** Backward-compatible alias for existing callers/tests referencing Voice model origins. */
-export const VOICE_MODEL_CONNECT_ORIGINS = LOCAL_MODEL_CONNECT_ORIGINS;
-
 /**
  * Builds the production CSP string.
  * @param {{ delivery?: 'meta' | 'http' }} [options]

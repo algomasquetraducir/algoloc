@@ -270,19 +270,23 @@ function renderPerFileBreakdown() {
         const tr = document.createElement('tr');
         tr.className = isSel ? 'stats-file-row is-active' : 'stats-file-row';
         tr.dataset.statsFileId = String(item.id);
-        tr.tabIndex = 0;
 
         const { dir, base } = splitFilePath(item.relativePath || item.fileName);
         const th = document.createElement('th');
         th.scope = 'row';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'stats-file-btn';
+        btn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
         if (dir) {
             const dirSpan = document.createElement('span');
             dirSpan.className = 'stats-file-dir';
             dirSpan.textContent = dir;
-            th.append(dirSpan, base);
+            btn.append(dirSpan, base);
         } else {
-            th.textContent = base;
+            btn.textContent = base;
         }
+        th.appendChild(btn);
 
         const tdSegs = document.createElement('td');
         tdSegs.className = 'is-num';
@@ -411,19 +415,13 @@ export function initProjectStatsModal() {
         if (!row) return;
         const fid = Number(row.getAttribute('data-stats-file-id'));
         if (!Number.isFinite(fid) || fid <= 0) return;
+        const viaKeyboard = event.detail === 0;
         selectedFileId = selectedFileId === fid ? null : fid;
         renderActiveStatsView();
-    });
-
-    document.getElementById('projectStatsFilesBody')?.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        const row = event.target.closest?.('[data-stats-file-id]');
-        if (!row) return;
-        event.preventDefault();
-        const fid = Number(row.getAttribute('data-stats-file-id'));
-        if (!Number.isFinite(fid) || fid <= 0) return;
-        selectedFileId = selectedFileId === fid ? null : fid;
-        renderActiveStatsView();
+        if (viaKeyboard) {
+            const nextBtn = document.querySelector(`#projectStatsFilesBody tr[data-stats-file-id="${fid}"] .stats-file-btn`);
+            if (nextBtn instanceof HTMLElement) nextBtn.focus();
+        }
     });
 
     document.getElementById('projectStatsResetAllBtn')?.addEventListener('click', () => {

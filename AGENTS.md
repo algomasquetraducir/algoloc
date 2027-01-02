@@ -11,7 +11,7 @@ Technical guidelines for contributors and coding agents working in AlgoLoc.
 ## Commands
 
 - `npm run dev` — Vite dev server on port `5183`.
-- `npm test` — Runs all 78 Node/jsdom unit, parser, AI, preview, multi-file, and i18n parity suites. Run after every code change.
+- `npm test` — Runs all 78 Node/jsdom unit, parser, AI, preview, multi-file, polish, and i18n parity suites. Run after every code change.
 - `npm run build` — Bundles an offline-capable single-file `dist/index.html` + static assets.
 
 ## Architecture

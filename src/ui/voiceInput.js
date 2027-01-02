@@ -55,7 +55,12 @@ const MODAL_BLOCKERS = [
     'changelogModal',
     'aboutModal',
     'charCountModal',
-    'lmStudioModal'
+    'lmStudioModal',
+    'sheetColumnModal',
+    'batchPreviewModal',
+    'batchRewriteModal',
+    'projectStatsModal',
+    'pseudoExportModal'
 ];
 
 /** True when AI voice post-editing is both connected and visible via View > AI. */

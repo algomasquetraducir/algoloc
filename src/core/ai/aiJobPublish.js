@@ -21,7 +21,12 @@ export async function publishStagedAiJobItems(jobId, meta = {}) {
     }
 
     const now = Date.now();
-    const documentBlocks = getState('documentBlocks');
+    const job = await getDb().aiJobs.get(jobId);
+    const sameActiveProject =
+        job &&
+        Number(job.projectId) === Number(getState('currentProjectId')) &&
+        (job.fileId == null || Number(job.fileId) === Number(getState('currentFileId')));
+    const documentBlocks = sameActiveProject ? getState('documentBlocks') : null;
 
     await getDb().transaction('rw', getDb().segments, getDb().aiJobItems, getDb().aiJobs, async () => {
         for (const item of staged) {
@@ -86,13 +91,4 @@ export async function discardUnfinishedAiJobItems(jobId) {
             await db.aiJobItems.update(item.id, { status: 'discarded', updatedAt: now });
         }
     }
-}
-
-/**
- * Marks remaining work items discarded without writing targets.
- * @param {number} jobId
- * @deprecated Prefer discardUnfinishedAiJobItems after publishing staged items.
- */
-export async function discardAiJobItems(jobId) {
-    return discardUnfinishedAiJobItems(jobId);
 }

@@ -22,6 +22,11 @@ import { formatStamp } from '../core/utils/datetime.js';
  * Puts the open file back into Recent (Dexie) and shows the drop zone.
  */
 export async function putAwayCurrentProject() {
+    const { isCurrentAiJobLocked } = await import('../core/ai/aiJobLockStore.js');
+    if (isCurrentAiJobLocked()) {
+        const { pausePretranslateJob } = await import('../core/ai/aiJobRunner.js');
+        pausePretranslateJob();
+    }
     const projectId = getState('currentProjectId');
     if (projectId) {
         try {
@@ -143,7 +148,6 @@ export async function renderProjectRecents() {
         const showProgress =
             row.progressPercent !== null &&
             row.progressPercent !== undefined &&
-            row.format !== 'screenshots' &&
             row.format !== 'tmx' &&
             row.format !== 'tbx';
         let progressBarEl = null;
@@ -206,6 +210,11 @@ export async function renderProjectRecents() {
  * @param {number} projectId
  */
 async function openRecentProject(projectId) {
+    const { isCurrentAiJobLocked } = await import('../core/ai/aiJobLockStore.js');
+    if (isCurrentAiJobLocked()) {
+        const { pausePretranslateJob } = await import('../core/ai/aiJobRunner.js');
+        pausePretranslateJob();
+    }
     const project = await getDb().projects.get(Number(projectId));
     if (project?.format === 'screenshots') {
         const { openStoredScreenshots } = await import('./screenshotRoom.js');

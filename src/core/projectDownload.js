@@ -30,3 +30,18 @@ export function isProjectDownloaded(projectId) {
     if (projectId == null || projectId === '') return false;
     return readIds().has(String(projectId));
 }
+
+/**
+ * Removes a deleted project ID from localStorage download tracking.
+ * @param {number|string|null|undefined} projectId
+ */
+export function removeProjectDownloaded(projectId) {
+    if (projectId == null || projectId === '') return;
+    try {
+        const ids = readIds();
+        if (!ids.delete(String(projectId))) return;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids]));
+    } catch {
+        /* ignore storage errors */
+    }
+}

@@ -65,7 +65,7 @@ import {
 export { ALGOLOC_VERSION, ALGOLOC_VERSION_MULTI } from '../core/algolocSchema.js';
 
 const PROJECT_JSON = 'project.json';
-const BINARY_FORMATS = new Set(['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'epub', 'mqxlz']);
+const BINARY_FORMATS = new Set(['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'epub', 'mqxlz', 'idml']);
 
 /**
  * Ensures documentBlocks reflect latest Dexie segment targets before export.
@@ -77,6 +77,11 @@ export async function prepareExportState() {
 /** Exports the reconstructed source file in its original format. */
 export async function exportFinalFile() {
     await runSafe(async () => {
+        const lock = getState('aiJobLock') || getAiJobLockState();
+        if (isAiJobLocked(lock)) {
+            showMessage(t('editor_ai_job_lock_export_blocked'));
+            return;
+        }
         const projectId = getState('currentProjectId');
         if (projectId) {
             const segments = await fetchProjectSegments(projectId);
@@ -144,6 +149,11 @@ export async function exportTbx() {
  */
 export async function exportAllFilesZip() {
     await runSafe(async () => {
+        const lock = getState('aiJobLock') || getAiJobLockState();
+        if (isAiJobLocked(lock)) {
+            showMessage(t('editor_ai_job_lock_export_blocked'));
+            return;
+        }
         const projectId = getState('currentProjectId');
         if (!projectId) {
             showMessage(t('no_translations_to_save'));
@@ -346,12 +356,24 @@ export async function saveAlgolocProject(filename) {
         const zip = new JSZip();
 
         if (!isMulti) {
-            const exportResult = await buildExportBlob({ manageOverlay: false });
-            if (!exportResult) return;
-
             const snapshot = await buildProjectSnapshot();
             zip.file(PROJECT_JSON, JSON.stringify(snapshot, null, 2));
-            zip.file(snapshot.project.fileName || exportResult.filename, exportResult.blob);
+
+            const singleFile = files[0];
+            if (singleFile?.sourcePackage && typeof singleFile.sourcePackage.arrayBuffer === 'function') {
+                const buf = await singleFile.sourcePackage.arrayBuffer();
+                zip.file(snapshot.project.fileName || singleFile.fileName || 'source', buf);
+            } else {
+                const rebuilt = singleFile
+                    ? await reconstructFileBlobFromRecord(
+                        { ...singleFile, formatState: collectFormatState() },
+                        snapshot.documentBlocks,
+                        { promptJsonName: false }
+                    )
+                    : await buildExportBlob({ manageOverlay: false });
+                if (!rebuilt) return;
+                zip.file(snapshot.project.fileName || rebuilt.filename, rebuilt.blob);
+            }
         } else {
             const allFeedback = await fetchProjectFeedback(currentProjectId);
             const aiPreferences = normalizeAiProjectPreferences(project?.aiPreferences);
@@ -528,6 +550,8 @@ export async function loadAlgolocProject(file) {
 
                 const { markProjectDownloaded } = await import('../core/projectDownload.js');
                 markProjectDownloaded(getState('currentProjectId'));
+                const { consumePendingSourceBlob } = await import('../core/fileManager.js');
+                consumePendingSourceBlob?.();
                 await onEditorProjectReady();
                 renderTmPanel();
                 renderGlossaryPanel();
@@ -563,7 +587,7 @@ export async function loadAlgolocProject(file) {
             const sourceName = snapshot.project.fileName;
             const sourceEntry = sourceName ? zip.file(sourceName) : null;
             const fileType = snapshot.project.format;
-            let sourceBlob = file;
+            let sourceBlob = null;
 
             if (sourceEntry) {
                 const buffer = await sourceEntry.async('arraybuffer');
@@ -573,7 +597,12 @@ export async function loadAlgolocProject(file) {
                 }
             }
 
-            await saveProjectWorkingCopy(getState('currentProjectId'), { sourcePackage: sourceBlob });
+            const { consumePendingSourceBlob } = await import('../core/fileManager.js');
+            consumePendingSourceBlob?.();
+            await saveProjectWorkingCopy(
+                getState('currentProjectId'),
+                sourceBlob ? { sourcePackage: sourceBlob } : undefined
+            );
             const { markProjectDownloaded } = await import('../core/projectDownload.js');
             markProjectDownloaded(getState('currentProjectId'));
             await onEditorProjectReady();
@@ -682,6 +711,14 @@ export function initExportUI() {
     };
     document.getElementById('saveProjectCloseBtn')?.addEventListener('click', closeSaveProject);
     document.getElementById('saveProjectCancelBtn')?.addEventListener('click', closeSaveProject);
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const modal = document.getElementById('saveProjectModal');
+        if (modal && !modal.classList.contains('hidden')) {
+            event.preventDefault();
+            closeSaveProject();
+        }
+    });
 
     updateExportMenuState();
 }

@@ -145,7 +145,7 @@ export function normalizeNetworkError(error, opts = {}) {
         return createAiError({
             code: 'cors',
             message:
-                'Could not reach LM Studio from this browser. Check that the local server is running and Enable CORS is turned on.',
+                'Could not reach the local AI server from this browser. Check that the app is running and CORS is enabled.',
             retryable: true,
             provider: opts.provider
         });
