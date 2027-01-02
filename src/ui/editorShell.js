@@ -3,7 +3,7 @@
 
 import tryExampleHtml from '../../samples/try-example.html?raw';
 import { getState } from '../core/state.js';
-import { loadFile, showConfirm } from '../core/fileManager.js';
+import { loadFile } from '../core/fileManager.js';
 import { filesFromDataTransfer, openStartFiles } from './openStartFiles.js';
 import { t } from '../core/i18n.js';
 import { returnToStart } from './app.js';
@@ -21,13 +21,13 @@ import { initAiPanel } from './aiPanel.js';
 import { initAiSuggestionBox } from './aiSuggestionBox.js';
 import { initFeedbackPanel } from './feedbackPanel.js';
 import { initPreviewPanel } from './previewPanel.js';
+import { initFileSwitcher } from './fileSwitcher.js';
 import { initAiJobLockUi } from './aiJobLockUi.js';
 import { initDropZoneCharacters } from './editorView.js';
 import { initFormatChips } from './formatChips.js';
 import { initProjectLangPairUi } from './projectLangPairUi.js';
 import { initProjectRecents, putAwayCurrentProject } from './projectRecents.js';
 import { closeScreenshotRoom } from './screenshotRoom.js';
-import { isProjectDownloaded } from '../core/projectDownload.js';
 import { bindEditorMenus, bindEditorTablist } from './editorNavA11y.js';
 
 /** Maps tab ids to their content panel element ids. */
@@ -128,32 +128,19 @@ function popViewHistoryEntry() {
     }
 }
 
-/** Returns to the drop card, confirming when a text file is open. */
+/** Smoothly saves any open project in IndexedDB and returns to the start screen. */
 function initBrandReturnLink() {
     document.getElementById('brand-return-link')?.addEventListener('click', (event) => {
         event.preventDefault();
-        const { documentBlocks, currentProjectId } = getState();
+        const { documentBlocks } = getState();
         const hasProject = Array.isArray(documentBlocks) && documentBlocks.length > 0;
 
         if (hasProject) {
-            const confirmKey = isProjectDownloaded(currentProjectId)
-                ? 'editor_return_confirm'
-                : 'editor_return_confirm_save';
-            showConfirm(
-                t(confirmKey),
-                () => {
-                    void putAwayCurrentProject().then(() => {
-                        if (screenshotRoomIsOpen()) closeScreenshotRoom({ fromHistory: true });
-                        returnToStart();
-                        popViewHistoryEntry();
-                    });
-                },
-                undefined,
-                {
-                    title: t('editor_return_confirm_title'),
-                    primaryLabel: t('editor_return_confirm_button')
-                }
-            );
+            void putAwayCurrentProject().then(() => {
+                if (screenshotRoomIsOpen()) closeScreenshotRoom({ fromHistory: true });
+                returnToStart();
+                popViewHistoryEntry();
+            });
             return;
         }
 
@@ -192,6 +179,19 @@ function initDropZone() {
         if (dropZone) dropZone.dataset.dropMode = isLqa ? 'lqa' : 'files';
         if (filesPane) filesPane.hidden = isLqa;
         if (lqaPane) lqaPane.hidden = !isLqa;
+        const headline = document.getElementById('drop-zone-headline');
+        if (headline) {
+            const hKey = isLqa ? 'editor_drop_headline_lqa' : 'editor_drop_headline_files';
+            headline.setAttribute('data-i18n', hKey);
+            headline.textContent = t(hKey);
+        }
+        document.querySelectorAll('[data-drop-mode-tab]').forEach((tab) => {
+            const tabMode = tab.getAttribute('data-drop-mode-tab');
+            const active = tabMode === (isLqa ? 'lqa' : 'files');
+            tab.classList.toggle('is-active', active);
+            tab.setAttribute('aria-selected', active ? 'true' : 'false');
+            tab.setAttribute('tabindex', active ? '0' : '-1');
+        });
         const promptKey = isLqa ? 'editor_drop_files_switch_prompt' : 'editor_drop_lqa_switch_prompt';
         const ctaKey = isLqa ? 'editor_drop_files_switch_cta' : 'editor_drop_lqa_switch_cta';
         if (modePrompt) {
@@ -208,6 +208,24 @@ function initDropZone() {
             shotNote.textContent = '';
         }
     };
+
+    const modeTabs = [...document.querySelectorAll('[data-drop-mode-tab]')];
+    modeTabs.forEach((tab, idx) => {
+        tab.addEventListener('click', (event) => {
+            const nextMode = tab.getAttribute('data-drop-mode-tab') === 'lqa' ? 'lqa' : 'files';
+            setDropMode(nextMode);
+            if (event.detail > 0) tab.blur();
+        });
+        tab.addEventListener('keydown', (event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            const delta = event.key === 'ArrowRight' ? 1 : -1;
+            const nextTab = modeTabs[(idx + delta + modeTabs.length) % modeTabs.length];
+            const nextMode = nextTab.getAttribute('data-drop-mode-tab') === 'lqa' ? 'lqa' : 'files';
+            setDropMode(nextMode);
+            nextTab.focus();
+        });
+    });
 
     modeToggle?.addEventListener('click', (event) => {
         const nextMode = dropZone?.dataset.dropMode === 'lqa' ? 'files' : 'lqa';
@@ -347,6 +365,7 @@ export function initEditorShell() {
     initAiJobLockUi();
     initFeedbackPanel();
     initPreviewPanel();
+    initFileSwitcher();
     initDropZoneCharacters();
     initProjectLangPairUi();
     initProjectRecents();

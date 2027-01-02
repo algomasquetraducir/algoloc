@@ -124,7 +124,7 @@ msgstr "Figtree and Fraunces (SIL Open Font License 1.1): typography."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v2.10.0"
+msgstr "v3.0.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -392,7 +392,7 @@ msgstr "Add a note for this segment…"
 #. Start screen drop zone and supported file formats grid: heading or dialog title.
 msgctxt "editor_drop_title"
 msgid "Drop a file here, or click to choose one."
-msgstr "Drop a file here, or click to choose one."
+msgstr "Drop files or a folder here, or click to choose."
 
 #. Start screen drop zone and supported file formats grid: label or message.
 msgctxt "editor_drop_desc"
@@ -6623,3 +6623,257 @@ msgstr "Save changes for {name}"
 msgctxt "pseudo_modal_export_btn"
 msgid "Export"
 msgstr "Export"
+
+#. Short autosave status label shown in the editor top bar.
+msgctxt "editor_autosave_saved_short"
+msgid "Saved"
+msgstr "Saved"
+
+#. Section heading inside the File menu for opening or adding files.
+msgctxt "editor_file_menu_section_project"
+msgid "Project"
+msgstr "Project"
+
+#. Section heading inside the File menu for exporting translated files.
+msgctxt "editor_file_menu_section_deliverables"
+msgid "Deliverables"
+msgstr "Deliverables"
+
+#. Section heading inside the File menu for .algoloc packages.
+msgctxt "editor_file_menu_section_package"
+msgid "AlgoLoc package"
+msgstr "AlgoLoc package"
+
+#. Menu item and switcher footer button to add files to the open project.
+msgctxt "editor_add_files_to_project"
+msgid "Add files to project…"
+msgstr "Add files to project…"
+
+#. File menu export label shown when two or more files are in the project.
+msgctxt "editor_export_current_file"
+msgid "Export current file"
+msgstr "Export current file"
+
+#. File menu export label to download all project files inside a ZIP archive.
+msgctxt "editor_export_all_files_zip"
+msgid "Export all files (.zip)"
+msgstr "Export all files (.zip)"
+
+#. Loading overlay heading while parsing multiple files sequentially.
+msgctxt "loading_files_batch"
+msgid "Loading file {current} of {total}…"
+msgstr "Loading file {current} of {total}…"
+
+#. Inline notice count of translatable files added to a project.
+msgctxt "multifile_notice_added"
+msgid "Added {count} file."
+msgid_plural "Added {count} files."
+msgstr[0] "Added {count} file."
+msgstr[1] "Added {count} files."
+
+#. Inline notice count of translation memory units auto-imported from sidecar TMX.
+msgctxt "multifile_notice_imported_tm"
+msgid "Imported {count} memory unit."
+msgid_plural "Imported {count} memory units."
+msgstr[0] "Imported {count} memory unit."
+msgstr[1] "Imported {count} memory units."
+
+#. Inline notice count of glossary terms auto-imported from sidecar TBX.
+msgctxt "multifile_notice_imported_glossary"
+msgid "Imported {count} glossary term."
+msgid_plural "Imported {count} glossary terms."
+msgstr[0] "Imported {count} glossary term."
+msgstr[1] "Imported {count} glossary terms."
+
+#. Inline notice listing unsupported or unreadable files skipped on drop.
+msgctxt "multifile_notice_skipped"
+msgid "Skipped {count} unsupported file: {files}."
+msgid_plural "Skipped {count} unsupported files: {files}."
+msgstr[0] "Skipped {count} unsupported file: {files}."
+msgstr[1] "Skipped {count} unsupported files: {files}."
+
+#. Inline notice when switching or adding files is blocked during a local AI job.
+msgctxt "multifile_ai_lock_blocked"
+msgid "Finish or stop the current local AI job before switching or adding files."
+msgstr "Finish or stop the current local AI job before switching or adding files."
+
+#. Accessible label for the top-bar file switcher button and end-of-file bar.
+msgctxt "editor_file_switcher_aria"
+msgid "Switch project file"
+msgstr "Switch project file"
+
+#. Heading inside the multi-file switcher popover.
+msgctxt "editor_file_switcher_heading"
+msgid "Project files"
+msgstr "Project files"
+
+#. Summary text in the file switcher header showing file and word counts.
+msgctxt "editor_file_switcher_meta"
+msgid "{count} file · {words} words"
+msgid_plural "{count} files · {words} words"
+msgstr[0] "{count} file · {words} words"
+msgstr[1] "{count} files · {words} words"
+
+#. Accessible label for moving a file up in the project order.
+msgctxt "editor_file_move_up"
+msgid "Move {name} up"
+msgstr "Move {name} up"
+
+#. Accessible label for moving a file down in the project order.
+msgctxt "editor_file_move_down"
+msgid "Move {name} down"
+msgstr "Move {name} down"
+
+#. Accessible label for removing a file from a multi-file project.
+msgctxt "editor_file_remove"
+msgid "Remove {name}"
+msgstr "Remove {name}"
+
+#. Confirmation dialog body before removing a file from a multi-file project.
+msgctxt "editor_file_remove_confirm"
+msgid "Remove {name} from this project? Its segments and review notes will be deleted. The shared memory and glossary stay intact."
+msgstr "Remove {name} from this project? Its segments and review notes will be deleted. The shared memory and glossary stay intact."
+
+#. Primary confirmation button label when removing a file from a project.
+msgctxt "editor_file_remove_button"
+msgid "Remove file"
+msgstr "Remove file"
+
+#. Center status label in the quiet end-of-file navigation bar.
+msgctxt "editor_eof_label"
+msgid "End of {name}"
+msgstr "End of {name}"
+
+#. Previous-file button in the quiet end-of-file navigation bar.
+msgctxt "editor_eof_prev"
+msgid "← Previous: {name}"
+msgstr "← Previous: {name}"
+
+#. Next-file button in the quiet end-of-file navigation bar.
+msgctxt "editor_eof_next"
+msgid "Next: {name} →"
+msgstr "Next: {name} →"
+
+#. Prefix label before cross-file search jump chips.
+msgctxt "editor_sr_also_in"
+msgid "Also in"
+msgstr "Also in"
+
+#. Checkbox label to run search and replace across all project files.
+msgctxt "editor_sr_all_files"
+msgid "All files ({count})"
+msgstr "All files ({count})"
+
+#. Accessible label for the QA scope toggle group.
+msgctxt "editor_qa_scope_label"
+msgid "QA scope"
+msgstr "QA scope"
+
+#. QA scope tab button for checking only the active file.
+msgctxt "editor_qa_scope_current"
+msgid "Current file"
+msgstr "Current file"
+
+#. QA scope tab button for checking all files in the project.
+msgctxt "editor_qa_scope_all"
+msgid "All files ({count})"
+msgstr "All files ({count})"
+
+#. QA summary count when issues span multiple files.
+msgctxt "editor_qa_issue_total_files"
+msgid "{count} issue across {files} files"
+msgid_plural "{count} issues across {files} files"
+msgstr[0] "{count} issue across {files} files"
+msgstr[1] "{count} issues across {files} files"
+
+#. Combined project subtitle inside the Project statistics modal.
+msgctxt "stats_project_files_label"
+msgid "{name} ({count} files)"
+msgstr "{name} ({count} files)"
+
+#. Section heading above the per-file breakdown table in Project statistics.
+msgctxt "stats_files_heading"
+msgid "Per-file breakdown"
+msgstr "Per-file breakdown"
+
+#. Subtle helper hint beside the per-file breakdown table heading.
+msgctxt "stats_files_hint"
+msgid "Click a file to inspect it"
+msgstr "Click a file to inspect it"
+
+#. Column header for the file name in the Project statistics breakdown table.
+msgctxt "stats_col_file"
+msgid "File"
+msgstr "File"
+
+#. Column header for completion percentage in the Project statistics breakdown table.
+msgctxt "stats_col_progress"
+msgid "Progress"
+msgstr "Progress"
+
+#. Quiet link to reset the Project statistics modal back to combined totals.
+msgctxt "stats_back_all_files"
+msgid "← All files ({count})"
+msgstr "← All files ({count})"
+
+#. Quiet link in Project statistics to switch the editor to the inspected file.
+msgctxt "stats_open_in_editor"
+msgid "Open in editor →"
+msgstr "Open in editor →"
+
+#. Accessible label for the start screen mode tablist.
+msgctxt "editor_drop_tabs_aria"
+msgid "Workspace mode"
+msgstr "Workspace mode"
+
+#. Start screen underline tab label for translating files.
+msgctxt "editor_drop_tab_files"
+msgid "Translate files"
+msgstr "Translate files"
+
+#. Start screen underline tab label for Screenshot LQA.
+msgctxt "editor_drop_tab_lqa"
+msgid "Screenshot LQA"
+msgstr "Screenshot LQA"
+
+#. Compact display headline on the start screen in Translate files mode.
+msgctxt "editor_drop_headline_files"
+msgid "Ready to translate."
+msgstr "Ready to translate."
+
+#. Compact display headline on the start screen in Screenshot LQA mode.
+msgctxt "editor_drop_headline_lqa"
+msgid "Ready to review screenshots."
+msgstr "Ready to review screenshots."
+
+#. File count segment shown in Recent project card metadata.
+msgctxt "editor_recents_files_count"
+msgid "{count} file"
+msgid_plural "{count} files"
+msgstr[0] "{count} file"
+msgstr[1] "{count} files"
+
+#. Mobile toggle button expanding hidden Recent project cards.
+msgctxt "editor_recents_show_all"
+msgid "Show all {count} ▾"
+msgstr "Show all {count} ▾"
+
+#. Mobile toggle button collapsing extra Recent project cards.
+msgctxt "editor_recents_show_fewer"
+msgid "Show fewer ▴"
+msgstr "Show fewer ▴"
+
+#. Keyboard shortcut label for switching to the previous project file.
+msgctxt "shortcut_prev_file"
+msgid "Previous file"
+msgstr "Previous file"
+
+#. Keyboard shortcut label for switching to the next project file.
+msgctxt "shortcut_next_file"
+msgid "Next file"
+msgstr "Next file"
+
+#. Top-bar progress tooltip clarifying active file vs. total multi-file project word counts.
+msgctxt "stats_open_tooltip_multifile"
+msgid "Current file: {fileWords} words ({filePct}) · Project: {projectWords} words ({projectPct})"
+msgstr "Current file: {fileWords} words ({filePct}) · Project: {projectWords} words ({projectPct})"

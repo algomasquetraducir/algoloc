@@ -4,7 +4,7 @@
 import { getState } from '../core/state.js';
 import { t, tp, updateUIStrings } from '../core/i18n.js';
 import { getDb } from '../core/db.js';
-import { fetchProjectSegments } from '../core/projectStore.js';
+import { fetchProjectSegments, fetchProjectFiles } from '../core/projectStore.js';
 import {
     addFeedbackItem,
     updateFeedbackItem,
@@ -893,32 +893,41 @@ async function handleExportReport() {
 
     flushMountedTargetToStore();
 
-    const [project, dbSegments, feedback] = await Promise.all([
+    const [project, files, dbSegments, feedback] = await Promise.all([
         getDb().projects.get(currentProjectId),
-        fetchProjectSegments(currentProjectId),
+        fetchProjectFiles(currentProjectId),
+        fetchProjectSegments(currentProjectId, { allFiles: true }),
         fetchProjectFeedback(currentProjectId)
     ]);
 
+    const filePathById = new Map(
+        (files || []).map((f) => [Number(f.id), f.relativePath || f.fileName || ''])
+    );
     const liveById = new Map(
         getAllEditorSegments().map((seg) => [Number(seg.id), seg])
     );
     const segments = dbSegments.map((dbSeg) => {
+        const filePath = files.length > 1 ? (filePathById.get(Number(dbSeg.fileId)) || '') : '';
         const live = liveById.get(Number(dbSeg.id));
-        if (!live) return dbSeg;
+        if (!live) return filePath ? { ...dbSeg, filePath } : dbSeg;
         const dbTarget = String(dbSeg.target ?? '');
         const liveTarget = String(live.target ?? '');
-        if (liveTarget === dbTarget) return dbSeg;
+        if (liveTarget === dbTarget) return filePath ? { ...dbSeg, filePath } : dbSeg;
         const reviewPreviousTarget = hasCapturedReviewPrevious(dbSeg.reviewPreviousTarget)
             ? dbSeg.reviewPreviousTarget
             : dbTarget;
         return {
             ...dbSeg,
+            ...(filePath ? { filePath } : {}),
             target: liveTarget,
             reviewPreviousTarget
         };
     });
 
-    downloadFeedbackReport(project, segments, feedback);
+    const reportProject = files.length > 1
+        ? { ...project, fileName: project?.name || project?.fileName || 'review' }
+        : project;
+    downloadFeedbackReport(reportProject, segments, feedback);
 }
 
 /**

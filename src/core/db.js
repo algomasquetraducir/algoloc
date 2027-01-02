@@ -209,6 +209,59 @@ export function getDb() {
         shotPairs: '++id, projectId, index, [projectId+index]'
     });
 
+    // v14 — Multi-file projects: projectFiles table + fileId on segments + activeFileId on projects.
+    db.version(14).stores({
+        projects: '++id, name, sourceLang, targetLang, format, fileName, createdAt, lastModified',
+        projectFiles: '++id, projectId, order, [projectId+order]',
+        segments: '++id, projectId, fileId, blockId, contextLabel, sentenceIndex, source, target, state, importFuzzy, validated, [projectId+blockId], [projectId+fileId], [fileId+blockId]',
+        tm: '++id, projectId, source, target, langPair, origin, author, createdAt, [projectId+origin], [projectId+langPair]',
+        glossary: '++id, projectId, term, target, pos, definition, notes, langPair, origin, [projectId+origin], [projectId+langPair]',
+        aiJobs: '++id, projectId, status, createdAt, updatedAt',
+        aiJobItems: '++id, jobId, segmentId, status, [jobId+status]',
+        feedback: '++id, projectId, segmentId, [projectId+segmentId]',
+        termHidden: '++id, projectId, term, [projectId+term]',
+        shotPairs: '++id, projectId, index, [projectId+index]'
+    }).upgrade(async (tx) => {
+        const projects = await tx.table('projects').toArray();
+        const doorFormats = new Set(['tmx', 'tbx', 'screenshots']);
+        const projectFilesTable = tx.table('projectFiles');
+        const segmentsTable = tx.table('segments');
+        const projectsTable = tx.table('projects');
+
+        for (const project of projects) {
+            if (!project || doorFormats.has(project.format)) continue;
+            const hasBlocks = Array.isArray(project.documentBlocks) && project.documentBlocks.length > 0;
+            if (!hasBlocks) continue;
+            const existingFiles = await projectFilesTable.where('projectId').equals(project.id).toArray();
+            let fileId;
+            if (existingFiles.length > 0) {
+                fileId = existingFiles[0].id;
+            } else {
+                const fileName = project.fileName || project.name || 'translations';
+                fileId = await projectFilesTable.add({
+                    projectId: project.id,
+                    order: 0,
+                    fileName,
+                    relativePath: fileName,
+                    format: project.format || '',
+                    documentBlocks: project.documentBlocks,
+                    formatState: project.formatState || null,
+                    sourcePackage: project.sourcePackage || null,
+                    lastModified: project.lastModified || Date.now()
+                });
+            }
+            await projectsTable.update(project.id, {
+                activeFileId: fileId,
+                fileCount: Math.max(1, existingFiles.length || 1)
+            });
+            await segmentsTable.where('projectId').equals(project.id).modify((segment) => {
+                if (segment.fileId === undefined || segment.fileId === null) {
+                    segment.fileId = fileId;
+                }
+            });
+        }
+    });
+
     return db;
 }
 
@@ -274,7 +327,9 @@ export async function createProject({
     fileName = '',
     sourcePackage = null,
     formatState = null,
-    documentBlocks = null
+    documentBlocks = null,
+    activeFileId = null,
+    fileCount = 0
 } = {}) {
     const defaults = getDefaultLangPair();
     const now = Date.now();
@@ -290,6 +345,8 @@ export async function createProject({
         lastModified: now,
         sourcePackage,
         formatState,
-        documentBlocks
+        documentBlocks,
+        activeFileId,
+        fileCount
     });
 }

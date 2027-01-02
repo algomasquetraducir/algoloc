@@ -1,7 +1,7 @@
 // src/ui/projectRecents.js
 // Recent working copies on the idle drop zone (IndexedDB, not downloaded files).
 
-import { t } from '../core/i18n.js';
+import { t, tp } from '../core/i18n.js';
 import { getState, resetProjectState } from '../core/state.js';
 import { listRecentProjects, deleteStoredProject, saveProjectWorkingCopy } from '../core/projectStore.js';
 import { getDb } from '../core/db.js';
@@ -90,17 +90,21 @@ export async function renderProjectRecents() {
     list.className = 'drop-recents-list';
     list.setAttribute('aria-labelledby', 'drop-recents-heading');
 
-        recents.forEach((row) => {
+    recents.forEach((row, idx) => {
+        const isMulti = Number(row.fileCount || 0) >= 2;
         const displayName = row.format === 'screenshots' && row.isSample
             ? t('shot_example')
-            : row.fileName;
+            : (isMulti ? String(row.name || row.fileName || '').replace(/\s*\(\+\d+\)$/, '') : row.fileName);
         const item = document.createElement('li');
-        item.className = 'drop-recents-item';
+        item.className = idx >= 2 ? 'drop-recents-item drop-recents-item--extra' : 'drop-recents-item';
 
         const openBtn = document.createElement('button');
         openBtn.type = 'button';
         openBtn.className = 'drop-recents-open';
         openBtn.setAttribute('aria-label', t('editor_recents_open_aria', { name: displayName }));
+
+        const info = document.createElement('span');
+        info.className = 'drop-recents-info';
 
         const name = document.createElement('span');
         name.className = 'drop-recents-name';
@@ -118,7 +122,12 @@ export async function renderProjectRecents() {
                     ? t('editor_format_glossaries')
                     : (row.format ? `.${row.format}` : '');
         const metaLead = row.format === 'screenshots' ? kindLabel : (langs || kindLabel);
-        const metaParts = [metaLead, when].filter(Boolean);
+        const metaParts = [];
+        if (isMulti && row.format !== 'screenshots' && row.format !== 'tmx' && row.format !== 'tbx') {
+            metaParts.push(tp('editor_recents_files_count', row.fileCount, { count: row.fileCount }));
+        }
+        if (metaLead) metaParts.push(metaLead);
+        if (when) metaParts.push(when);
         meta.textContent = metaParts.join(' · ');
         if (when) {
             openBtn.setAttribute('aria-label', t('editor_recents_open_aria_dated', {
@@ -127,8 +136,30 @@ export async function renderProjectRecents() {
             }));
         }
 
-        openBtn.appendChild(name);
-        if (meta.textContent) openBtn.appendChild(meta);
+        info.appendChild(name);
+        if (meta.textContent) info.appendChild(meta);
+        openBtn.appendChild(info);
+
+        const showProgress =
+            row.progressPercent !== null &&
+            row.progressPercent !== undefined &&
+            row.format !== 'screenshots' &&
+            row.format !== 'tmx' &&
+            row.format !== 'tbx';
+        let progressBarEl = null;
+        if (showProgress) {
+            const pctValue = Math.max(0, Math.min(100, Number(row.progressPercent) || 0));
+            const pct = document.createElement('span');
+            pct.className = 'drop-recents-pct';
+            pct.textContent = t('format_percent', { value: pctValue });
+            openBtn.appendChild(pct);
+
+            progressBarEl = document.createElement('span');
+            progressBarEl.className = 'drop-recents-progress-bar';
+            progressBarEl.setAttribute('aria-hidden', 'true');
+            progressBarEl.style.setProperty('--progress', `${pctValue}%`);
+        }
+
         openBtn.addEventListener('click', (event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -148,10 +179,27 @@ export async function renderProjectRecents() {
 
         item.appendChild(openBtn);
         item.appendChild(removeBtn);
+        if (progressBarEl) item.appendChild(progressBarEl);
         list.appendChild(item);
     });
 
     host.appendChild(list);
+
+    if (recents.length > 2) {
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'drop-recents-toggle';
+        toggleBtn.setAttribute('aria-expanded', 'false');
+        toggleBtn.textContent = t('editor_recents_show_all', { count: recents.length });
+        toggleBtn.addEventListener('click', () => {
+            const expanded = list.classList.toggle('is-expanded');
+            toggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            toggleBtn.textContent = expanded
+                ? t('editor_recents_show_fewer')
+                : t('editor_recents_show_all', { count: recents.length });
+        });
+        host.appendChild(toggleBtn);
+    }
 }
 
 /**

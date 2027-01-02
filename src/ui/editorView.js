@@ -248,6 +248,15 @@ export function hideEditorWorkspace() {
     import('./resourceSearch.js').then((mod) => mod.closeResourceSearch()).catch(() => {});
     import('./resourceWindow.js').then((mod) => mod.closeResourceWindow()).catch(() => {});
     import('./previewPanel.js').then((mod) => mod.teardownPreviewForWorkspaceExit()).catch(() => {});
+    import('./tooltip.js').then((mod) => mod.hideTooltip?.()).catch(() => {});
+    const brandLink = document.getElementById('brand-return-link');
+    if (brandLink instanceof HTMLElement && document.activeElement === brandLink) {
+        brandLink.blur();
+    }
+    import('./fileSwitcher.js').then((mod) => {
+        mod.closeFileSwitcher?.({ restoreFocus: false });
+        mod.renderEndOfFileBar?.();
+    }).catch(() => {});
     syncDropZoneCharacters(true);
     import('./projectRecents.js').then((mod) => mod.renderProjectRecents()).catch(() => {});
 }
@@ -264,6 +273,11 @@ export async function onEditorProjectReady() {
         await renderSegments();
         const { updateStatsDisplay } = await import('./stats.js');
         updateStatsDisplay();
+        const { refreshFileSwitcher, renderEndOfFileBar } = await import('./fileSwitcher.js');
+        refreshFileSwitcher();
+        renderEndOfFileBar();
+        const { updateExportMenuState } = await import('./export.js');
+        updateExportMenuState();
         const { refreshStatLangPairChip } = await import('./projectLangPairUi.js');
         const { renderTmPanel } = await import('./tmPanel.js');
         const { renderGlossaryPanel } = await import('./glossaryPanel.js');
@@ -284,7 +298,7 @@ export async function onEditorProjectReady() {
         syncDocumentTitle();
         setTimeout(() => {
             void import('./qaPanel.js')
-                .then(({ syncQaRunButtonState }) => syncQaRunButtonState())
+                .then(({ syncQaPanelForFileSwitch }) => syncQaPanelForFileSwitch?.())
                 .catch(() => {});
         }, 0);
     }, ErrorContext.RENDER);

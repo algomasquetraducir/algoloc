@@ -1,9 +1,11 @@
-// Persistent inline error. Toasts stay for brief navigation nudges.
+// Persistent inline notice/error with optional dismiss button. Toasts stay for brief navigation nudges.
+
+import { t } from '../core/i18n.js';
 
 /**
  * @param {ParentNode|null|undefined} host
  * @param {string} message Empty clears the notice.
- * @param {{ position?: 'prepend'|'append', tone?: 'error'|'info' }} [options]
+ * @param {{ position?: 'prepend'|'append', tone?: 'error'|'info', dismissible?: boolean }} [options]
  */
 export function setInlineNotice(host, message, options = {}) {
     if (!host) return;
@@ -15,8 +17,13 @@ export function setInlineNotice(host, message, options = {}) {
     }
     const position = options.position === 'append' ? 'append' : 'prepend';
     const isInfo = options.tone === 'info';
+    const dismissible = Boolean(options.dismissible);
     const note = existing || document.createElement('p');
-    note.className = isInfo ? 'inline-notice is-info' : 'inline-notice';
+    note.className = [
+        'inline-notice',
+        isInfo ? 'is-info' : '',
+        dismissible ? 'is-dismissible' : ''
+    ].filter(Boolean).join(' ');
     note.dataset.inlineNotice = '';
     if (isInfo) {
         note.setAttribute('role', 'status');
@@ -25,7 +32,22 @@ export function setInlineNotice(host, message, options = {}) {
         note.setAttribute('role', 'alert');
         note.removeAttribute('aria-live');
     }
-    note.textContent = text;
+
+    if (dismissible) {
+        const textSpan = document.createElement('span');
+        textSpan.className = 'inline-notice-text';
+        textSpan.textContent = text;
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'inline-notice-dismiss';
+        closeBtn.setAttribute('aria-label', t('close_btn'));
+        closeBtn.textContent = '×';
+        closeBtn.addEventListener('click', () => note.remove());
+        note.replaceChildren(textSpan, closeBtn);
+    } else {
+        note.textContent = text;
+    }
+
     if (position === 'append') {
         if (!existing || host.lastElementChild !== note) host.append(note);
     } else if (!existing || host.firstElementChild !== note) {

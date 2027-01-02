@@ -488,6 +488,12 @@ async function handleShortcutAction(action) {
         return;
     }
 
+    if (action === 'prevFile' || action === 'nextFile') {
+        const { switchToAdjacentFile } = await import('./fileSwitcher.js');
+        await switchToAdjacentFile(action === 'prevFile' ? -1 : 1);
+        return;
+    }
+
     const currentFocused = getCurrentFocusedIndex();
     if (!currentFocused) return;
 

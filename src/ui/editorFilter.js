@@ -42,6 +42,9 @@ function isViewAiVisible() {
     return true;
 }
 import { getSegmentIdsWithQaIssues } from '../core/qaState.js';
+import { fetchProjectFiles, fetchProjectSegments } from '../core/projectStore.js';
+import { getTagProfileForFormat } from '../core/tags/tagProfiles.js';
+import { switchProjectFile } from '../core/fileManager.js';
 import {
     getListPickerRoot,
     replaceSelectWithListPicker,
@@ -368,7 +371,7 @@ export function applyEditorFilters() {
 
     const filters = {
         ...readFilterControls(),
-        qaIssueSegmentIds: getSegmentIdsWithQaIssues(),
+        qaIssueSegmentIds: getSegmentIdsWithQaIssues(getState('currentFileId')),
         matchReviewComments: document.body.dataset.review === 'on'
     };
     const storeSegments = getAllEditorSegments();
@@ -456,6 +459,7 @@ export function applyEditorFilters() {
         updateVisibleCount(visibleCount, storeSegments.length);
         syncReplaceButtonState();
         syncAiRegexHelperVisibility();
+        syncCrossFileSearchChrome();
         import('./qaPanel.js').then((mod) => mod.syncQaAiVisibility?.()).catch(() => {});
         syncClearFilterButton();
         syncSearchFieldsHint();
@@ -522,9 +526,96 @@ export function applyEditorFilters() {
     updateVisibleCount(visibleCount, rows.length);
     syncReplaceButtonState();
     syncAiRegexHelperVisibility();
+    syncCrossFileSearchChrome();
     import('./qaPanel.js').then((mod) => mod.syncQaAiVisibility?.()).catch(() => {});
     syncClearFilterButton();
     syncSearchFieldsHint();
+}
+
+let crossFileSearchSeq = 0;
+
+function syncCrossFileSearchChrome() {
+    const files = getState('projectFiles') || [];
+    const isMulti = files.length >= 2;
+    const allFilesWrap = document.getElementById('editor-replace-all-files-wrap');
+    const allFilesInput = document.getElementById('editor-replace-all-files');
+    const allFilesLabel = document.getElementById('editor-replace-all-files-label');
+    if (allFilesWrap) {
+        allFilesWrap.classList.toggle('is-hidden', !isMulti);
+        allFilesWrap.hidden = !isMulti;
+    }
+    if (!isMulti && allFilesInput && 'checked' in allFilesInput) {
+        allFilesInput.checked = false;
+    }
+    if (allFilesLabel && isMulti) {
+        allFilesLabel.textContent = t('editor_sr_all_files', { count: files.length });
+    }
+
+    const strip = document.getElementById('editor-cross-file-strip');
+    const linksHost = document.getElementById('editor-cross-file-links');
+    if (!strip || !linksHost) return;
+
+    const filters = readFilterControls();
+    if (!isMulti || !filters.query) {
+        strip.classList.add('is-hidden');
+        strip.hidden = true;
+        linksHost.replaceChildren();
+        return;
+    }
+
+    const seq = ++crossFileSearchSeq;
+    const projectId = getState('currentProjectId');
+    const activeFileId = Number(getState('currentFileId'));
+    if (!projectId) return;
+
+    void (async () => {
+        const allSegs = await fetchProjectSegments(projectId, { allFiles: true });
+        if (seq !== crossFileSearchSeq) return;
+        const countByFile = new Map();
+        for (const seg of allSegs) {
+            const fid = Number(seg.fileId);
+            if (!fid || fid === activeFileId) continue;
+            if (segmentMatchesFilters({
+                source: seg.source || '',
+                target: seg.target || '',
+                validated: Boolean(seg.validated),
+                note: seg.note || '',
+                contextLabel: seg.contextLabel || ''
+            }, {
+                ...filters,
+                viewFilter: 'all'
+            })) {
+                countByFile.set(fid, (countByFile.get(fid) || 0) + 1);
+            }
+        }
+
+        const matches = files
+            .filter((f) => countByFile.has(Number(f.id)))
+            .map((f) => ({ id: Number(f.id), path: f.relativePath || f.fileName, count: countByFile.get(Number(f.id)) }));
+
+        if (!matches.length) {
+            strip.classList.add('is-hidden');
+            strip.hidden = true;
+            linksHost.replaceChildren();
+            return;
+        }
+
+        strip.classList.remove('is-hidden');
+        strip.hidden = false;
+        const nodes = [];
+        matches.forEach((m) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'editor-cross-file-link';
+            btn.dataset.jumpFileId = String(m.id);
+            btn.textContent = `${m.path} (${m.count})`;
+            btn.addEventListener('click', () => {
+                void switchProjectFile(m.id, { preserveSearch: true });
+            });
+            nodes.push(btn);
+        });
+        linksHost.replaceChildren(...nodes);
+    })();
 }
 
 /**
@@ -658,13 +749,78 @@ function collectVisiblePreviewRows() {
 }
 
 /** Plans Replace (literal or tag-safe regex) and opens the shared Before -> After preview modal. */
-function runReplaceInView() {
+async function runReplaceInView() {
     const replaceInput = document.getElementById('editor-replace-input');
     const filters = readFilterControls();
     const query = filters.query;
     if (!query) return;
 
     const replacement = replaceInput?.value ?? '';
+    const projectFiles = getState('projectFiles') || [];
+    const allFilesCheckbox = document.getElementById('editor-replace-all-files');
+    const useAllFiles = Boolean(
+        projectFiles.length >= 2 &&
+        allFilesCheckbox instanceof HTMLInputElement &&
+        allFilesCheckbox.checked
+    );
+
+    if (useAllFiles) {
+        const projectId = getState('currentProjectId');
+        const files = await fetchProjectFiles(projectId);
+        const combinedItems = [];
+        let matchedCount = 0;
+
+        for (const file of files) {
+            const segs = await fetchProjectSegments(projectId, { fileId: file.id });
+            const rows = segs.map((seg, idx) => ({
+                segmentId: Number(seg.id),
+                displayId: String(idx + 1),
+                blockId: Number(seg.blockId),
+                sentenceIndex: Number(seg.sentenceIndex),
+                target: seg.target || '',
+                validated: Boolean(seg.validated),
+                contextLabel: seg.contextLabel || ''
+            }));
+            const plan = planReplacePreview(rows, {
+                query,
+                replacement,
+                caseSensitive: filters.caseSensitive,
+                useRegex: filters.useRegex,
+                profile: getTagProfileForFormat(file.format)
+            });
+            if (!plan.ok) {
+                const errKey = plan.errorCode === 'unsafe' || plan.errorCode === 'too_long'
+                    ? 'editor_sr_regex_unsafe'
+                    : 'editor_sr_regex_invalid';
+                setSrNotice(t(errKey));
+                return;
+            }
+            matchedCount += plan.matchedCount;
+            const filePath = file.relativePath || file.fileName;
+            for (const item of plan.items) {
+                combinedItems.push({ ...item, fileId: Number(file.id), filePath });
+            }
+        }
+
+        if (!combinedItems.length) {
+            setSrNotice(t(matchedCount > 0 ? 'editor_sr_ai_regex_no_changes' : 'editor_sr_replace_no_matches'), { tone: 'info' });
+            return;
+        }
+
+        setSrNotice('');
+        const summaryKey = filters.useRegex
+            ? 'batch_preview_replace_regex_summary'
+            : 'batch_preview_replace_summary';
+        openBatchPreviewModal({
+            title: t('batch_preview_title'),
+            summary: tp(summaryKey, combinedItems.length, { find: query, replace: replacement }),
+            note: t('batch_preview_replace_note'),
+            items: combinedItems,
+            markAsAiDraft: false
+        });
+        return;
+    }
+
     const rows = collectVisiblePreviewRows();
     if (rows.length === 0) {
         setSrNotice(t('editor_sr_replace_no_matches'), { tone: 'info' });

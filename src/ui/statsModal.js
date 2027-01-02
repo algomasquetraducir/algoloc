@@ -4,10 +4,14 @@
 import { getState } from '../core/state.js';
 import { t, tp } from '../core/i18n.js';
 import { getEditorTagProfile } from '../core/inlineTokens.js';
-import { fetchProjectSegments } from '../core/projectStore.js';
+import { getTagProfileForFormat } from '../core/tags/tagProfiles.js';
+import { fetchProjectSegments, fetchProjectFiles } from '../core/projectStore.js';
 import { fetchAllTmEntries, resolveTmLangPair } from '../core/tmStore.js';
+import { switchProjectFile } from '../core/fileManager.js';
+import { splitFilePath } from '../core/projectFileUtils.js';
 import {
     analyzeProjectStats,
+    analyzeMultiFileProjectStats,
     formatStatsCsv,
     formatStatsSummaryTsv
 } from '../core/projectStats.js';
@@ -17,6 +21,10 @@ import { showToast } from './toast.js';
 let modalBound = false;
 /** @type {import('../core/projectStats.js').ProjectStatsAnalysis | null} */
 let lastAnalysis = null;
+/** @type {{ combined: import('../core/projectStats.js').ProjectStatsAnalysis, perFile: Array<{ id: number, fileName: string, relativePath: string, format: string, analysis: import('../core/projectStats.js').ProjectStatsAnalysis }> } | null} */
+let lastMultiAnalysis = null;
+/** @type {number|null} */
+let selectedFileId = null;
 let lastMeta = { fileName: '', langPairLabel: '' };
 
 function bandLabel(key) {
@@ -236,6 +244,92 @@ export function closeProjectStatsModal() {
     if (modal) modal.classList.add('hidden');
 }
 
+function renderPerFileBreakdown() {
+    const wrap = document.getElementById('projectStatsFilesWrap');
+    const body = document.getElementById('projectStatsFilesBody');
+    const filterBar = document.getElementById('projectStatsFilterBar');
+    const resetBtn = document.getElementById('projectStatsResetAllBtn');
+    const isMulti = Boolean(lastMultiAnalysis && lastMultiAnalysis.perFile.length >= 2);
+
+    if (wrap) {
+        wrap.classList.toggle('is-hidden', !isMulti);
+        wrap.hidden = !isMulti;
+    }
+    if (filterBar) {
+        const showFilter = isMulti && selectedFileId != null;
+        filterBar.classList.toggle('is-hidden', !showFilter);
+        filterBar.hidden = !showFilter;
+    }
+    if (resetBtn && isMulti) {
+        resetBtn.textContent = t('stats_back_all_files', { count: lastMultiAnalysis.perFile.length });
+    }
+    if (!body || !isMulti) return;
+
+    body.replaceChildren(...lastMultiAnalysis.perFile.map((item) => {
+        const isSel = selectedFileId === item.id;
+        const tr = document.createElement('tr');
+        tr.className = isSel ? 'stats-file-row is-active' : 'stats-file-row';
+        tr.dataset.statsFileId = String(item.id);
+        tr.tabIndex = 0;
+
+        const { dir, base } = splitFilePath(item.relativePath || item.fileName);
+        const th = document.createElement('th');
+        th.scope = 'row';
+        if (dir) {
+            const dirSpan = document.createElement('span');
+            dirSpan.className = 'stats-file-dir';
+            dirSpan.textContent = dir;
+            th.append(dirSpan, base);
+        } else {
+            th.textContent = base;
+        }
+
+        const tdSegs = document.createElement('td');
+        tdSegs.className = 'is-num';
+        tdSegs.textContent = formatNumber(item.analysis.progress.totalSegments);
+
+        const tdWords = document.createElement('td');
+        tdWords.className = 'is-num';
+        tdWords.textContent = formatNumber(item.analysis.progress.totalWords);
+
+        const tdPct = document.createElement('td');
+        tdPct.className = 'is-num';
+        tdPct.textContent = formatPercentValue(item.analysis.progress.percentage);
+
+        tr.append(th, tdSegs, tdWords, tdPct);
+        return tr;
+    }));
+}
+
+function renderActiveStatsView() {
+    if (!lastMultiAnalysis || lastMultiAnalysis.perFile.length < 2) {
+        if (lastAnalysis) {
+            renderSummary(lastAnalysis, lastMeta.fileName, lastMeta.langPairLabel);
+        }
+        renderPerFileBreakdown();
+        return;
+    }
+
+    const picked = selectedFileId != null
+        ? lastMultiAnalysis.perFile.find((f) => f.id === selectedFileId) || null
+        : null;
+    if (selectedFileId != null && !picked) selectedFileId = null;
+
+    if (picked) {
+        lastAnalysis = picked.analysis;
+        renderSummary(picked.analysis, picked.relativePath || picked.fileName, lastMeta.langPairLabel);
+    } else {
+        lastAnalysis = lastMultiAnalysis.combined;
+        const cleanName = String(lastMeta.fileName || '').replace(/\s*\(\+\d+\)$/, '');
+        const label = t('stats_project_files_label', {
+            name: cleanName,
+            count: lastMultiAnalysis.perFile.length
+        });
+        renderSummary(lastMultiAnalysis.combined, label, lastMeta.langPairLabel);
+    }
+    renderPerFileBreakdown();
+}
+
 /**
  * Computes fresh project statistics and opens the modal.
  */
@@ -244,28 +338,51 @@ export async function openProjectStatsModal() {
     const { currentProjectId, currentFileName, documentBlocks } = getState();
     if (!modal || !currentProjectId) return;
 
-    const [segments, tmEntries, langPair] = await Promise.all([
-        fetchProjectSegments(currentProjectId),
+    selectedFileId = null;
+    const [project, files, tmEntries, langPair] = await Promise.all([
+        (await import('../core/db.js')).getDb().projects.get(currentProjectId),
+        fetchProjectFiles(currentProjectId),
         fetchAllTmEntries(currentProjectId),
         resolveTmLangPair(currentProjectId)
     ]);
-
-    const analysis = analyzeProjectStats({
-        segments,
-        documentBlocks,
-        tmEntries,
-        langPair,
-        tagProfile: getEditorTagProfile()
-    });
 
     const langPairLabel = langPair?.sourceLang && langPair?.targetLang
         ? `${langPair.sourceLang} → ${langPair.targetLang}`
         : '';
 
-    lastAnalysis = analysis;
-    lastMeta = { fileName: currentFileName || '', langPairLabel };
+    if (files.length >= 2) {
+        const enriched = [];
+        for (const file of files) {
+            const segments = await fetchProjectSegments(currentProjectId, { fileId: file.id });
+            enriched.push({
+                id: file.id,
+                fileName: file.fileName,
+                relativePath: file.relativePath || file.fileName,
+                format: file.format,
+                segments,
+                documentBlocks: file.documentBlocks || null,
+                tagProfile: getTagProfileForFormat(file.format)
+            });
+        }
+        lastMultiAnalysis = analyzeMultiFileProjectStats({ files: enriched, tmEntries, langPair });
+        lastAnalysis = lastMultiAnalysis.combined;
+        lastMeta = { fileName: project?.name || currentFileName || '', langPairLabel };
+        renderActiveStatsView();
+    } else {
+        const segments = await fetchProjectSegments(currentProjectId);
+        const analysis = analyzeProjectStats({
+            segments,
+            documentBlocks,
+            tmEntries,
+            langPair,
+            tagProfile: getEditorTagProfile()
+        });
+        lastMultiAnalysis = null;
+        lastAnalysis = analysis;
+        lastMeta = { fileName: currentFileName || '', langPairLabel };
+        renderActiveStatsView();
+    }
 
-    renderSummary(analysis, lastMeta.fileName, lastMeta.langPairLabel);
     modal.classList.remove('hidden');
     document.getElementById('projectStatsCloseBtn')?.focus();
 }
@@ -288,6 +405,38 @@ export function initProjectStatsModal() {
     });
 
     closeBtn?.addEventListener('click', closeProjectStatsModal);
+
+    document.getElementById('projectStatsFilesBody')?.addEventListener('click', (event) => {
+        const row = event.target.closest?.('[data-stats-file-id]');
+        if (!row) return;
+        const fid = Number(row.getAttribute('data-stats-file-id'));
+        if (!Number.isFinite(fid) || fid <= 0) return;
+        selectedFileId = selectedFileId === fid ? null : fid;
+        renderActiveStatsView();
+    });
+
+    document.getElementById('projectStatsFilesBody')?.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const row = event.target.closest?.('[data-stats-file-id]');
+        if (!row) return;
+        event.preventDefault();
+        const fid = Number(row.getAttribute('data-stats-file-id'));
+        if (!Number.isFinite(fid) || fid <= 0) return;
+        selectedFileId = selectedFileId === fid ? null : fid;
+        renderActiveStatsView();
+    });
+
+    document.getElementById('projectStatsResetAllBtn')?.addEventListener('click', () => {
+        selectedFileId = null;
+        renderActiveStatsView();
+    });
+
+    document.getElementById('projectStatsOpenFileBtn')?.addEventListener('click', () => {
+        if (selectedFileId == null) return;
+        const fid = selectedFileId;
+        closeProjectStatsModal();
+        void switchProjectFile(fid);
+    });
 
     copyBtn?.addEventListener('click', async () => {
         if (!lastAnalysis) return;

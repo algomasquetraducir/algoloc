@@ -158,12 +158,36 @@ export function buildFeedbackReportHtml({
     });
 
     const feedbackSegmentIds = new Set(feedbackBySegment.keys());
-    const rows = (segments || []).map((seg, index) => ({
-        seg,
-        displayId: index + 1,
-        status: classifyReportSegment(seg, feedbackSegmentIds),
-        items: feedbackBySegment.get(Number(seg.id)) || []
-    }));
+    const rows = (() => {
+        const hasMultipleFiles = new Set(
+            (segments || []).map((s) => String(s?.filePath || '')).filter(Boolean)
+        ).size > 1;
+        if (!hasMultipleFiles) {
+            return (segments || []).map((seg, index) => ({
+                seg,
+                displayId: index + 1,
+                filePath: String(seg?.filePath || ''),
+                status: classifyReportSegment(seg, feedbackSegmentIds),
+                items: feedbackBySegment.get(Number(seg.id)) || []
+            }));
+        }
+        const localCounter = new Map();
+        return (segments || []).map((seg) => {
+            const fp = String(seg?.filePath || '');
+            const next = (localCounter.get(fp) || 0) + 1;
+            localCounter.set(fp, next);
+            return {
+                seg,
+                displayId: next,
+                filePath: fp,
+                status: classifyReportSegment(seg, feedbackSegmentIds),
+                items: feedbackBySegment.get(Number(seg.id)) || []
+            };
+        });
+    })();
+
+    const distinctFilePaths = [...new Set(rows.map((r) => r.filePath).filter(Boolean))];
+    const isGroupedByFile = distinctFilePaths.length > 1;
 
     const statusRank = {
         edited_no_feedback: 0,
@@ -171,7 +195,13 @@ export function buildFeedbackReportHtml({
         edited_with_feedback: 2,
         unchanged: 3
     };
+    const fileOrderMap = new Map(distinctFilePaths.map((p, i) => [p, i]));
     const ordered = rows.slice().sort((a, b) => {
+        if (isGroupedByFile) {
+            const fa = fileOrderMap.get(a.filePath) ?? 0;
+            const fb = fileOrderMap.get(b.filePath) ?? 0;
+            if (fa !== fb) return fa - fb;
+        }
         const ra = statusRank[a.status] ?? 9;
         const rb = statusRank[b.status] ?? 9;
         if (ra !== rb) return ra - rb;
@@ -270,8 +300,13 @@ export function buildFeedbackReportHtml({
         })
         .join('');
 
+    let lastRenderedFilePath = null;
     const segmentSections = ordered
-        .map(({ seg, displayId, status, items }) => {
+        .map(({ seg, displayId, filePath, status, items }) => {
+            const fileHeadingHtml = isGroupedByFile && filePath && filePath !== lastRenderedFilePath
+                ? `<h2 class="file-group-heading" data-file-group="${escapeHtml(filePath)}">${escapeHtml(filePath)}</h2>`
+                : '';
+            if (isGroupedByFile && filePath) lastRenderedFilePath = filePath;
             const prev = hasCapturedReviewPrevious(seg.reviewPreviousTarget)
                 ? String(seg.reviewPreviousTarget)
                 : null;
@@ -328,7 +363,7 @@ export function buildFeedbackReportHtml({
             const aiBadgeHtml = seg.aiDraft
                 ? `<span class="seg-ai-badge" title="${escapeHtml(aiBadgeTitle)}">${escapeHtml(label(t, 'editor_ai_draft_badge', 'AI'))}</span>`
                 : '';
-            return `<section class="seg status-${escapeHtml(status)}" data-status="${escapeHtml(
+            return `${fileHeadingHtml}<section class="seg status-${escapeHtml(status)}" data-status="${escapeHtml(
                 status
             )}" data-categories="${escapeHtml(cats.join(','))}" data-severities="${escapeHtml(
                 sevs.join(',')
@@ -807,6 +842,7 @@ export function buildFeedbackReportHtml({
     .seg.status-feedback_only .seg-status { color: var(--notes); }
     .seg.status-edited_no_feedback .seg-status { color: var(--needs); }
     .seg-ctx { font-size: 0.85rem; color: var(--muted); }
+    .file-group-heading { margin: 22px 0 8px; padding: 6px 0 4px; border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 600; color: var(--text); }
     .seg-ai-badge {
       display: inline-block;
       padding: 0.08rem 0.42rem;

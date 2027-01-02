@@ -3,7 +3,7 @@
 
 import { isCheckEnabled, loadQaPrefs } from './qaPrefs.js';
 
-/** @type {import('./qaChecks.js').QaIssue[]} */
+/** @type {Array<import('./qaChecks.js').QaIssue & { fileId?: number, filePath?: string }>} */
 let lastQaIssues = [];
 
 /** @type {Set<number>} */
@@ -15,6 +15,9 @@ let segmentById = new Map();
 /** @type {Map<number, number>} */
 let segmentDisplayIndexById = new Map();
 
+/** @type {'file'|'all'} */
+let lastQaScope = 'file';
+
 /** True after the user (or QA issues filter) has run checks at least once this session. */
 let qaHasRun = false;
 
@@ -23,19 +26,30 @@ export function hasQaRun() {
     return qaHasRun;
 }
 
+/** @returns {'file'|'all'} */
+export function getLastQaScope() {
+    return lastQaScope;
+}
+
 /**
- * @param {import('./qaChecks.js').QaIssue[]} issues
+ * @param {Array<import('./qaChecks.js').QaIssue & { fileId?: number, filePath?: string }>} issues
  * @param {Array<object>} [segments]
+ * @param {{ scope?: 'file'|'all', displayIndexById?: Map<number, number> }} [options]
  */
-export function setQaRunResults(issues, segments = []) {
+export function setQaRunResults(issues, segments = [], options = {}) {
     qaHasRun = true;
+    lastQaScope = options.scope === 'all' ? 'all' : 'file';
     lastQaIssues = issues;
     segmentIdsWithQaIssues = new Set(issues.map((issue) => issue.segmentId));
     if (segments.length) {
         segmentById = new Map(segments.map((seg) => [seg.id, seg]));
-        segmentDisplayIndexById = new Map(
-            segments.map((seg, idx) => [Number(seg.id), idx + 1])
-        );
+        if (options.displayIndexById instanceof Map) {
+            segmentDisplayIndexById = new Map(options.displayIndexById);
+        } else {
+            segmentDisplayIndexById = new Map(
+                segments.map((seg, idx) => [Number(seg.id), idx + 1])
+            );
+        }
     }
 }
 
@@ -48,15 +62,28 @@ export function getQaSegmentDisplayIndex(segmentId) {
     return segmentDisplayIndexById.get(Number(segmentId));
 }
 
-/** @returns {import('./qaChecks.js').QaIssue[]} */
+/** @returns {Array<import('./qaChecks.js').QaIssue & { fileId?: number, filePath?: string }>} */
 export function getLastQaIssues() {
     return lastQaIssues;
 }
 
-/** @returns {Set<number>} */
-export function getSegmentIdsWithQaIssues() {
+/**
+ * Returns segment IDs with QA issues, optionally scoped to one `fileId`.
+ * @param {number|null} [fileId]
+ * @returns {Set<number>}
+ */
+export function getSegmentIdsWithQaIssues(fileId = null) {
     if (!qaHasRun) return new Set();
-    return segmentIdsWithQaIssues;
+    const fid = Number(fileId);
+    if (!Number.isFinite(fid) || fid <= 0) return segmentIdsWithQaIssues;
+    const scoped = new Set();
+    for (const issue of lastQaIssues) {
+        const issueFid = Number(issue.fileId);
+        if (!Number.isFinite(issueFid) || issueFid <= 0 || issueFid === fid) {
+            scoped.add(issue.segmentId);
+        }
+    }
+    return scoped;
 }
 
 /**
@@ -83,6 +110,7 @@ export function getQaIssuesForSegment(segmentId, context = {}) {
 
 export function clearQaState() {
     qaHasRun = false;
+    lastQaScope = 'file';
     lastQaIssues = [];
     segmentIdsWithQaIssues = new Set();
     segmentById = new Map();

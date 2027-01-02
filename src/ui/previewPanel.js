@@ -428,13 +428,23 @@ function syncShowColsToolbarFromActiveIframes() {
     syncShowColsToolbarButton(hiddenCount);
 }
 
-function loadSavedHiddenCols(projectId) {
+function getHiddenColsStorageKey(projectId, fileId) {
+    const pid = Number(projectId);
+    const fid = Number(fileId ?? getState('currentFileId'));
+    if (Number.isFinite(fid) && fid > 0) {
+        return `${HIDDEN_COLS_KEY_PREFIX}${pid}_${fid}`;
+    }
+    return `${HIDDEN_COLS_KEY_PREFIX}${pid}`;
+}
+
+function loadSavedHiddenCols(projectId, fileId) {
     hiddenColsBySheet = new Map();
     hiddenColsTouchedSheets = new Set();
     if (!projectId) return;
     try {
         if (typeof localStorage === 'undefined') return;
-        const raw = localStorage.getItem(`${HIDDEN_COLS_KEY_PREFIX}${projectId}`);
+        const perFileKey = getHiddenColsStorageKey(projectId, fileId);
+        const raw = localStorage.getItem(perFileKey) ?? localStorage.getItem(`${HIDDEN_COLS_KEY_PREFIX}${projectId}`);
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return;
@@ -460,7 +470,7 @@ function persistHiddenColsForActiveProject() {
             const set = hiddenColsBySheet.get(key);
             payload[key] = set ? Array.from(set).filter((c) => Number.isInteger(c) && c >= 0).sort((a, b) => a - b) : [];
         }
-        localStorage.setItem(`${HIDDEN_COLS_KEY_PREFIX}${projectId}`, JSON.stringify(payload));
+        localStorage.setItem(getHiddenColsStorageKey(projectId, getState('currentFileId')), JSON.stringify(payload));
     } catch {
         /* ignore storage quota/privacy errors */
     }
@@ -1199,7 +1209,7 @@ export function refreshPreviewForProject() {
     currentSectionId = '';
     currentSections = [];
     sectionForBlock = new Map();
-    loadSavedHiddenCols(getState('currentProjectId'));
+    loadSavedHiddenCols(getState('currentProjectId'), getState('currentFileId'));
     syncShowColsToolbarButton(0);
     activeBlockIndex = -1;
     activeSegIndex = -1;
@@ -1260,7 +1270,7 @@ export function initPreviewPanel() {
     isExpanded = localStorage.getItem(OPEN_KEY) === '1';
     const savedMode = localStorage.getItem(MODE_KEY);
     previewMode = (savedMode === 'source' || savedMode === 'both') ? savedMode : 'target';
-    loadSavedHiddenCols(getState('currentProjectId'));
+    loadSavedHiddenCols(getState('currentProjectId'), getState('currentFileId'));
 
     document.getElementById('preview-collapsed-handle')?.addEventListener('click', () => {
         setPreviewExpanded(true);

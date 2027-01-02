@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.0 · Multi-file projects and refined start screen · January 2, 2027
+
+- **Zero-clutter multi-file projects:** Opening a single file looks and works exactly like before. Dropping multiple files or a folder (or using `File > Add files to project…`) turns the top-bar filename into a quiet file switcher with live progress, drag-free reordering, removal, and an end-of-file navigation bar.
+- **Cross-file search, replace, QA, statistics, and review:** Search shows `Also in` jumps to matching sibling files, Replace adds an optional `All files` preview grouped by filename, deterministic `QA` adds a `Current file` and `All files` scope toggle, `Project statistics` combines cross-file repetition leverage with clickable per-file drill-downs, and Constructive Review exports one combined HTML report.
+- **Unified `.algoloc` bundles and `.zip` deliverables:** Projects with two or more files save as `.algoloc` v4 (while older single-file v3 bundles keep opening seamlessly) and export together with `Export all files (.zip)`, preserving relative folders and compiling `.mo` binaries alongside `.po` files.
+- **Refined start screen:** Added quiet `Translate files` and `Screenshot LQA` underline tabs, crisp recent project cards with live progress bars, side-by-side desktop layout when recents exist, and a compact mobile layout placing your two most recent projects first.
+
 ## v2.10.0 · Optional local AI QA, consistency check, and pseudo-translation · January 2, 2027
 
 - **Instant inconsistent translations check:** Added an `Inconsistent translations` check inside `QA` that flags identical source segments translated differently across the same file, enabled by default and toggleable with the rest of your checks.
