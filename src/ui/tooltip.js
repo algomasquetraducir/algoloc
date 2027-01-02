@@ -85,14 +85,19 @@ function handleTooltipOver(event) {
     const text = anchor.getAttribute('data-tooltip');
     if (!text) return;
 
+    const rawPlacement = anchor.getAttribute('data-tooltip-placement');
+    const placement = rawPlacement === 'below' || rawPlacement === 'above' || rawPlacement === 'left' || rawPlacement === 'right'
+        ? rawPlacement
+        : 'auto';
+
     if (anchor === activeAnchor) {
         if (tooltipEl?.textContent !== text) {
-            showTooltip(text, anchor);
+            showTooltip(text, anchor, { placement });
         }
         return;
     }
 
-    showTooltip(text, anchor);
+    showTooltip(text, anchor, { placement });
 }
 
 /**

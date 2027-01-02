@@ -224,10 +224,14 @@ export function setAiModel(model, providerId = getAiProvider()) {
  * Rejects non-loopback / non-allowlisted URLs and falls back to LM Studio default.
  * @param {string} baseUrl
  */
+function normalizeLocalBaseUrl(raw) {
+    return String(raw || '').trim().replace(/\/+$/, '').replace(/\/v1$/i, '');
+}
+
 export function setAiLocalBaseUrl(baseUrl) {
     const local = localStore();
     if (!local) return;
-    const trimmed = String(baseUrl || '').trim().replace(/\/+$/, '');
+    const trimmed = normalizeLocalBaseUrl(baseUrl);
     if (trimmed && isAllowedLocalAiBaseUrl(trimmed)) {
         local.setItem(AI_LOCAL_BASE_URL_KEY, trimmed);
     } else {
@@ -246,7 +250,7 @@ export function getAiBaseUrl(providerId = getAiProvider()) {
     const provider = getProvider(providerId);
     if (!provider) return '';
     if (provider.id === 'lmstudio') {
-        const stored = String(localStore()?.getItem(AI_LOCAL_BASE_URL_KEY) || '').trim().replace(/\/+$/, '');
+        const stored = normalizeLocalBaseUrl(localStore()?.getItem(AI_LOCAL_BASE_URL_KEY));
         if (stored && isAllowedLocalAiBaseUrl(stored)) return stored;
         return provider.defaultBaseUrl || LMSTUDIO_DEFAULT_BASE;
     }

@@ -119,6 +119,8 @@ async function runAutoDetect() {
 
         const serversWithModels = servers.filter((s) => s.reachable && s.models.length > 0);
         const reachableEmpty = servers.filter((s) => s.reachable && s.models.length === 0);
+        const authBlocked = servers.filter((s) => s.authRequired);
+        const originBlocked = servers.filter((s) => s.originBlocked);
 
         if (serversWithModels.length > 0) {
             const multiApp = serversWithModels.length > 1;
@@ -148,6 +150,21 @@ async function runAutoDetect() {
             modalState.emptyApp = reachableEmpty[0].label;
             modalState.status = 'empty';
             modalState.selectedKey = '';
+        } else if (authBlocked.length > 0) {
+            modalState.models = [];
+            modalState.readyApps = [];
+            modalState.emptyApp = authBlocked[0].label;
+            modalState.status = 'offline';
+            modalState.error = t('ai_local_err_auth_required', { app: authBlocked[0].label });
+        } else if (originBlocked.length > 0) {
+            modalState.models = [];
+            modalState.readyApps = [];
+            modalState.emptyApp = originBlocked[0].label;
+            modalState.status = 'offline';
+            modalState.error = t('ai_local_err_origin_blocked', {
+                app: originBlocked[0].label,
+                origin: window.location.origin
+            });
         } else {
             modalState.models = [];
             modalState.readyApps = [];
@@ -164,10 +181,13 @@ async function runAutoDetect() {
     renderModal();
 }
 
-function mapProbeErrorMessage(code, fallback) {
+function mapProbeErrorMessage(code, fallback, appLabel = 'LM Studio') {
     if (code === 'offline' || code === 'network') return t('ai_lmstudio_err_offline');
     if (code === 'cors') return t('ai_lmstudio_err_cors');
-    if (code === 'model_not_found') return t('ai_lmstudio_err_no_model');
+    if (code === 'auth') {
+        return t('ai_local_err_auth_required', { app: appLabel });
+    }
+    if (code === 'model' || code === 'model_not_found') return t('ai_lmstudio_err_no_model');
     if (code === 'timeout') return t('ai_lmstudio_err_load');
     return fallback || t('ai_lmstudio_connect_failed');
 }
@@ -188,7 +208,7 @@ async function handleConnect() {
     modalState.connecting = false;
 
     if (!probe.ok) {
-        modalState.error = mapProbeErrorMessage(probe.error?.code, probe.error?.message);
+        modalState.error = mapProbeErrorMessage(probe.error?.code, probe.error?.message, selected.appLabel);
         renderModal();
         return;
     }

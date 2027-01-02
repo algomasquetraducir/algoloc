@@ -2,6 +2,7 @@
 import { getState } from '../core/state.js';
 import { t } from '../core/i18n.js';
 import { showMessage, showConfirm } from '../core/fileManager.js';
+import { isCurrentAiJobLocked } from '../core/ai/aiJobLockStore.js';
 import { setInlineNotice } from './inlineNotice.js';
 import {
     goToNextTranslation,
@@ -429,12 +430,14 @@ async function handleShortcutAction(action) {
     }
 
     if (action === 'copyOriginal') {
+        if (isCurrentAiJobLocked()) return;
         const row = getSegmentRowForEditorAction();
         if (row) await copySourceToTarget(row);
         return;
     }
 
     if (action === 'propagateRepeats') {
+        if (isCurrentAiJobLocked()) return;
         const row = getSegmentRowForEditorAction();
         if (row && !row.querySelector('.status-propagate-btn[disabled]')) {
             await handlePropagateButtonClick(row);
@@ -517,6 +520,7 @@ async function handleShortcutAction(action) {
 
     switch (action) {
         case 'validateAndNext':
+            if (isCurrentAiJobLocked()) break;
             if (currentFocused) {
                 await setTranslationEditableState(currentFocused.entryIndex, currentFocused.segmentIndex, false);
                 goToNextTranslation(currentFocused.entryIndex, currentFocused.segmentIndex, {
@@ -546,7 +550,12 @@ function isBlockingModalOpen() {
         'changelogModal',
         'aboutModal',
         'charCountModal',
-        'lmStudioModal'
+        'lmStudioModal',
+        'sheetColumnModal',
+        'batchPreviewModal',
+        'batchRewriteModal',
+        'projectStatsModal',
+        'pseudoExportModal'
     ];
     return modalIds.some((id) => !document.getElementById(id)?.classList.contains('hidden'));
 }

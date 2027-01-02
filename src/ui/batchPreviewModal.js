@@ -2,6 +2,7 @@
 // Shared Before -> After checkbox preview modal used by Replace… and Batch AI Rewrite.
 
 import { getState } from '../core/state.js';
+import { isCurrentAiJobLocked } from '../core/ai/aiJobLockStore.js';
 import { getDb } from '../core/db.js';
 import { t, tp } from '../core/i18n.js';
 import { buildSplitWordDiffHtml, escapeHtml } from '../core/feedbackDiff.js';
@@ -79,6 +80,7 @@ async function buildReplaceAiOptions(row, nextPlain) {
  * @returns {Promise<number>}
  */
 export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = false } = {}) {
+    if (isCurrentAiJobLocked()) return 0;
     const list = Array.isArray(selectedItems) ? selectedItems : [];
     if (!list.length) return 0;
 
@@ -115,9 +117,20 @@ export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = 
                 autosaveStarted = true;
             }
             const nextValidated = Boolean(existingSeg.validated) && nextPlain === String(existingSeg.target ?? '');
+            let crossAiOptions = {};
+            if (markAsAiDraft) {
+                crossAiOptions = { aiDraft: true, aiMeta: item.aiMeta ?? null };
+            } else if (existingSeg.aiDraft) {
+                if (!String(nextPlain).trim()) {
+                    crossAiOptions = { aiDraft: false, aiMeta: null };
+                } else {
+                    const synced = syncAiMetaUserEdited(existingSeg.aiMeta, nextPlain);
+                    if (synced) crossAiOptions = { aiDraft: true, aiMeta: synced };
+                }
+            }
             await updateSegmentTarget(segmentId, nextPlain, {
                 validated: nextValidated,
-                ...(markAsAiDraft ? { aiDraft: true, aiMeta: item.aiMeta ?? null } : {})
+                ...crossAiOptions
             });
             appliedCount += 1;
             continue;
@@ -231,7 +244,10 @@ export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = 
             plain: nextPlain,
             validated: dbOptions.validated,
             propagatedFrom: beforeSnap.propagatedFrom,
-            propagationLocked: beforeSnap.propagationLocked
+            propagationLocked: beforeSnap.propagationLocked,
+            ...(dbOptions.aiDraft !== undefined
+                ? { aiDraft: Boolean(dbOptions.aiDraft), aiMeta: dbOptions.aiDraft ? (dbOptions.aiMeta ?? null) : null }
+                : {})
         };
         undoRecords.push({
             segmentId,

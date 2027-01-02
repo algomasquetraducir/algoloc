@@ -989,6 +989,15 @@ async function autoImportSidecarResources(tmxFiles = [], tbxFiles = []) {
 export async function loadFiles(fileList, extras = {}) {
     const incoming = [...(fileList || [])].filter(Boolean);
     if (!incoming.length) return;
+    try {
+        const { isCurrentAiJobLocked } = await import('./ai/aiJobLockStore.js');
+        if (isCurrentAiJobLocked()) {
+            const { pausePretranslateJob } = await import('./ai/aiJobRunner.js');
+            pausePretranslateJob();
+        }
+    } catch {
+        /* ignore optional lock check */
+    }
 
     const extraTmxFiles = Array.isArray(extras.extraTmxFiles) ? extras.extraTmxFiles : [];
     const extraTbxFiles = Array.isArray(extras.extraTbxFiles) ? extras.extraTbxFiles : [];
@@ -2288,12 +2297,7 @@ export async function restoreBinaryZipContext(fileType, arrayBuffer) {
         const result = await parsePptxContent(arrayBuffer);
         _pptxZip = result.zip;
     } else if (fileType === 'xlsx') {
-        const result = await parseXlsxContent(arrayBuffer);
-        _xlsxZip = result.zip;
-        setState({
-            xlsxOriginalXml: result.originalXml,
-            xlsxInlineData: result.inlineData || {}
-        });
+        _xlsxZip = await JSZip.loadAsync(arrayBuffer);
     } else if (fileType === 'odt') {
         const result = await parseOdtContent(arrayBuffer);
         _odtZip = result.zip;
@@ -2569,8 +2573,8 @@ export async function reconstructFileBlobFromRecord(fileRecord, documentBlocks, 
             return { blob, filename: fileName.replace(/\.pptx$/i, '') + '.pptx' };
         }
         if (format === 'xlsx') {
-            const parsed = await parseXlsxContent(ab);
-            const blob = await reconstructXlsx(documentBlocks, fs.xlsxOriginalXml || parsed.originalXml || '', parsed.zip, fs.xlsxInlineData || parsed.inlineData || {});
+            const xlsxZip = await JSZip.loadAsync(ab);
+            const blob = await reconstructXlsx(documentBlocks, fs.xlsxOriginalXml || '', xlsxZip, fs.xlsxInlineData || {});
             return { blob, filename: fileName.replace(/\.xlsx$/i, '') + '.xlsx' };
         }
         if (format === 'odt') {
@@ -2770,6 +2774,15 @@ export async function executeSaveProject(filename) {
 
 export async function openProject(file) {
     if (!(await confirmReplaceOpenProject())) return;
+    try {
+        const { isCurrentAiJobLocked } = await import('./ai/aiJobLockStore.js');
+        if (isCurrentAiJobLocked()) {
+            const { pausePretranslateJob } = await import('./ai/aiJobRunner.js');
+            pausePretranslateJob();
+        }
+    } catch {
+        /* ignore optional lock check */
+    }
     setPendingSourceBlob(file);
     await flashDropZoneAccept();
     const { loadAlgolocProject } = await import('../ui/export.js');

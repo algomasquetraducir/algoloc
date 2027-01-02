@@ -2,6 +2,7 @@
 // Client-side search/replace and view filtering for prototype segment rows.
 
 import { getState } from '../core/state.js';
+import { isCurrentAiJobLocked } from '../core/ai/aiJobLockStore.js';
 import { getDb } from '../core/db.js';
 import { t, tp } from '../core/i18n.js';
 import {
@@ -750,6 +751,7 @@ function collectVisiblePreviewRows() {
 
 /** Plans Replace (literal or tag-safe regex) and opens the shared Before -> After preview modal. */
 async function runReplaceInView() {
+    if (isCurrentAiJobLocked()) return;
     const replaceInput = document.getElementById('editor-replace-input');
     const filters = readFilterControls();
     const query = filters.query;
@@ -899,6 +901,7 @@ function setAiRegexRowOpen(open) {
 const AI_REGEX_TIMEOUT_MS = 20000;
 
 async function handleAiRegexDraft() {
+    if (isCurrentAiJobLocked()) return;
     const input = document.getElementById('editor-sr-ai-regex-input');
     const draftBtn = document.getElementById('editor-sr-ai-regex-draft-btn');
     if (!(input instanceof HTMLInputElement) || !(draftBtn instanceof HTMLButtonElement)) return;
@@ -1028,7 +1031,8 @@ export function initEditorFilterUI() {
     const aiRegexDraftBtn = document.getElementById('editor-sr-ai-regex-draft-btn');
     const aiRegexCloseBtn = document.getElementById('editor-sr-ai-regex-close-btn');
     replaceSelectWithListPicker(document.getElementById('editor-view-filter'), {
-        className: 'list-picker--view-filter'
+        className: 'list-picker--view-filter',
+        ariaLabel: t('editor_view_label')
     });
     const viewFilter = document.getElementById('editor-view-filter');
     const replaceBtn = document.getElementById('editor-replace-in-view-btn');

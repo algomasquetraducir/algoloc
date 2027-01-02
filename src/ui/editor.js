@@ -2,6 +2,7 @@
 // Prototype segment list: renders Dexie segments, handles edit/validate/autosave.
 
 import { getState, setState, pushToUndoStack } from '../core/state.js';
+import { isCurrentAiJobLocked } from '../core/ai/aiJobLockStore.js';
 import { t } from '../core/i18n.js';
 import { showToast } from './toast.js';
 import { calculateTranslationStats } from './stats.js';
@@ -1539,6 +1540,7 @@ export function getSegmentRowForEditorAction() {
  * @param {HTMLElement} row
  */
 async function toggleSegmentValidation(row) {
+    if (isCurrentAiJobLocked()) return;
     const segmentId = Number(row.dataset.segmentId);
     const turningOn = row.dataset.validated !== 'true';
     const checkIcon = row.querySelector('.status-check');
@@ -1634,6 +1636,7 @@ async function toggleSegmentValidation(row) {
  * @param {HTMLElement} row
  */
 export async function copySourceToTarget(row) {
+    if (isCurrentAiJobLocked()) return;
     let sourcePlain = row.dataset.sourcePlain || '';
     const joinSuffix = row.dataset.joinSuffix || '';
     if (joinSuffix && sourcePlain.endsWith(joinSuffix)) {
@@ -1765,6 +1768,7 @@ export function applySegmentPlainFromHistory(targetBox, row, plain) {
  * @returns {boolean}
  */
 export async function undoActiveTargetEdit(targetBox, row) {
+    if (isCurrentAiJobLocked()) return false;
     const segId = Number(row?.dataset?.segmentId) || getActiveSegmentId();
     if (newerUndoIsBatch(targetBox, segId)) {
         const batch = undoBatchEdit();
@@ -1786,6 +1790,7 @@ export async function undoActiveTargetEdit(targetBox, row) {
  * @returns {boolean}
  */
 export async function redoActiveTargetEdit(targetBox, row) {
+    if (isCurrentAiJobLocked()) return false;
     const segId = Number(row?.dataset?.segmentId) || getActiveSegmentId();
     if (newerRedoIsBatch(targetBox, segId)) {
         const batch = redoBatchEdit();

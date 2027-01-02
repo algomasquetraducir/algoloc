@@ -217,10 +217,14 @@ function initDropZone() {
             if (event.detail > 0) tab.blur();
         });
         tab.addEventListener('keydown', (event) => {
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            let nextIdx = -1;
+            if (event.key === 'ArrowRight') nextIdx = (idx + 1) % modeTabs.length;
+            else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + modeTabs.length) % modeTabs.length;
+            else if (event.key === 'Home') nextIdx = 0;
+            else if (event.key === 'End') nextIdx = modeTabs.length - 1;
+            else return;
             event.preventDefault();
-            const delta = event.key === 'ArrowRight' ? 1 : -1;
-            const nextTab = modeTabs[(idx + delta + modeTabs.length) % modeTabs.length];
+            const nextTab = modeTabs[nextIdx];
             const nextMode = nextTab.getAttribute('data-drop-mode-tab') === 'lqa' ? 'lqa' : 'files';
             setDropMode(nextMode);
             nextTab.focus();
@@ -355,6 +359,12 @@ export function initEditorShell() {
     initAddTermModal();
     initExportUI();
     initBrandReturnLink();
+    document.querySelectorAll('[data-proxy-click]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const targetId = btn.getAttribute('data-proxy-click');
+            if (targetId) document.getElementById(targetId)?.click();
+        });
+    });
     initDropZone();
     initFormatChips();
     initFileMenu();

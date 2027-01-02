@@ -287,6 +287,15 @@ function closePicker(root) {
 }
 
 /**
+ * Safely closes a listPicker root (restoring any portaled list) before DOM removal.
+ * @param {HTMLElement|null|undefined} root
+ */
+export function closeListPicker(root) {
+    if (!root) return;
+    closePicker(root);
+}
+
+/**
  * @param {HTMLElement} root
  */
 function openPicker(root) {

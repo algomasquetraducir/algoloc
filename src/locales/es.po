@@ -124,7 +124,7 @@ msgstr "Figtree y Fraunces (SIL Open Font License 1.1): tipografía."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v3.0.0"
+msgstr "v3.0.1"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -211,11 +211,6 @@ msgctxt "editor_settings_shortcuts"
 msgid "Keyboard shortcuts…"
 msgstr "Atajos de teclado…"
 
-#. Main translation editor and top bar: label or message.
-msgctxt "editor_stat_segments"
-msgid "Segments:"
-msgstr "Segmentos:"
-
 #. Project language pair selector (header chip or start screen): accessible label (aria-label, read by screen readers).
 msgctxt "project_lang_pair_chip_aria"
 msgid "Project languages. Click to change."
@@ -250,11 +245,6 @@ msgstr "Idioma de destino"
 msgctxt "editor_stat_words"
 msgid "Words:"
 msgstr "Palabras:"
-
-#. Main translation editor and top bar: label or message.
-msgctxt "editor_stat_remaining"
-msgid "Words left:"
-msgstr "Pendientes:"
 
 #. Editor progress bar and TM match badge: percentage format. Keep {value}.
 msgctxt "format_percent"
@@ -847,29 +837,9 @@ msgid "Change model"
 msgstr "Cambiar modelo"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_unload"
-msgid "Unload model"
-msgstr "Quitar modelo de la memoria"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: helper text.
-msgctxt "ai_status_unload_hint"
-msgid "Clears this model from memory. It stays installed."
-msgstr "Quita este modelo de la memoria. Sigue instalado."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_status_disconnect"
 msgid "Disconnect"
 msgstr "Desconectar"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: helper text.
-msgctxt "ai_status_disconnect_hint"
-msgid "Clears this AI connection. You will need to set it up again to use AI."
-msgstr "Quita esta conexión de IA. Tendrás que configurarla otra vez para usar la IA."
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_status_path_local"
-msgid "Local"
-msgstr "Local"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_status_provider_lmstudio"
@@ -976,21 +946,6 @@ msgctxt "ai_job_retry_failed"
 msgid "Retry failed segments"
 msgstr "Reintentar fallidos"
 
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_job_review_drafts"
-msgid "Review AI drafts"
-msgstr "Revisar borradores de IA"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_job_revert_run"
-msgid "Revert untouched drafts"
-msgstr "Revertir borradores intactos"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: confirmation dialog message.
-msgctxt "ai_job_revert_run_confirm"
-msgid "Revert AI drafts from this run that you have not edited? Edited segments stay as they are."
-msgstr "¿Revertir los borradores de IA de esta ejecución que no hayas editado? Los segmentos editados se quedan como están."
-
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: accessible label (aria-label, read by screen readers).
 msgctxt "ai_job_progress_aria"
 msgid "Pre-translate progress"
@@ -1080,11 +1035,6 @@ msgstr "Preparando una sugerencia…"
 msgctxt "ai_segment_busy_retry"
 msgid "Tag check failed. Retrying…"
 msgstr "Falló la comprobación de etiquetas. Reintentando…"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: accessible label (aria-label, read by screen readers).
-msgctxt "ai_segment_busy_aria"
-msgid "AI is working"
-msgstr "La IA está trabajando"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: heading or dialog title.
 msgctxt "ai_suggestion_title"
@@ -1196,16 +1146,6 @@ msgctxt "ai_suggestion_busy_shorten_retry"
 msgid "Still over the limit. Shortening again…"
 msgstr "Sigue por encima del límite. Acortando otra vez…"
 
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_suggestion_undo"
-msgid "Undo"
-msgstr "Deshacer"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: accessible label (aria-label, read by screen readers).
-msgctxt "ai_suggestion_undo_aria"
-msgid "Undo the last change to this suggestion"
-msgstr "Deshacer el último cambio de esta sugerencia"
-
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message. Keep {previous}.
 msgctxt "ai_suggestion_chars_was_paren"
 msgid "was {previous}"
@@ -1220,21 +1160,6 @@ msgstr "límite {limit}"
 msgctxt "ai_suggestion_chars_was_limit_paren"
 msgid "was {previous}, limit {limit}"
 msgstr "antes {previous}, límite {limit}"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_assist_preset_explain_msg"
-msgid ""
-"Explain the source for a translator in short labeled lines. Use this shape:\n"
-"Meaning: one or two sentences.\n"
-"Tone: one line.\n"
-"Tags: what each real markup tag does, starting on the same line. Use the actual tag text, never placeholder names such as LVTAG. Omit the Tags line entirely if the source has no markup.\n"
-"Do not rewrite the target. Stay under eight short lines."
-msgstr ""
-"Explica el origen para un traductor en líneas cortas con etiqueta. Usa esta forma:\n"
-"Significado: una o dos frases.\n"
-"Tono: una línea.\n"
-"Etiquetas: qué hace cada etiqueta de marcado real, empezando en la misma línea. Usa el texto real de la etiqueta, nunca nombres de marcador como LVTAG. Omite la línea de Etiquetas si el origen no tiene marcado.\n"
-"No reescribas el destino. No pases de ocho líneas cortas."
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message. Keep {n}.
 msgctxt "ai_assist_shorten_seed"
@@ -1272,11 +1197,6 @@ msgstr "Aplicar"
 msgctxt "ai_candidate_empty"
 msgid "(empty)"
 msgstr "(vacío)"
-
-#. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
-msgctxt "ai_content_type_label"
-msgid "Content type"
-msgstr "Tipo de contenido"
 
 #. AI assistant sidebar, inline suggestions, and batch pre-translation: label or message.
 msgctxt "ai_project_notes_label"
@@ -1980,16 +1900,6 @@ msgctxt "qa_issue_double_space"
 msgid "Double spaces in target"
 msgstr "Espacios dobles en el destino"
 
-#. Main translation editor and top bar: confirmation dialog message.
-msgctxt "editor_return_confirm"
-msgid "This file stays in this browser. Open it from Recent projects when you come back."
-msgstr "Este archivo se queda en este navegador. Ábrelo desde Proyectos recientes cuando vuelvas."
-
-#. Main translation editor and top bar: label or message.
-msgctxt "editor_return_confirm_save"
-msgid "This file stays in this browser. Open it from Recent projects when you come back. Save an .algoloc file if you want this work outside the browser."
-msgstr "Este archivo se queda en este navegador. Ábrelo desde Proyectos recientes cuando vuelvas. Guarda un archivo .algoloc si quieres este trabajo fuera del navegador."
-
 #. Main translation editor and top bar: label or message.
 msgctxt "editor_example_invite"
 msgid "You can try this example:"
@@ -1999,11 +1909,6 @@ msgstr "Puedes probar este ejemplo:"
 msgctxt "editor_example_name"
 msgid "AlgoLoc mini-tour (HTML)"
 msgstr "Minirrecorrido de AlgoLoc (HTML)"
-
-#. Main translation editor and top bar: button label.
-msgctxt "editor_return_confirm_button"
-msgid "Return"
-msgstr "Volver"
 
 #. Main translation editor and top bar: confirmation dialog message.
 msgctxt "editor_replace_project_confirm"
@@ -2378,24 +2283,9 @@ msgid "Same columns on every sheet."
 msgstr "Las mismas columnas en todas las hojas."
 
 #. Spreadsheet column picker dialog: label or message.
-msgctxt "sheet_column_source"
-msgid "Source column"
-msgstr "Columna de origen"
-
-#. Spreadsheet column picker dialog: label or message.
-msgctxt "sheet_column_target"
-msgid "Target column"
-msgstr "Columna de destino"
-
-#. Spreadsheet column picker dialog: label or message.
 msgctxt "sheet_column_open"
 msgid "Open"
 msgstr "Abrir"
-
-#. Spreadsheet column picker dialog: label or message.
-msgctxt "sheet_column_empty"
-msgid "Empty"
-msgstr "Vacía"
 
 #. Error message dialog: label or message.
 msgctxt "error_reading_file"
@@ -3004,11 +2894,6 @@ msgstr[0] "1 repetición. Traduce este segmento primero."
 msgstr[1] "{count} repeticiones. Traduce este segmento primero."
 
 #. Main translation editor and top bar: heading or dialog title.
-msgctxt "editor_return_confirm_title"
-msgid "Back to start?"
-msgstr "¿Volver al inicio?"
-
-#. Main translation editor and top bar: heading or dialog title.
 msgctxt "editor_replace_project_title"
 msgid "Open another file?"
 msgstr "¿Abrir otro archivo?"
@@ -3451,21 +3336,6 @@ msgid "Suggest 1 target with AI"
 msgid_plural "Suggest {count} targets with AI"
 msgstr[0] "Sugerir 1 destino con IA"
 msgstr[1] "Sugerir {count} destinos con IA"
-
-#. Manage resources window (translation memory and glossary manager): label or message.
-msgctxt "rw_extract_ai_working"
-msgid "Asking AI for targets…"
-msgstr "Pidiendo destinos a la IA…"
-
-#. Manage resources window (translation memory and glossary manager): label or message.
-msgctxt "rw_extract_ai_ready"
-msgid "Targets filled. Review them, then add."
-msgstr "Destinos rellenados. Revísalos y luego añade."
-
-#. Manage resources window (translation memory and glossary manager): label or message.
-msgctxt "rw_extract_ai_failed"
-msgid "Could not get AI targets."
-msgstr "No se han podido obtener destinos con IA."
 
 #. Manage resources window (translation memory and glossary manager): label or message.
 msgctxt "rw_extract_col_term"
@@ -3914,11 +3784,6 @@ msgctxt "shot_ai_setup_lead"
 msgid "Choose a local AI model to run private, on-device visual checks."
 msgstr "Elige un modelo de IA local para realizar revisiones visuales privadas en tu dispositivo."
 
-#. Screenshot Room visual LQA tool: button to enable the built-in WebGPU AI model.
-msgctxt "shot_ai_enable_builtin"
-msgid "Enable built-in AI"
-msgstr "Activar IA integrada"
-
 #. Screenshot Room visual LQA tool: heading for the dedicated Local AI card.
 msgctxt "shot_ai_card_title"
 msgid "Local AI"
@@ -3944,11 +3809,6 @@ msgctxt "shot_ai_ready_desc"
 msgid "Checks all screenshot pairs privately on this computer."
 msgstr "Revisa todos los pares de capturas en privado en este equipo."
 
-#. Screenshot Room visual LQA tool: button to connect a local desktop AI server.
-msgctxt "shot_ai_connect_lmstudio"
-msgid "Connect a local AI app"
-msgstr "Conectar una aplicación de IA local"
-
 #. Screenshot Room visual LQA tool: non-blocking memory hint when running Gemma 4 12B on 16 GB RAM or less.
 msgctxt "shot_ai_memory_hint_12b"
 msgid "12B vision uses substantial memory on 16 GB devices. If it slows down, switch to Gemma 4 E4B or E2B."
@@ -3965,13 +3825,6 @@ msgstr[1] "Se han revisado {screens} pantallas y se han añadido {n} problemas d
 msgctxt "shot_ai_batch_done_none"
 msgid "Checked {screens} screens. AI flagged no issues. Review manually to be sure."
 msgstr "Se han revisado {screens} pantallas. La IA no marcó avisos. Revisa manualmente para confirmarlo."
-
-#. Screenshot Room visual LQA tool: notice shown when a single-screen visual check finds issues.
-msgctxt "shot_ai_single_done_issues"
-msgid "AI found {n} issue on this screen."
-msgid_plural "AI found {n} issues on this screen."
-msgstr[0] "La IA encontró {n} problema en esta pantalla."
-msgstr[1] "La IA encontró {n} problemas en esta pantalla."
 
 #. Screenshot Room visual LQA tool: notice shown when a single-screen visual check flags no issues.
 msgctxt "shot_ai_single_done_none"
@@ -5489,7 +5342,6 @@ msgctxt "export_unvalidated_ai_proceed"
 msgid "Export anyway"
 msgstr "Exportar de todos modos"
 
-
 #. Screenshot Room header button tooltip for toggling local AI visual checks.
 msgctxt "shot_ai_toggle_tooltip"
 msgid "Show or hide local AI checks"
@@ -6209,21 +6061,6 @@ msgctxt "sheet_column_max_lines"
 msgid "Max lines"
 msgstr "Líneas máx."
 
-#. Default option meaning no column is mapped in optional spreadsheet dropdowns.
-msgctxt "sheet_column_none"
-msgid "None"
-msgstr "Ninguna"
-
-#. Helper note under optional limit selectors in the spreadsheet setup dialog.
-msgctxt "sheet_column_limit_hint"
-msgid "Supports numbers (40) or chars × lines (40x2)."
-msgstr "Admite números (40) o caracteres × líneas (40x2)."
-
-#. Summary toggle for the collapsible optional columns section in the spreadsheet setup dialog.
-msgctxt "sheet_column_limits_toggle"
-msgid "Optional columns (limits, context)"
-msgstr "Columnas opcionales (límites, contexto)"
-
 #. Role option for a stable string identifier column in the spreadsheet setup modal.
 msgctxt "sheet_column_key"
 msgid "String ID"
@@ -6233,16 +6070,6 @@ msgstr "ID de cadena"
 msgctxt "sheet_column_context"
 msgid "Context or notes"
 msgstr "Contexto o notas"
-
-#. Preview column header for parsed character and line limits in the spreadsheet setup dialog.
-msgctxt "sheet_column_preview_limit"
-msgid "Limit"
-msgstr "Límite"
-
-#. Preview column header for optional client or developer context notes in the spreadsheet setup dialog.
-msgctxt "sheet_column_preview_context"
-msgid "Context"
-msgstr "Contexto"
 
 #. Sample link inside the Documents chip popover to open the multi-column game spreadsheet.
 msgctxt "editor_format_sample_xlsx"
@@ -6315,9 +6142,8 @@ msgstr[1] "{done} / {total} segmentos"
 
 #. Live hover tooltip for the top-bar progress button when a project is open.
 msgctxt "stats_open_tooltip_live"
-msgid "{wordsLeft} · {segments} · Click for statistics"
-msgstr "{wordsLeft} · {segments} · Haz clic para ver estadísticas"
-
+msgid "{wordsLeft} · {segments}\nClick for project statistics"
+msgstr "{wordsLeft} · {segments}\nHaz clic para ver las estadísticas"
 
 #. Toast shown when jumping to a QA or preview segment clears an active editor filter. Keep {num}.
 msgctxt "editor_nav_filter_cleared"
@@ -6629,21 +6455,6 @@ msgctxt "editor_autosave_saved_short"
 msgid "Saved"
 msgstr "Guardado"
 
-#. Section heading inside the File menu for opening or adding files.
-msgctxt "editor_file_menu_section_project"
-msgid "Project"
-msgstr "Proyecto"
-
-#. Section heading inside the File menu for exporting translated files.
-msgctxt "editor_file_menu_section_deliverables"
-msgid "Deliverables"
-msgstr "Entregables"
-
-#. Section heading inside the File menu for .algoloc packages.
-msgctxt "editor_file_menu_section_package"
-msgid "AlgoLoc package"
-msgstr "Paquete AlgoLoc"
-
 #. Menu item and switcher footer button to add files to the open project.
 msgctxt "editor_add_files_to_project"
 msgid "Add files to project…"
@@ -6873,7 +6684,17 @@ msgctxt "shortcut_next_file"
 msgid "Next file"
 msgstr "Archivo siguiente"
 
-#. Top-bar progress tooltip clarifying active file vs. total multi-file project word counts.
+#. Top-bar progress tooltip clarifying active file vs. total multi-file project word and segment counts. Keep {fileWords}, {fileSegments}, {filePct}, {projectWords}, {projectSegments}, and {projectPct}.
 msgctxt "stats_open_tooltip_multifile"
-msgid "Current file: {fileWords} words ({filePct}) · Project: {projectWords} words ({projectPct})"
-msgstr "Archivo actual: {fileWords} palabras ({filePct}) · Proyecto: {projectWords} palabras ({projectPct})"
+msgid "Current file: {fileWords} words · {fileSegments} ({filePct})\nProject: {projectWords} words · {projectSegments} ({projectPct})\nClick for project statistics"
+msgstr "Archivo actual: {fileWords} palabras · {fileSegments} ({filePct})\nProyecto: {projectWords} palabras · {projectSegments} ({projectPct})\nHaz clic para ver las estadísticas"
+
+#. Local AI setup dialog: shown when a local server such as Jan returns HTTP 401 because API key auth is turned on.
+msgctxt "ai_local_err_auth_required"
+msgid "{app} requires an API key. Turn off Authentication in {app} Local API Server settings, then click Check again."
+msgstr "{app} requiere una clave de API. Desactiva la autenticación en los ajustes del servidor API local de {app} y pulsa Comprobar de nuevo."
+
+#. Local AI setup dialog: shown when a local server such as Ollama returns HTTP 403 because the browser origin is blocked.
+msgctxt "ai_local_err_origin_blocked"
+msgid "{app} blocked requests from {origin}. Allow this site in {app} CORS or Trusted Hosts settings (or set OLLAMA_ORIGINS for Ollama), then click Check again."
+msgstr "{app} bloqueó las solicitudes de {origin}. Permite este sitio en los ajustes de CORS o hosts de confianza de {app} (o define OLLAMA_ORIGINS en Ollama) y pulsa Comprobar de nuevo."

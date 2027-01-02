@@ -180,10 +180,20 @@ export function updateStatsDisplay() {
     if (statTrigger) {
         const isMulti = Array.isArray(projectFiles) && projectFiles.length >= 2;
         if (isMulti && stats.totalSegments > 0) {
+            const fileSegs = tp('stats_tooltip_segments', activeStats.totalSegments, {
+                done: nf.format(activeStats.translatedSegments),
+                total: nf.format(activeStats.totalSegments)
+            });
+            const projectSegs = tp('stats_tooltip_segments', stats.totalSegments, {
+                done: nf.format(stats.translatedSegments),
+                total: nf.format(stats.totalSegments)
+            });
             statTrigger.setAttribute('data-tooltip', t('stats_open_tooltip_multifile', {
                 fileWords: formatStatPair(activeStats.totalWordsTranslated, activeStats.totalWordsOriginal, nf),
+                fileSegments: fileSegs,
                 filePct: t('format_percent', { value: activeStats.percentage }),
                 projectWords: wordsText,
+                projectSegments: projectSegs,
                 projectPct: percentageText
             }));
         } else if (stats.totalSegments > 0) {

@@ -114,7 +114,16 @@ function syncOpenModal() {
     setBackgroundInert(false);
     const restore = lastOutsideFocus;
     if (restore && typeof restore.focus === 'function' && document.contains(restore)) {
-        queueMicrotask(() => restore.focus());
+        queueMicrotask(() => {
+            if (isDisplayedFocusable(restore)) {
+                restore.focus();
+                return;
+            }
+            const dropdownBtn = restore.closest('.dropdown')?.querySelector('.menu-btn');
+            if (dropdownBtn instanceof HTMLElement && isDisplayedFocusable(dropdownBtn)) {
+                dropdownBtn.focus();
+            }
+        });
     }
 }
 

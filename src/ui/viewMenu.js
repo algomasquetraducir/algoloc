@@ -34,6 +34,22 @@ function setReviewForCurrentProject(on) {
     localStorage.setItem(REVIEW_KEY, JSON.stringify(map));
 }
 
+/**
+ * Removes a deleted project ID from localStorage Review-mode tracking.
+ * @param {number|string|null|undefined} projectId
+ */
+export function removeReviewForProject(projectId) {
+    if (projectId == null || projectId === '') return;
+    try {
+        const map = reviewMap();
+        if (!(projectId in map)) return;
+        delete map[projectId];
+        localStorage.setItem(REVIEW_KEY, JSON.stringify(map));
+    } catch {
+        /* ignore storage errors */
+    }
+}
+
 function setCheck(id, on) {
     const el = document.getElementById(id);
     if (!el) return;

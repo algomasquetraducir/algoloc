@@ -13,7 +13,9 @@ global.XMLSerializer = dom.window.XMLSerializer;
 global.Node = dom.window.Node;
 global.window = dom.window;
 
-const { ALGOLOC_VERSION } = await import('../src/core/algolocSchema.js');
+const { ALGOLOC_VERSION_MULTI } = await import('../src/core/algolocSchema.js');
+const { evaluateTmContextMatch } = await import('../src/core/tmContext.js');
+const { compileMoBlobFromBlocks } = await import('../src/core/fileManager.js');
 const {
     TOUR_HTML,
     buildAlgolocTourBytes,
@@ -88,7 +90,7 @@ function assertCleanTutorialBlocks(blocks, label) {
 
     const parsed = parseHtmlProject(html);
     applySentenceSegmentation(parsed.entries, { sourceLang: 'en-US', targetLang: 'es-ES' });
-    assert(countSegments(parsed.entries) === 24, `try-example.html has exact 24 segments (got ${countSegments(parsed.entries)})`);
+    assert(countSegments(parsed.entries) === 26, `try-example.html has exact 26 segments (got ${countSegments(parsed.entries)})`);
     assert(
         parsed.entries[0]?.sentenceSegments[0]?.original.startsWith('Welcome to AlgoLoc, where your first mission'),
         'try-example.html starts with Welcome to AlgoLoc mission line'
@@ -102,15 +104,16 @@ function assertCleanTutorialBlocks(blocks, label) {
     );
 }
 
-// 2. Populated TMX tutorial (12 units)
+// 2. Populated TMX tutorial (13 units, including context-keyed Open -> Abrir)
 const tmxXml = buildTutorialTmx();
 assert(!tmxXml.includes('—'), 'tutorial TMX has zero em dashes');
 assert(!/\binline tag\b/i.test(tmxXml), 'tutorial TMX avoids "inline tag" jargon');
 const parsedTmx = parseTmxToRows(tmxXml, { origin: 'Main', fileName: 'algoloc-tour.tmx' });
 assert(parsedTmx.sourceLang === 'en-US', 'tutorial TMX sourceLang is en-US');
 assert(parsedTmx.targetLang === 'es-ES', 'tutorial TMX targetLang is es-ES');
-assert(parsedTmx.rows.length === 12, `tutorial TMX has 12 units (got ${parsedTmx.rows.length})`);
+assert(parsedTmx.rows.length === 13, `tutorial TMX has 13 units (got ${parsedTmx.rows.length})`);
 assert(parsedTmx.rows.every((row) => row.source.trim() && row.target.trim()), 'every tutorial TMX row has non-empty source and target');
+assert(parsedTmx.rows.some((row) => row.source === 'Open' && row.target === 'Abrir' && row.contextKey === 'menu.file.open'), 'tutorial TMX includes context-keyed Open -> Abrir (menu.file.open)');
 
 // 3. Populated TBX tutorial (8 concepts, plain "tag")
 const tbxXml = buildTutorialTbx();
@@ -125,39 +128,71 @@ assert(parsedTbx.rows.some((row) => row.term === 'tag' && row.target === 'etique
 assert(parsedTbx.rows.some((row) => row.term === 'localization' && row.target === 'localización'), 'tutorial TBX includes localization -> localización');
 assert(parsedTbx.rows.every((row) => row.term.trim() && row.target.trim()), 'every tutorial TBX row has non-empty term and target');
 
-// 4. Bundled .algoloc tour (18 segments)
+// 4. Bundled 2-file v4 .algoloc tour (algoloc-tour.html + ui-strings.po)
 {
     const bytes = await buildAlgolocTourBytes();
     const zip = await JSZip.loadAsync(bytes);
     const projectJsonRaw = await zip.file('project.json')?.async('string');
-    const htmlRaw = await zip.file('algoloc-tour.html')?.async('string');
+    const htmlRaw = await zip.file('sources/0-algoloc-tour.html')?.async('string');
+    const poRaw = await zip.file('sources/1-ui-strings.po')?.async('string');
     const bundledTmx = await zip.file('memory.tmx')?.async('string');
     const bundledTbx = await zip.file('glossary.tbx')?.async('string');
 
     assert(Boolean(projectJsonRaw), '.algoloc bundle contains project.json');
-    assert(Boolean(htmlRaw) && !/<img\b/i.test(htmlRaw), '.algoloc bundle contains algoloc-tour.html without <img>');
+    assert(Boolean(htmlRaw) && !/<img\b/i.test(htmlRaw), '.algoloc bundle contains sources/0-algoloc-tour.html without <img>');
     assert(!htmlRaw.includes('—'), 'algoloc-tour.html has zero em dashes');
+    assert(Boolean(poRaw) && !poRaw.includes('—'), '.algoloc bundle contains sources/1-ui-strings.po without em dashes');
+    assert(!/\binline tag\b/i.test(poRaw), 'ui-strings.po avoids "inline tag" jargon');
     assert(Boolean(bundledTmx) && Boolean(bundledTbx), '.algoloc bundle contains memory.tmx and glossary.tbx');
 
     const snapshot = JSON.parse(projectJsonRaw);
-    assert(snapshot.version === ALGOLOC_VERSION, '.algoloc snapshot version matches ALGOLOC_VERSION');
-    assert(snapshot.segments.length === 22, `algoloc-tour has 22 segments (got ${snapshot.segments.length})`);
-    assert(snapshot.segments[0].validated === true, 'segment 0 is pre-validated');
-    assert(
-        snapshot.segments[0].target.startsWith('¡Te damos la bienvenida a AlgoLoc, donde tu primera misión'),
-        'segment 0 has expected Spanish translation'
-    );
-    assert(snapshot.segments.slice(1).every((seg) => seg.validated === false && seg.target === ''), 'segments 1-17 stay unvalidated and empty');
+    assert(snapshot.version === ALGOLOC_VERSION_MULTI, '.algoloc snapshot version matches ALGOLOC_VERSION_MULTI (v4)');
+    assert(Array.isArray(snapshot.files) && snapshot.files.length === 2, `algoloc-tour has 2 files (got ${snapshot.files?.length})`);
+    assert(snapshot.activeFileIndex === 0, 'algoloc-tour opens on file 0 (algoloc-tour.html)');
 
-    // 5. TM exact & fuzzy matches against .algoloc segments
+    const htmlFile = snapshot.files[0];
+    const poFile = snapshot.files[1];
+    assert(htmlFile.fileName === 'algoloc-tour.html' && htmlFile.format === 'html', 'file 0 is algoloc-tour.html');
+    assert(poFile.fileName === 'ui-strings.po' && poFile.format === 'po', 'file 1 is ui-strings.po');
+    assert(htmlFile.segments.length === 23, `algoloc-tour.html has 23 segments (got ${htmlFile.segments.length})`);
+    assert(htmlFile.segments[0].validated === true, 'html segment 0 is pre-validated');
+    assert(
+        htmlFile.segments[0].target.startsWith('¡Te damos la bienvenida a AlgoLoc, donde tu primera misión'),
+        'html segment 0 has expected Spanish translation'
+    );
+    assert(htmlFile.segments.slice(1).every((seg) => seg.validated === false && seg.target === ''), 'html segments 1-22 stay unvalidated and empty');
+    assert(
+        htmlFile.feedback.length === 1 && htmlFile.feedback[0].category === 'kudos' && htmlFile.feedback[0].blockId === 0,
+        'html file includes 1 sample kudos Constructive Review note on segment 0'
+    );
+
+    // 4b. Companion ui-strings.po checks: pre-validated Glossary, 101% vs Check context, Max 20 chars, plurals, .mo compile
+    const poGlossary = poFile.segments.find((s) => s.source === 'Glossary');
+    assert(poGlossary?.validated === true && poGlossary?.target === 'Glosario', 'po nav.glossary is pre-validated');
     const langPair = { sourceLang: 'en-US', targetLang: 'es-ES' };
-    const seg1Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[0].source, langPair);
-    const seg2Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[1].source, langPair);
-    const seg3Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[2].source, langPair);
-    const seg4Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[3].source, langPair);
-    const seg5Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[4].source, langPair);
-    const seg16Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[17].source, langPair);
-    const seg17Matches = rankTmMatches(parsedTmx.rows, snapshot.segments[18].source, langPair);
+    const menuCtx = { contextKey: 'menu.file.open', prevSource: 'Glossary', nextSource: 'Open' };
+    const missionCtx = { contextKey: 'status.mission.open', prevSource: 'Open', nextSource: 'Save project bundle' };
+    const menuRanked = rankTmMatches(parsedTmx.rows, 'Open', langPair, { context: menuCtx });
+    const missionRanked = rankTmMatches(parsedTmx.rows, 'Open', langPair, { context: missionCtx });
+    const menuOpenCtx = evaluateTmContextMatch(menuRanked[0], menuCtx, menuRanked[0]?.score);
+    const missionOpenCtx = evaluateTmContextMatch(missionRanked[0], missionCtx, missionRanked[0]?.score);
+    assert(menuRanked[0]?.score === 101 && menuOpenCtx.status === 'in_context' && !menuOpenCtx.caution, `menu.file.open yields 101% in-context match (got ${menuRanked[0]?.score})`);
+    assert(missionRanked[0]?.score === 100 && missionOpenCtx.caution === true, `status.mission.open triggers Check context caution (got score=${missionRanked[0]?.score}, caution=${missionOpenCtx.caution})`);
+    const saveBundleSeg = poFile.segments.find((s) => s.source === 'Save project bundle');
+    assert(saveBundleSeg?.lengthLimit?.maxChars === 20, `btn.save_bundle has maxChars=20 (got ${saveBundleSeg?.lengthLimit?.maxChars})`);
+    assert(poFile.segments.some((s) => s.source === '{count} file ready'), 'po includes singular {count} file ready');
+    assert(poFile.segments.some((s) => s.source === '{count} files ready'), 'po includes plural {count} files ready');
+    const moCompiled = compileMoBlobFromBlocks(poFile.documentBlocks, 'ui-strings.po');
+    assert(moCompiled.filename === 'ui-strings.mo' && moCompiled.blob.size >= 28, 'ui-strings.po compiles to valid ui-strings.mo');
+
+    // 5. TM exact & fuzzy matches against .algoloc HTML segments
+    const seg1Matches = rankTmMatches(parsedTmx.rows, htmlFile.segments[0].source, langPair);
+    const seg2Matches = rankTmMatches(parsedTmx.rows, htmlFile.segments[1].source, langPair);
+    const seg3Matches = rankTmMatches(parsedTmx.rows, htmlFile.segments[2].source, langPair);
+    const seg4Matches = rankTmMatches(parsedTmx.rows, htmlFile.segments[3].source, langPair);
+    const seg5Matches = rankTmMatches(parsedTmx.rows, htmlFile.segments[4].source, langPair);
+    const seg16Matches = rankTmMatches(parsedTmx.rows, htmlFile.segments[17].source, langPair);
+    const seg17Matches = rankTmMatches(parsedTmx.rows, htmlFile.segments[19].source, langPair);
 
     assert(seg1Matches[0]?.score === 100, `segment 1 gets 100% TM match (got ${seg1Matches[0]?.score})`);
     assert(seg2Matches[0]?.score === 100, `segment 2 gets 100% TM match (got ${seg2Matches[0]?.score})`);
@@ -172,7 +207,7 @@ assert(parsedTbx.rows.every((row) => row.term.trim() && row.target.trim()), 'eve
 
     // 6. Glossary term hits across .algoloc segments (at least 6 distinct terms)
     const matchedTerms = new Set();
-    for (const seg of snapshot.segments) {
+    for (const seg of [...htmlFile.segments, ...poFile.segments]) {
         const spans = findTermSpansInSource(parsedTbx.rows, seg.source);
         for (const span of spans) {
             matchedTerms.add(String(span.entry?.term || '').toLowerCase());

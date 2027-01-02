@@ -130,11 +130,19 @@ export async function applyProjectLangPair(pair) {
     await notifyProjectLangPairChanged();
 }
 
-function closeLangPairPopover() {
+let langPopoverReturnFocus = null;
+
+function closeLangPairPopover({ restoreFocus = true } = {}) {
     const popover = document.getElementById('project-lang-pair-popover');
     if (!popover) return;
     popover.classList.add('is-hidden');
     popover.setAttribute('hidden', '');
+    const anchor = document.getElementById('stat-lang-pair');
+    anchor?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && langPopoverReturnFocus instanceof HTMLElement && document.contains(langPopoverReturnFocus)) {
+        langPopoverReturnFocus.focus();
+    }
+    langPopoverReturnFocus = null;
 }
 
 async function openLangPairPopover(anchor) {
@@ -142,6 +150,8 @@ async function openLangPairPopover(anchor) {
     const srcHost = document.getElementById('project-lang-popover-src');
     const tgtHost = document.getElementById('project-lang-popover-tgt');
     if (!popover || !srcHost || !tgtHost) return;
+
+    langPopoverReturnFocus = anchor instanceof HTMLElement ? anchor : document.activeElement;
 
     const pair = getState('currentProjectId')
         ? await resolveProjectLangPair()
@@ -167,6 +177,7 @@ async function openLangPairPopover(anchor) {
 
     popover.classList.remove('is-hidden');
     popover.removeAttribute('hidden');
+    document.getElementById('stat-lang-pair')?.setAttribute('aria-expanded', 'true');
 
     if (anchor instanceof HTMLElement) {
         const rect = anchor.getBoundingClientRect();
@@ -182,6 +193,9 @@ async function openLangPairPopover(anchor) {
         popover.style.left = `${left}px`;
         popover.style.top = `${top}px`;
     }
+
+    const firstFocus = popover.querySelector('button, input, [tabindex]:not([tabindex="-1"])');
+    if (firstFocus instanceof HTMLElement) firstFocus.focus();
 }
 
 async function applyLangPairPopover() {
@@ -267,6 +281,25 @@ export function initProjectLangPairUi() {
 
     document.getElementById('project-lang-popover-apply')?.addEventListener('click', () => {
         void applyLangPairPopover();
+    });
+
+    document.getElementById('project-lang-pair-popover')?.addEventListener('keydown', (event) => {
+        const popover = event.currentTarget;
+        if (!(popover instanceof HTMLElement) || popover.hidden) return;
+        if (event.key === 'Tab') {
+            const focusables = [...popover.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+                .filter((el) => el instanceof HTMLElement && el.offsetParent !== null);
+            if (!focusables.length) return;
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
     });
     document.getElementById('project-lang-popover-cancel')?.addEventListener('click', () => {
         closeLangPairPopover();

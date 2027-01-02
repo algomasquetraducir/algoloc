@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="AlgoLoc is a free, open-source, local-first CAT tool in your browser for 38 file formats with translation memory, glossaries, QA, Constructive Review, Screenshot LQA, and optional AI. No installs, no accounts, no tracking.">
+    <meta name="description" content="AlgoLoc is a free, open-source, local-first CAT tool in your browser for 38 file formats with multi-file projects, Live Preview, translation memory, glossaries, QA, Constructive Review, Screenshot LQA, and 100% local AI. No installs, no accounts, no tracking.">
     <title data-i18n="title">AlgoLoc: Free, open-source CAT tool in your browser</title>
     <link rel="canonical" href="https://algoloc.algomasquetraducir.com/">
     <meta name="robots" content="index, follow">
@@ -14,7 +14,7 @@
     <meta property="og:site_name" content="AlgoLoc">
     <meta property="og:url" content="https://algoloc.algomasquetraducir.com/">
     <meta property="og:title" content="AlgoLoc: Free, open-source CAT tool in your browser">
-    <meta property="og:description" content="Translate 38 file formats locally in your browser with translation memory, glossaries, QA checks, Constructive Review, Screenshot LQA, and 100% local in-browser AI. Open source (GPL-3.0), no accounts, works offline.">
+    <meta property="og:description" content="Translate 38 file formats locally in your browser with multi-file projects, Live Preview, translation memory, glossaries, QA checks, Constructive Review, Screenshot LQA, and 100% local AI. Open source (GPL-3.0), no accounts, works offline.">
     <meta property="og:image" content="https://algoloc.algomasquetraducir.com/og-card.png">
     <meta property="og:image:secure_url" content="https://algoloc.algomasquetraducir.com/og-card.png">
     <meta property="og:image:type" content="image/png">
@@ -25,7 +25,7 @@
     <meta property="og:locale:alternate" content="es_ES">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="AlgoLoc: Free, open-source CAT tool in your browser">
-    <meta name="twitter:description" content="Translate 38 file formats locally in your browser with TM, glossaries, QA, Constructive Review, Screenshot LQA, and optional AI. Free and open source.">
+    <meta name="twitter:description" content="Translate 38 file formats locally in your browser with multi-file projects, Live Preview, TM, glossaries, QA, Constructive Review, Screenshot LQA, and 100% local AI. Free and open source.">
     <meta name="twitter:image" content="https://algoloc.algomasquetraducir.com/og-card.png">
     <meta name="twitter:image:alt" content="AlgoLoc browser CAT tool and Screenshot LQA workspace preview">
     <link rel="icon" type="image/svg+xml" href="./favicon.svg">
@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "3.0.0",
+      "softwareVersion": "3.0.1",
       "releaseNotes": "https://github.com/algomasquetraducir/algoloc/blob/main/CHANGELOG.md",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
@@ -47,14 +47,15 @@
         "price": "0",
         "priceCurrency": "USD"
       },
-      "description": "Free, open-source, local-first CAT tool in your browser for 38 file formats with translation memory, glossaries, QA checks, Constructive Review, visual Screenshot LQA, and 100% local in-browser AI.",
+      "description": "Free, open-source, local-first CAT tool in your browser for 38 file formats with multi-file projects, Live Preview, translation memory, glossaries, QA checks, Constructive Review, visual Screenshot LQA, and 100% local AI.",
       "featureList": [
         "38 translation and localization formats including DOCX, XLSX, PPTX, XLIFF, SDLXLIFF, PO, JSON, IDML, and EPUB",
+        "Zero-clutter multi-file projects with folder drop, cross-file search and replace, combined QA and statistics, .algoloc v4 bundles, and .zip export",
         "Local-first privacy with IndexedDB storage and standalone offline HTML download",
-        "Built-in translation memory (TMX), glossary (TBX/CSV), term extraction, project statistics, TM leverage analysis, character and line limits, and QA checks",
+        "Built-in translation memory (TMX), glossary (TBX/CSV), term extraction, project statistics, TM leverage analysis, character and line limits, QA checks, and pseudo-translation export",
         "100% local, offline Live Preview across all 38 formats with Target, Source, and side-by-side Both modes",
         "Constructive Review and Screenshot Review (LQA) with annotated HTML reports",
-        "100% local in-browser AI (WebGPU) and optional LM Studio integration"
+        "100% local in-browser AI (Gemma 4 via WebGPU) and optional LM Studio, Jan, and Ollama integration with local AI QA"
       ],
       "image": "https://algoloc.algomasquetraducir.com/og-card.png",
       "codeRepository": "https://github.com/algomasquetraducir/algoloc",
@@ -90,6 +91,9 @@
         animation: lv-spin 1s linear infinite;
       }
       @keyframes lv-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        #app-boot .app-boot-spinner { animation: none; }
+      }
     </style>
 </head>
 <body>
@@ -97,7 +101,7 @@
     <noscript>
         <main class="noscript-summary">
             <h1>AlgoLoc: Free, open-source CAT tool in your browser</h1>
-            <p>AlgoLoc is a free, open-source browser-based computer-assisted translation (CAT) tool for translators, teachers, and localization reviewers. Work locally across 38 file formats with translation memory (TMX), glossaries (TBX/CSV), QA checks, Constructive Review, Screenshot LQA, and 100% local in-browser AI.</p>
+            <p>AlgoLoc is a free, open-source browser-based computer-assisted translation (CAT) tool for translators, teachers, and localization reviewers. Work locally across 38 file formats with multi-file projects, Live Preview, translation memory (TMX), glossaries (TBX/CSV), QA checks, pseudo-translation export, Constructive Review, Screenshot LQA, and 100% local AI (Gemma 4, LM Studio, Jan, and Ollama).</p>
             <p>No installs, accounts, cookies, or tracking. <a href="https://github.com/algomasquetraducir/algoloc">View source on GitHub</a> or <a href="https://github.com/algomasquetraducir/algoloc/releases/latest">download the standalone offline HTML build</a>.</p>
         </main>
     </noscript>
@@ -163,11 +167,11 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v3.0.0</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v3.0.1</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
-                <div class="stats-group">
+                <div class="header-center-cluster">
                     <span class="stat-filename-wrap" id="stat-filename-wrap">
                         <span class="stat-filename" id="stat-filename">—</span>
                     </span>
@@ -175,26 +179,29 @@
                         <button type="button" class="stat-file-switcher" id="stat-file-switcher" aria-haspopup="dialog" aria-expanded="false" aria-controls="file-switcher-popover"></button>
                         <div class="file-switcher-popover is-hidden" id="file-switcher-popover" hidden role="dialog" data-i18n-aria-label="editor_file_switcher_heading"></div>
                     </div>
-                    <button type="button" class="stat-lang-pair is-hidden" id="stat-lang-pair" hidden data-i18n-aria-label="project_lang_pair_chip_aria"></button>
-                    <span class="stat-divider" aria-hidden="true">|</span>
-                    <button type="button" class="stats-trigger" id="stat-summary-trigger" data-i18n-aria-label="stats_open_aria">
-                        <span class="stat-item"><strong class="stat-value" id="stat-words">0 / 0</strong> <span data-i18n="editor_stat_words_unit">words</span></span>
-                        <span class="progress-wrapper" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="stat-progress-wrapper">
-                            <span class="progress-bar" id="stat-progress-bar"></span>
-                        </span>
-                        <span class="stat-percentage stat-value" id="stat-percentage">0%</span>
-                    </button>
+                    <button type="button" class="stat-lang-pair is-hidden" id="stat-lang-pair" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="project-lang-pair-popover" data-i18n-aria-label="project_lang_pair_chip_aria"></button>
                 </div>
+                <div class="header-telemetry-cluster">
+                    <div class="stats-group">
+                        <button type="button" class="stats-trigger" id="stat-summary-trigger" data-tooltip-wide data-i18n-aria-label="stats_open_aria">
+                            <span class="stat-item"><strong class="stat-value" id="stat-words">0 / 0</strong> <span data-i18n="editor_stat_words_unit">words</span></span>
+                            <span class="progress-wrapper" aria-hidden="true" id="stat-progress-wrapper">
+                                <span class="progress-bar" id="stat-progress-bar"></span>
+                            </span>
+                            <span class="stat-percentage stat-value" id="stat-percentage">0%</span>
+                        </button>
+                    </div>
 
-                <div class="autosave-badge is-saved" id="autosave-badge" aria-live="polite" data-i18n-aria-label="editor_autosave_saved" data-i18n-tooltip="editor_autosave_saved_hint">
-                    <span class="autosave-state autosave-state-saving is-hidden" aria-hidden="true">
-                        <svg class="autosave-spinner" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
-                        <span data-i18n="editor_autosave_saving">Saving…</span>
-                    </span>
-                    <span class="autosave-state autosave-state-saved">
-                        <span class="pulse-dot" aria-hidden="true"></span>
-                        <span data-i18n="editor_autosave_saved_short">Saved</span>
-                    </span>
+                    <div class="autosave-badge is-saved" id="autosave-badge" aria-live="polite" data-i18n-aria-label="editor_autosave_saved" data-i18n-tooltip="editor_autosave_saved_hint">
+                        <span class="autosave-state autosave-state-saving is-hidden" aria-hidden="true">
+                            <svg class="autosave-spinner" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+                            <span data-i18n="editor_autosave_saving">Saving…</span>
+                        </span>
+                        <span class="autosave-state autosave-state-saved">
+                            <span class="pulse-dot" aria-hidden="true"></span>
+                            <span data-i18n="editor_autosave_saved_short">Saved</span>
+                        </span>
+                    </div>
                 </div>
             </div>
         </header>
@@ -332,6 +339,13 @@
                         </div>
                         <aside id="drop-recents" class="drop-recents is-hidden" hidden></aside>
                     </div>
+                    <footer class="drop-mobile-footer">
+                        <button type="button" class="drop-mobile-footer-link" data-proxy-click="workspace-about-btn" data-i18n="workspace_about_btn">About</button>
+                        <span aria-hidden="true">·</span>
+                        <button type="button" class="drop-mobile-footer-link" data-proxy-click="workspace-changelog-btn" data-i18n="workspace_changelog_btn">Changelog</button>
+                        <span aria-hidden="true">·</span>
+                        <button type="button" class="drop-mobile-footer-link" data-proxy-click="workspace-version-btn" data-i18n="workspace_version">v3.0.1</button>
+                    </footer>
                 </div>
 
                 <div class="editor-header-area is-hidden" id="editor-header-area">
@@ -342,7 +356,7 @@
                                 <svg class="sr-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                                 <div class="sr-search-wrap">
                                     <input type="text" id="editor-search-input" data-i18n-placeholder="editor_sr_filter_placeholder" data-i18n-aria-label="editor_sr_search_aria_label" autocomplete="off">
-                                    <button type="button" class="btn-sr-clear is-hidden" id="editor-search-clear" data-i18n-tooltip="editor_sr_clear_filter">×</button>
+                                    <button type="button" class="btn-sr-clear is-hidden" id="editor-search-clear" data-i18n-tooltip="editor_sr_clear_filter" data-i18n-aria-label="editor_sr_clear_filter" aria-label="Clear filter">×</button>
                                 </div>
                                 <div class="sr-options">
                                     <label><input type="checkbox" id="editor-search-case"> <span data-i18n="editor_sr_match_case">Match case</span></label>
@@ -357,7 +371,7 @@
                             </div>
                             <div class="sr-row replace-row" id="replace-row">
                                 <svg class="sr-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path><polyline points="13 6 19 12 13 18"></polyline></svg>
-                                <input type="text" id="editor-replace-input" data-i18n-placeholder="editor_sr_replace_placeholder" autocomplete="off">
+                                <input type="text" id="editor-replace-input" data-i18n-placeholder="editor_sr_replace_placeholder" data-i18n-aria-label="editor_sr_replace_placeholder" autocomplete="off">
                                 <label class="sr-all-files-toggle is-hidden" id="editor-replace-all-files-wrap" hidden><input type="checkbox" id="editor-replace-all-files"> <span id="editor-replace-all-files-label"></span></label>
                                 <button type="button" class="sr-ai-regex-btn is-hidden" id="editor-sr-ai-regex-btn" data-i18n="editor_sr_ai_regex_btn" aria-expanded="false" aria-controls="sr-ai-regex-row" hidden>Regex with AI</button>
                                 <button type="button" class="btn-sr-action" id="editor-replace-in-view-btn" data-i18n="editor_sr_replace_btn" data-i18n-tooltip="editor_sr_replace_in_view_tooltip" disabled>Replace…</button>
@@ -814,7 +828,7 @@
         </div>
     </div>
 
-    <div id="messageBox" class="modal hidden">
+    <div id="messageBox" class="modal hidden" role="dialog" aria-modal="true" aria-describedby="messageText">
         <div class="modal-content message-modal-content">
             <div class="modal-header-row modal-header-row--compact">
                 <h2 id="messageTitle" class="message-modal-title" hidden></h2>
@@ -843,11 +857,11 @@
         </div>
     </div>
         
-        <div id="shortcutsModal" class="modal hidden">
+        <div id="shortcutsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
             <div class="modal-content shortcuts-modal-content">
                 <div class="shortcuts-modal-header">
                     <div class="shortcuts-modal-header-main">
-                        <h2 data-i18n="shortcuts_title">Keyboard shortcuts</h2>
+                        <h2 id="shortcutsModalTitle" data-i18n="shortcuts_title">Keyboard shortcuts</h2>
                         <span id="shortcutsUnsavedBadge" class="shortcuts-unsaved-badge is-hidden" role="status"></span>
                     </div>
                     <button type="button" id="shortcutsDismissBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
@@ -888,7 +902,7 @@
             </div>
         </div>
 
-        <div id="saveProjectModal" class="modal hidden">
+        <div id="saveProjectModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="saveProjectTitle">
             <div class="modal-content">
                 <div class="modal-header-row">
                     <h2 data-i18n="save_project_title" id="saveProjectTitle">Save project</h2>
@@ -905,7 +919,7 @@
             </div>
         </div>
 
-        <div id="charCountModal" class="modal hidden">
+        <div id="charCountModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="charCountTitle">
             <div class="modal-content char-count-modal-content">
                 <div class="char-count-header">
                     <h2 id="charCountTitle" data-i18n="count_characters_title">Count characters</h2>
@@ -936,10 +950,10 @@
             </div>
         </div>
 
-        <div id="aboutModal" class="modal hidden">
+        <div id="aboutModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
             <div class="modal-content about-modal-content">
                 <div class="about-modal-header">
-                    <h2 data-i18n="workspace_about_title">About AlgoLoc</h2>
+                    <h2 id="aboutModalTitle" data-i18n="workspace_about_title">About AlgoLoc</h2>
                     <button type="button" id="aboutCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
                 </div>
                 <div class="about-modal-body">
@@ -965,10 +979,10 @@
             </div>
         </div>
 
-        <div id="changelogModal" class="modal hidden">
+        <div id="changelogModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="changelogModalTitle">
             <div class="modal-content changelog-modal-content">
                 <div class="changelog-modal-header">
-                    <h2 data-i18n="changelog_title">Changelog</h2>
+                    <h2 id="changelogModalTitle" data-i18n="changelog_title">Changelog</h2>
                     <button type="button" id="changelogCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
                 </div>
                 <div class="changelog-modal-body">

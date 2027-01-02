@@ -5,7 +5,8 @@ import { getState } from '../core/state.js';
 import { t, tp } from '../core/i18n.js';
 import { splitFilePath, combineFileSummaries } from '../core/projectFileUtils.js';
 import { reorderProjectFile, removeProjectFile } from '../core/projectStore.js';
-import { switchProjectFile, confirmAsync } from '../core/fileManager.js';
+import { switchProjectFile, confirmAsync, showMessage } from '../core/fileManager.js';
+import { isCurrentAiJobLocked } from '../core/ai/aiJobLockStore.js';
 import { updateExportMenuState } from './export.js';
 
 let initialized = false;
@@ -122,8 +123,9 @@ function renderPopoverContents() {
 
     const list = document.createElement('ul');
     list.className = 'file-switcher-list';
-    list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', t('editor_file_switcher_heading'));
+
+    const jobLocked = isCurrentAiJobLocked();
 
     files.forEach((file, idx) => {
         const fid = Number(file.id);
@@ -134,13 +136,13 @@ function renderPopoverContents() {
 
         const item = document.createElement('li');
         item.className = isActive ? 'file-switcher-item is-active' : 'file-switcher-item';
-        item.setAttribute('role', 'option');
-        item.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        item.dataset.fileId = String(fid);
 
         const openBtn = document.createElement('button');
         openBtn.type = 'button';
         openBtn.className = 'file-switcher-open';
         openBtn.dataset.fileId = String(fid);
+        if (isActive) openBtn.setAttribute('aria-current', 'true');
 
         const nameLine = document.createElement('span');
         nameLine.className = 'file-switcher-name';
@@ -187,36 +189,55 @@ function renderPopoverContents() {
         const upBtn = document.createElement('button');
         upBtn.type = 'button';
         upBtn.className = 'file-switcher-action-btn';
+        upBtn.dataset.move = 'up';
+        upBtn.dataset.fileId = String(fid);
         upBtn.textContent = '↑';
-        upBtn.disabled = idx === 0;
+        upBtn.disabled = idx === 0 || jobLocked;
         upBtn.setAttribute('aria-label', t('editor_file_move_up', { name: base }));
         upBtn.addEventListener('click', async (event) => {
             event.stopPropagation();
-            if (idx === 0) return;
+            if (idx === 0 || isCurrentAiJobLocked()) return;
             await reorderProjectFile(projectId, fid, 'up');
             refreshFileSwitcher();
+            const movedItem = popover.querySelector(`.file-switcher-item[data-file-id="${fid}"]`);
+            const nextBtn = movedItem?.querySelector('.file-switcher-action-btn[data-move="up"]:not(:disabled)')
+                || movedItem?.querySelector('.file-switcher-action-btn[data-move="down"]:not(:disabled)')
+                || movedItem?.querySelector('.file-switcher-open');
+            nextBtn?.focus();
         });
 
         const downBtn = document.createElement('button');
         downBtn.type = 'button';
         downBtn.className = 'file-switcher-action-btn';
+        downBtn.dataset.move = 'down';
+        downBtn.dataset.fileId = String(fid);
         downBtn.textContent = '↓';
-        downBtn.disabled = idx === files.length - 1;
+        downBtn.disabled = idx === files.length - 1 || jobLocked;
         downBtn.setAttribute('aria-label', t('editor_file_move_down', { name: base }));
         downBtn.addEventListener('click', async (event) => {
             event.stopPropagation();
-            if (idx === files.length - 1) return;
+            if (idx === files.length - 1 || isCurrentAiJobLocked()) return;
             await reorderProjectFile(projectId, fid, 'down');
             refreshFileSwitcher();
+            const movedItem = popover.querySelector(`.file-switcher-item[data-file-id="${fid}"]`);
+            const nextBtn = movedItem?.querySelector('.file-switcher-action-btn[data-move="down"]:not(:disabled)')
+                || movedItem?.querySelector('.file-switcher-action-btn[data-move="up"]:not(:disabled)')
+                || movedItem?.querySelector('.file-switcher-open');
+            nextBtn?.focus();
         });
 
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
         removeBtn.className = 'file-switcher-action-btn file-switcher-remove-btn';
         removeBtn.textContent = '×';
+        removeBtn.disabled = jobLocked;
         removeBtn.setAttribute('aria-label', t('editor_file_remove', { name: base }));
         removeBtn.addEventListener('click', async (event) => {
             event.stopPropagation();
+            if (isCurrentAiJobLocked()) {
+                showMessage(t('editor_ai_job_lock_banner'));
+                return;
+            }
             closeFileSwitcher({ restoreFocus: false });
             const ok = await confirmAsync(t('editor_file_remove_confirm', { name: relPath }), {
                 primaryLabel: t('editor_file_remove_button'),
@@ -263,7 +284,13 @@ function positionFileSwitcherPopover() {
     if (!popover || !trigger || popover.hidden) return;
     const rect = trigger.getBoundingClientRect();
     const popWidth = Math.min(360, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(rect.left, window.innerWidth - popWidth - 12));
+    const centeredLeft = rect.left + rect.width / 2 - popWidth / 2;
+    const paneRight = document.getElementById('pane-right');
+    const paneRightLeft = paneRight && !paneRight.classList.contains('is-hidden')
+        ? paneRight.getBoundingClientRect().left
+        : window.innerWidth;
+    const maxLeft = Math.max(12, Math.min(window.innerWidth - popWidth - 12, paneRightLeft - popWidth - 8));
+    const left = Math.max(12, Math.min(centeredLeft, maxLeft));
     const top = Math.max(8, Math.round(rect.bottom + 6));
     popover.style.setProperty('--switcher-top', `${top}px`);
     popover.style.setProperty('--switcher-left', `${Math.round(left)}px`);

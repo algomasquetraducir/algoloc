@@ -10,7 +10,6 @@ import {
 import { saveUiLanguage } from '../core/localePrefs.js';
 import { getListPickerRoot, setListPickerOptions } from './listPicker.js';
 import { syncDocumentTitle } from './pageTitle.js';
-import { loadFile } from '../core/fileManager.js';
 import { renderTranslations } from './editor.js';
 
 /**
@@ -45,162 +44,9 @@ export function updateSaveButtonsState() {
 }
 
 /**
- * Updates the visual styling of top utility buttons (Terminology, TM, AI) if their sidebars are open.
- */
-export function updateUtilityButtonStates() {
-    const terminologySidebar = document.getElementById('terminologySidebar');
-    const tmSidebar = document.getElementById('translationMemorySidebar');
-    const aiSidebar = document.getElementById('aiSidebar');
-
-    const terminologyBtn = document.getElementById('terminologyBtn');
-    const tmBtn = document.getElementById('tmBtn');
-    const aiBtn = document.getElementById('aiBtn');
-
-    if (terminologyBtn && terminologySidebar) {
-        terminologyBtn.classList.toggle('utility-btn-active', terminologySidebar.classList.contains('show-sidebar'));
-    }
-    if (tmBtn && tmSidebar) {
-        tmBtn.classList.toggle('utility-btn-active', tmSidebar.classList.contains('show-sidebar'));
-    }
-    if (aiBtn && aiSidebar) {
-        aiBtn.classList.toggle('utility-btn-active', aiSidebar.classList.contains('show-sidebar'));
-    }
-}
-
-/**
- * Dynamically adjusts the main central column padding when sidebars are opened.
- */
-export function updateMainContentOffset() {
-    const terminologySidebar = document.getElementById('terminologySidebar');
-    const translationMemorySidebar = document.getElementById('translationMemorySidebar');
-    const aiSidebar = document.getElementById('aiSidebar');
-    const centralColumn = document.getElementById('central-column');
-    
-    if (!centralColumn) return;
-
-    const isTerminologyOpen = terminologySidebar && terminologySidebar.classList.contains('show-sidebar');
-    const isTranslationMemoryOpen = translationMemorySidebar && translationMemorySidebar.classList.contains('show-sidebar');
-    const isAiOpen = aiSidebar && aiSidebar.classList.contains('show-sidebar');
-                
-    centralColumn.classList.remove('left-sidebar-active', 'right-sidebar-active');
-
-    if (isTerminologyOpen) {
-        centralColumn.classList.add('left-sidebar-active');
-        document.documentElement.style.setProperty('--terminology-sidebar-width', terminologySidebar.offsetWidth + 'px');
-    }
-    if (isTranslationMemoryOpen || isAiOpen) {
-        centralColumn.classList.add('right-sidebar-active');
-        const width = isTranslationMemoryOpen ? translationMemorySidebar.offsetWidth : aiSidebar.offsetWidth;
-        document.documentElement.style.setProperty('--translation-memory-sidebar-width', width + 'px');
-    }
-}
-
-/**
- * Initializes generic drag and drop functionality for the main drop area.
- */
-export function initDragAndDrop() {
-    const dropArea = document.getElementById('dropArea');
-    const dropZoneVisual = document.getElementById('dropZoneVisual');
-    if (!dropArea) return;
-
-    dropArea.addEventListener('dragover', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        dropArea.classList.add('border-red-500');
-    });
-
-    dropArea.addEventListener('dragleave', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!dropArea.contains(event.relatedTarget)) {
-            dropArea.classList.remove('border-red-500');
-        }
-    });
-
-    if (dropZoneVisual) {
-        dropZoneVisual.addEventListener('click', () => {
-            document.getElementById('sourceFile')?.click();
-        });
-    }
-
-    dropArea.addEventListener('drop', async (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        dropArea.classList.remove('border-red-500');
-
-        const files = event.dataTransfer.files;
-        if (files.length > 0) {
-            await loadFile(files[0]);
-        }
-    });
-}
-
-/**
  * Makes modal windows draggable by their header.
  * @param {HTMLElement} modalElement 
  */
-/**
- * Initializes drag-to-resize for all sidebar panels using their .resizer handles.
- */
-export function initSidebarResizers() {
-    document.querySelectorAll('.terminology-sidebar, .translation-memory-sidebar, .ai-sidebar').forEach(sidebar => {
-        const isLeftSidebar = sidebar.classList.contains('terminology-sidebar');
-        const minWidth = 260;
-        const maxWidth = window.innerWidth * 0.8;
-
-        sidebar.querySelectorAll('.resizer').forEach(handle => {
-            handle.addEventListener('mousedown', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-
-                const startX = e.clientX;
-                const startY = e.clientY;
-                const startWidth = sidebar.offsetWidth;
-                const startHeight = sidebar.offsetHeight;
-                const cursor = getComputedStyle(handle).cursor;
-                const isHorizontal = cursor.includes('ew-resize') || cursor.includes('nesw') || cursor.includes('nwse');
-                const isVertical = cursor.includes('ns-resize') || cursor.includes('nesw') || cursor.includes('nwse');
-
-                function onMouseMove(ev) {
-                    const dx = ev.clientX - startX;
-                    const dy = ev.clientY - startY;
-
-                    if (isHorizontal) {
-                        let newWidth;
-                        if (isLeftSidebar) {
-                            // Left sidebar: drag right edge (dx adds to width)
-                            newWidth = Math.min(maxWidth, Math.max(minWidth, startWidth + dx));
-                        } else {
-                            // Right sidebar: drag left edge (-dx adds to width)
-                            newWidth = Math.min(maxWidth, Math.max(minWidth, startWidth - dx));
-                        }
-                        sidebar.style.width = newWidth + 'px';
-                    }
-
-                    if (isVertical) {
-                        const newHeight = Math.min(window.innerHeight * 0.9, Math.max(200, startHeight + dy));
-                        sidebar.style.height = newHeight + 'px';
-                    }
-
-                    updateMainContentOffset();
-                }
-
-                function onMouseUp() {
-                    document.removeEventListener('mousemove', onMouseMove);
-                    document.removeEventListener('mouseup', onMouseUp);
-                    document.body.style.cursor = '';
-                    document.body.style.userSelect = '';
-                }
-
-                document.body.style.cursor = cursor;
-                document.body.style.userSelect = 'none';
-                document.addEventListener('mousemove', onMouseMove);
-                document.addEventListener('mouseup', onMouseUp);
-            });
-        });
-    });
-}
-
 export function makeModalDraggable(modalElement) {
     if (!modalElement) return;
 
@@ -286,28 +132,6 @@ export function setLanguage(lang) {
     document.documentElement.lang = getResolvedLangCode(resolvedId);
 
     syncLanguagePickers(resolvedId);
-
-    const langEnBtn = document.getElementById('langEnBtn');
-    const langEsBtn = document.getElementById('langEsBtn');
-    
-    if (langEnBtn && langEsBtn) {
-        langEnBtn.classList.remove('active-lang');
-        langEsBtn.classList.remove('active-lang');
-        langEnBtn.style.backgroundColor = 'var(--color-medium-gray)';
-        langEnBtn.style.color = 'var(--color-dark)';
-        langEsBtn.style.backgroundColor = 'var(--color-medium-gray)';
-        langEsBtn.style.color = 'var(--color-dark)';
-
-        if (resolvedId === 'en') {
-            langEnBtn.classList.add('active-lang');
-            langEnBtn.style.backgroundColor = 'var(--color-dark)';
-            langEnBtn.style.color = 'var(--color-white)';
-        } else {
-            langEsBtn.classList.add('active-lang');
-            langEsBtn.style.backgroundColor = 'var(--color-dark)';
-            langEsBtn.style.color = 'var(--color-white)';
-        }
-    }
 
     updateUIStrings();
     syncDocumentTitle();

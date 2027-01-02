@@ -317,9 +317,6 @@ export async function deleteStoredProject(projectId) {
     const id = Number(projectId);
     if (!Number.isFinite(id)) return;
     const instance = getDb();
-    if (instance.shotPairs) {
-        await instance.shotPairs.where('projectId').equals(id).delete();
-    }
     const projectFiles = instance.projectFiles
         ? await instance.projectFiles.where('projectId').equals(id).toArray()
         : [];
@@ -334,10 +331,14 @@ export async function deleteStoredProject(projectId) {
         instance.tm,
         instance.glossary
     ];
+    if (instance.shotPairs) txTables.push(instance.shotPairs);
     if (instance.projectFiles) txTables.push(instance.projectFiles);
     if (instance.termHidden) txTables.push(instance.termHidden);
 
     await instance.transaction('rw', ...txTables, async () => {
+        if (instance.shotPairs) {
+            await instance.shotPairs.where('projectId').equals(id).delete();
+        }
         if (jobIds.length) {
             const items = await instance.aiJobItems.where('jobId').anyOf(jobIds).toArray();
             if (items.length) {
@@ -362,6 +363,24 @@ export async function deleteStoredProject(projectId) {
             localStorage.removeItem(`algoloc_preview_hidden_cols_${id}`);
             for (const file of projectFiles) {
                 localStorage.removeItem(`algoloc_preview_hidden_cols_${id}_${file.id}`);
+            }
+            const dlRaw = localStorage.getItem('algoloc_downloaded_projects');
+            if (dlRaw) {
+                const parsed = JSON.parse(dlRaw);
+                if (Array.isArray(parsed)) {
+                    const filtered = parsed.filter((x) => String(x) !== String(id));
+                    if (filtered.length !== parsed.length) {
+                        localStorage.setItem('algoloc_downloaded_projects', JSON.stringify(filtered));
+                    }
+                }
+            }
+            const revRaw = localStorage.getItem('algoloc_view_review_projects');
+            if (revRaw) {
+                const parsed = JSON.parse(revRaw);
+                if (parsed && typeof parsed === 'object' && String(id) in parsed) {
+                    delete parsed[String(id)];
+                    localStorage.setItem('algoloc_view_review_projects', JSON.stringify(parsed));
+                }
             }
         }
     } catch {
@@ -508,9 +527,7 @@ export async function persistNewMultiFileProject({
             lastModified: Date.now()
         });
     } catch (err) {
-        if (err?.name === 'AbortError' || signal?.aborted) {
-            await deleteStoredProject(projectId).catch(() => {});
-        }
+        await deleteStoredProject(projectId).catch(() => {});
         throw err;
     }
 
@@ -557,45 +574,57 @@ export async function appendFilesToProject(projectId, incomingFiles, options = {
     const addedFileIds = [];
     const addedFiles = [];
 
-    for (let idx = 0; idx < normalized.length; idx += 1) {
-        checkAbort();
-        const item = normalized[idx];
-        let blocksSnapshot = null;
-        try {
-            blocksSnapshot = cloneJsonValue(item.documentBlocks);
-        } catch {
-            blocksSnapshot = null;
-        }
+    try {
+        for (let idx = 0; idx < normalized.length; idx += 1) {
+            checkAbort();
+            const item = normalized[idx];
+            let blocksSnapshot = null;
+            try {
+                blocksSnapshot = cloneJsonValue(item.documentBlocks);
+            } catch {
+                blocksSnapshot = null;
+            }
 
-        const fileId = await instance.projectFiles.add({
-            projectId: id,
-            order: startOrder + idx,
-            fileName: item.fileName,
-            relativePath: item.relativePath,
-            format: item.format || '',
-            documentBlocks: Array.isArray(blocksSnapshot) ? blocksSnapshot : null,
-            formatState: item.formatState || null,
-            sourcePackage: item.sourcePackage || null,
-            lastModified: now
-        });
-        addedFileIds.push(fileId);
-        addedFiles.push({ id: fileId, fileName: item.fileName, relativePath: item.relativePath });
+            const fileId = await instance.projectFiles.add({
+                projectId: id,
+                order: startOrder + idx,
+                fileName: item.fileName,
+                relativePath: item.relativePath,
+                format: item.format || '',
+                documentBlocks: Array.isArray(blocksSnapshot) ? blocksSnapshot : null,
+                formatState: item.formatState || null,
+                sourcePackage: item.sourcePackage || null,
+                lastModified: now
+            });
+            addedFileIds.push(fileId);
+            addedFiles.push({ id: fileId, fileName: item.fileName, relativePath: item.relativePath });
 
-        const rows = flattenBlocksToSegments(item.documentBlocks, t).map((row) => ({
-            ...row,
-            projectId: id,
-            fileId
-        }));
-        if (rows.length > 0) {
-            for (let i = 0; i < rows.length; i += chunkSize) {
-                checkAbort();
-                await instance.segments.bulkAdd(rows.slice(i, i + chunkSize));
-                if (onProgress && rows.length > chunkSize) {
-                    onProgress({ phase: 'save', current: Math.min(i + chunkSize, rows.length), total: rows.length });
-                    await new Promise((resolve) => setTimeout(resolve, 0));
+            const rows = flattenBlocksToSegments(item.documentBlocks, t).map((row) => ({
+                ...row,
+                projectId: id,
+                fileId
+            }));
+            if (rows.length > 0) {
+                for (let i = 0; i < rows.length; i += chunkSize) {
+                    checkAbort();
+                    await instance.segments.bulkAdd(rows.slice(i, i + chunkSize));
+                    if (onProgress && rows.length > chunkSize) {
+                        onProgress({ phase: 'save', current: Math.min(i + chunkSize, rows.length), total: rows.length });
+                        await new Promise((resolve) => setTimeout(resolve, 0));
+                    }
                 }
             }
         }
+    } catch (err) {
+        if (addedFileIds.length > 0) {
+            await instance.transaction('rw', instance.projectFiles, instance.segments, async () => {
+                for (const addedId of addedFileIds) {
+                    await instance.segments.where('[projectId+fileId]').equals([id, addedId]).delete();
+                    await instance.projectFiles.delete(addedId);
+                }
+            }).catch(() => {});
+        }
+        throw err;
     }
 
     const allFiles = await fetchProjectFiles(id);
@@ -671,7 +700,7 @@ export async function removeProjectFile(projectId, fileId) {
         : (remaining.find((f) => Number(f.id) === Number(project?.activeFileId)) || remaining[0]);
 
     const instance = getDb();
-    await instance.transaction('rw', instance.projectFiles, instance.segments, instance.feedback, instance.projects, async () => {
+    await instance.transaction('rw', instance.projectFiles, instance.segments, instance.feedback, instance.aiJobItems, instance.projects, async () => {
         const segs = await instance.segments.where('[projectId+fileId]').equals([id, fid]).toArray();
         const segIds = segs.map((s) => s.id).filter((sId) => Number.isFinite(sId));
         if (segIds.length) {
@@ -680,6 +709,12 @@ export async function removeProjectFile(projectId, fileId) {
             const fbIdsToDelete = fbRows.filter((fb) => segSet.has(Number(fb.segmentId))).map((fb) => fb.id);
             if (fbIdsToDelete.length) {
                 await instance.feedback.bulkDelete(fbIdsToDelete);
+            }
+            const aiItemIdsToDelete = (await instance.aiJobItems.toArray())
+                .filter((item) => segSet.has(Number(item.segmentId)))
+                .map((item) => item.id);
+            if (aiItemIdsToDelete.length) {
+                await instance.aiJobItems.bulkDelete(aiItemIdsToDelete);
             }
             await instance.segments.bulkDelete(segIds);
         }
@@ -1214,6 +1249,19 @@ export async function listRecentProjects(max = MAX_RECENT_PROJECTS) {
             ]);
             fileCount = Math.max(1, files.length || fileCount || 1);
             progressPercent = segs.length > 0 ? computeSegmentStats(segs).percentage : 0;
+        } else if (row.format === 'screenshots') {
+            const pairCount = await instance.shotPairs.where('projectId').equals(row.id).count();
+            const cleared = Array.isArray(row.formatState?.cleared) ? row.formatState.cleared : [];
+            const marks = Array.isArray(row.formatState?.marks) ? row.formatState.marks : [];
+            const reviewed = new Set();
+            for (const idx of cleared) {
+                if (Number.isInteger(idx) && idx >= 0 && idx < pairCount) reviewed.add(idx);
+            }
+            for (const mark of marks) {
+                const idx = Number(mark?.pair);
+                if (Number.isInteger(idx) && idx >= 0 && idx < pairCount) reviewed.add(idx);
+            }
+            progressPercent = pairCount > 0 ? Math.round((reviewed.size / pairCount) * 100) : 0;
         }
         results.push({
             id: row.id,
