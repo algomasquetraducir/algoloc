@@ -1262,7 +1262,9 @@ export async function renderSegments() {
         if (isNewProject) resetSegmentAnnouncer();
         const segments = await fetchProjectSegments(currentProjectId);
         displaySegmentCounter = segments.length;
-        import('./qaPanel.js').then((module) => module.resetQaCache());
+        if (isNewProject) {
+            import('./qaPanel.js').then((module) => module.resetQaCache());
+        }
 
         const restoreSel = isNewProject
             ? null

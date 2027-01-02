@@ -90,10 +90,39 @@ export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = 
     /** @type {Array<{ segmentId: number, before: ReturnType<typeof captureSegmentUndoSnap>, after: ReturnType<typeof captureSegmentUndoSnap>, targetBox?: HTMLElement|null }>} */
     const undoRecords = [];
     let pushedUndo = false;
+    let autosaveStarted = false;
     let appliedCount = 0;
+
+    const activeFileId = Number(getState('currentFileId'));
+    let hasCrossFileItems = false;
+    /** @type {Set<number>} */
+    const touchedOtherFileIds = new Set();
 
     for (const item of list) {
         const segmentId = Number(item.segmentId);
+        const itemFileId = Number(item.fileId || activeFileId || 0);
+        const isActiveFile = !itemFileId || !activeFileId || itemFileId === activeFileId;
+
+        if (!isActiveFile) {
+            hasCrossFileItems = true;
+            touchedOtherFileIds.add(itemFileId);
+            const nextPlain = String(item.after ?? '');
+            const db = (await import('../core/db.js')).getDb();
+            const existingSeg = await db.segments.get(segmentId);
+            if (!existingSeg || nextPlain === String(existingSeg.target ?? '')) continue;
+            if (!autosaveStarted) {
+                showAutosaveSaving();
+                autosaveStarted = true;
+            }
+            const nextValidated = Boolean(existingSeg.validated) && nextPlain === String(existingSeg.target ?? '');
+            await updateSegmentTarget(segmentId, nextPlain, {
+                validated: nextValidated,
+                ...(markAsAiDraft ? { aiDraft: true, aiMeta: item.aiMeta ?? null } : {})
+            });
+            appliedCount += 1;
+            continue;
+        }
+
         const rec = getEditorSegmentById(segmentId);
         const row = container.querySelector(`.segment-row[data-segment-id="${segmentId}"]`);
         const mountedRow = row instanceof HTMLElement ? row : null;
@@ -108,8 +137,11 @@ export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = 
 
         if (!pushedUndo) {
             pushToUndoStack();
-            showAutosaveSaving();
             pushedUndo = true;
+        }
+        if (!autosaveStarted) {
+            showAutosaveSaving();
+            autosaveStarted = true;
         }
 
         const beforeSnap = rec
@@ -211,7 +243,14 @@ export async function applyBatchSegmentChanges(selectedItems, { markAsAiDraft = 
     }
 
     if (appliedCount > 0) {
-        rememberChangedRecords(undoRecords);
+        if (undoRecords.length > 0) {
+            rememberChangedRecords(undoRecords);
+        }
+        if (hasCrossFileItems && touchedOtherFileIds.size > 0) {
+            const projectId = Number(getState('currentProjectId'));
+            const { refreshProjectFilesState } = await import('../core/projectStore.js');
+            await refreshProjectFilesState(projectId);
+        }
         updateStatsDisplay();
         const { applyEditorFilters } = await import('./editorFilter.js');
         applyEditorFilters();
@@ -244,14 +283,23 @@ function renderRows() {
     const body = document.getElementById('batchPreviewBody');
     if (!body) return;
 
+    const hasFileGroups = new Set(
+        currentItems.map((item) => String(item.filePath || '')).filter(Boolean)
+    ).size > 1;
+    let lastFilePath = null;
+
     body.innerHTML = currentItems.map((item) => {
+        const groupHeader = hasFileGroups && item.filePath && item.filePath !== lastFilePath
+            ? `<tr class="batch-preview-group-row"><td colspan="4">${escapeHtml(item.filePath)}</td></tr>`
+            : '';
+        if (hasFileGroups && item.filePath) lastFilePath = item.filePath;
         const checked = selectedSegmentIds.has(Number(item.segmentId)) ? 'checked' : '';
         const { beforeHtml, afterHtml } = buildSplitWordDiffHtml(item.before, item.after);
         const validatedBadge = item.validated
             ? ` <span class="batch-preview-validated-pill">${escapeHtml(t('batch_preview_validated_badge'))}</span>`
             : '';
         const rowAria = escapeHtml(t('batch_preview_row_checkbox_aria', { id: item.displayId || item.segmentId }));
-        return `
+        return `${groupHeader}
           <tr data-segment-id="${item.segmentId}" class="${checked ? '' : 'is-unchecked'}">
             <td class="batch-preview-col-check">
               <input type="checkbox" data-batch-check="${item.segmentId}" aria-label="${rowAria}" ${checked}>

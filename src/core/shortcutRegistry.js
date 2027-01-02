@@ -15,6 +15,8 @@ export const defaultShortcutConfig = {
     validateAndNext: { ctrlKey: true, altKey: false, shiftKey: false, key: 'Enter' },
     nextSegment: { ctrlKey: true, altKey: false, shiftKey: true, key: 'ArrowDown' },
     prevSegment: { ctrlKey: true, altKey: false, shiftKey: true, key: 'ArrowUp' },
+    prevFile: { ctrlKey: false, altKey: true, shiftKey: true, key: 'ArrowUp' },
+    nextFile: { ctrlKey: false, altKey: true, shiftKey: true, key: 'ArrowDown' },
     focusTmGlossarySearch: { ctrlKey: true, altKey: false, shiftKey: true, key: 'T' },
     addGlossaryTerm: { ctrlKey: true, altKey: false, shiftKey: true, key: 'E' },
     insertTMMatch1: { ctrlKey: true, altKey: true, shiftKey: false, key: '1' },
@@ -42,6 +44,8 @@ export const defaultShortcutConfig = {
 export const shortcutRegistry = {
     nextSegment: { category: 'navigation', labelKey: 'shortcut_next', customizable: true },
     prevSegment: { category: 'navigation', labelKey: 'shortcut_prev', customizable: true },
+    prevFile: { category: 'navigation', labelKey: 'shortcut_prev_file', customizable: true },
+    nextFile: { category: 'navigation', labelKey: 'shortcut_next_file', customizable: true },
     validateAndNext: { category: 'validation', labelKey: 'shortcut_validate', customizable: true },
     copyOriginal: { category: 'segment', labelKey: 'shortcut_copyOriginal', customizable: true },
     propagateRepeats: { category: 'segment', labelKey: 'shortcut_propagateRepeats', customizable: true },

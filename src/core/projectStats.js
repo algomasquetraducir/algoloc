@@ -340,3 +340,219 @@ export function formatStatsCsv(analysis, options = {}) {
     rows.push([totalLabel, analysis.total.segments, analysis.total.words, analysis.total.chars, analysis.total.percent]);
     return rows.map((r) => r.map(escapeCsvCell).join(',')).join('\n') + '\n';
 }
+
+/**
+ * Analyzes multi-file project statistics: combined progress + cross-file repetition leverage
+ * (walking files in project order so duplicates across files count accurately as repetitions),
+ * plus individual per-file `ProjectStatsAnalysis` breakdowns.
+ *
+ * @param {{
+ *   files?: Array<{
+ *     id: number,
+ *     fileName: string,
+ *     relativePath?: string,
+ *     format?: string,
+ *     segments?: Array<object>,
+ *     documentBlocks?: Array<object>|null,
+ *     tagProfile?: import('./tags/tagProfiles.js').TagProfile
+ *   }>,
+ *   tmEntries?: Array<object>,
+ *   langPair?: { sourceLang: string, targetLang: string } | null
+ * }} params
+ * @returns {{
+ *   combined: ProjectStatsAnalysis,
+ *   perFile: Array<{ id: number, fileName: string, relativePath: string, format: string, analysis: ProjectStatsAnalysis }>
+ * }}
+ */
+export function analyzeMultiFileProjectStats({
+    files = [],
+    tmEntries = [],
+    langPair = null
+} = {}) {
+    const fileList = Array.isArray(files) ? files : [];
+    if (fileList.length === 0) {
+        const empty = analyzeProjectStats({ segments: [], tmEntries, langPair });
+        return { combined: empty, perFile: [] };
+    }
+
+    const matchingTm = (Array.isArray(tmEntries) ? tmEntries : []).filter((entry) => {
+        if (!entry || !String(entry.source ?? '').trim()) return false;
+        if (!langPair?.sourceLang || !langPair?.targetLang) return true;
+        return matchesLangPair(entry, langPair.sourceLang, langPair.targetLang);
+    });
+    const hasTm = matchingTm.length > 0;
+    /** @type {Map<string, Array<object>>} */
+    const exactMap = new Map();
+    for (const entry of matchingTm) {
+        const key = String(entry.source ?? '');
+        let bucket = exactMap.get(key);
+        if (!bucket) {
+            bucket = [];
+            exactMap.set(key, bucket);
+        }
+        bucket.push(entry);
+    }
+
+    const makeBuckets = () => ({
+        context_101: { segments: 0, words: 0, chars: 0 },
+        exact_100: { segments: 0, words: 0, chars: 0 },
+        fuzzy_95_99: { segments: 0, words: 0, chars: 0 },
+        fuzzy_85_94: { segments: 0, words: 0, chars: 0 },
+        fuzzy_75_84: { segments: 0, words: 0, chars: 0 },
+        repetitions: { segments: 0, words: 0, chars: 0 },
+        new: { segments: 0, words: 0, chars: 0 }
+    });
+
+    const combinedBuckets = makeBuckets();
+    const seenAcrossFiles = new Set();
+    let combTotalSegs = 0;
+    let combValidatedSegs = 0;
+    let combDraftSegs = 0;
+    let combEmptySegs = 0;
+    let combTotalWords = 0;
+    let combValidatedWords = 0;
+    let combTotalChars = 0;
+    let combValidatedChars = 0;
+
+    /** @type {Map<string, number>} */
+    const fuzzyCache = new Map();
+    const bestFuzzy = (source, tagProfile) => {
+        if (!hasTm) return 0;
+        const cacheKey = `${tagProfile?.id || 'default'}:${source}`;
+        const cached = fuzzyCache.get(cacheKey);
+        if (cached !== undefined) return cached;
+        const srcLen = source.length;
+        let best = 0;
+        for (const entry of matchingTm) {
+            const entrySrc = String(entry.source ?? '');
+            const entryLen = entrySrc.length;
+            if (!srcLen || !entryLen) continue;
+            if (Math.min(srcLen, entryLen) / Math.max(srcLen, entryLen) < FUZZY_MIN_LENGTH_RATIO) continue;
+            const score = Math.round(scoreTmMatch(entry, source, { tagProfile }));
+            if (score > best) {
+                best = score;
+                if (best >= 99) break;
+            }
+        }
+        fuzzyCache.set(cacheKey, best);
+        return best;
+    };
+
+    const perFile = [];
+    for (const file of fileList) {
+        const tagProfile = file.tagProfile || DEFAULT_TAG_PROFILE;
+        const segList = Array.isArray(file.segments) ? file.segments : [];
+        const fileAnalysis = analyzeProjectStats({
+            segments: segList,
+            documentBlocks: file.documentBlocks || null,
+            tmEntries,
+            langPair,
+            tagProfile
+        });
+
+        perFile.push({
+            id: Number(file.id),
+            fileName: file.fileName || 'untitled',
+            relativePath: file.relativePath || file.fileName || 'untitled',
+            format: file.format || '',
+            analysis: fileAnalysis
+        });
+
+        for (const seg of segList) {
+            const source = String(seg?.source ?? '');
+            const trimmed = source.trim();
+            const target = String(seg?.target ?? '');
+            const words = countWords(source);
+            const chars = stripMarkupForLimitCount(source, tagProfile).length;
+            const isValidated = Boolean(seg?.validated);
+
+            combTotalSegs += 1;
+            combTotalWords += words;
+            combTotalChars += chars;
+            if (isValidated) {
+                combValidatedSegs += 1;
+                combValidatedWords += words;
+                combValidatedChars += chars;
+            } else if (target.trim()) {
+                combDraftSegs += 1;
+            } else {
+                combEmptySegs += 1;
+            }
+
+            /** @type {LeverageBandKey} */
+            let band = 'new';
+            let exactBest = 0;
+            if (hasTm && trimmed) {
+                const exactCandidates = exactMap.get(source);
+                if (exactCandidates?.length) {
+                    const context = buildSegmentNeighbors(segList, seg.blockId, seg.sentenceIndex, file.documentBlocks || null);
+                    for (const entry of exactCandidates) {
+                        const score = Math.round(scoreTmMatch(entry, source, { tagProfile, context }));
+                        if (score > exactBest) exactBest = score;
+                        if (exactBest >= 101) break;
+                    }
+                }
+            }
+
+            if (exactBest >= 101) {
+                band = 'context_101';
+                if (trimmed) seenAcrossFiles.add(source);
+            } else if (exactBest >= 100) {
+                band = 'exact_100';
+                if (trimmed) seenAcrossFiles.add(source);
+            } else if (trimmed && seenAcrossFiles.has(source)) {
+                band = 'repetitions';
+            } else {
+                if (trimmed) seenAcrossFiles.add(source);
+                const fuzzy = Math.max(exactBest, trimmed ? bestFuzzy(source, tagProfile) : 0);
+                if (fuzzy >= 95) band = 'fuzzy_95_99';
+                else if (fuzzy >= 85) band = 'fuzzy_85_94';
+                else if (fuzzy >= 75) band = 'fuzzy_75_84';
+                else band = 'new';
+            }
+
+            combinedBuckets[band].segments += 1;
+            combinedBuckets[band].words += words;
+            combinedBuckets[band].chars += chars;
+        }
+    }
+
+    const shareBase = combTotalWords > 0 ? combTotalWords : combTotalSegs;
+    const rows = LEVERAGE_BAND_KEYS.map((key) => {
+        const b = combinedBuckets[key];
+        const part = combTotalWords > 0 ? b.words : b.segments;
+        return {
+            key,
+            segments: b.segments,
+            words: b.words,
+            chars: b.chars,
+            percent: sharePercent(part, shareBase)
+        };
+    });
+
+    const combined = {
+        progress: {
+            totalSegments: combTotalSegs,
+            validatedSegments: combValidatedSegs,
+            draftSegments: combDraftSegs,
+            emptySegments: combEmptySegs,
+            totalWords: combTotalWords,
+            validatedWords: combValidatedWords,
+            remainingWords: combTotalWords - combValidatedWords,
+            totalChars: combTotalChars,
+            validatedChars: combValidatedChars,
+            percentage: combTotalSegs > 0 ? Math.round((combValidatedSegs / combTotalSegs) * 100) : 0
+        },
+        hasTm,
+        tmEntryCount: matchingTm.length,
+        rows,
+        total: {
+            segments: combTotalSegs,
+            words: combTotalWords,
+            chars: combTotalChars,
+            percent: combTotalSegs > 0 ? 100 : 0
+        }
+    };
+
+    return { combined, perFile };
+}

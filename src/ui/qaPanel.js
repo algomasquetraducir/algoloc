@@ -24,9 +24,12 @@ import {
 } from '../core/qaPrefs.js';
 import {
     fetchProjectSegments,
+    fetchProjectFiles,
     getEntryIndexForBlockId,
     getProjectAiPreferences
 } from '../core/projectStore.js';
+import { getTagProfileForFormat } from '../core/tags/tagProfiles.js';
+import { switchProjectFile } from '../core/fileManager.js';
 import {
     fetchAllGlossaryEntries,
     filterGlossaryEntriesByLangPair,
@@ -72,6 +75,8 @@ import { applyBatchSegmentChanges } from './batchPreviewModal.js';
 let panelEventsBound = false;
 let qaRunning = false;
 let qaStale = false;
+/** @type {'file'|'all'} */
+let qaScope = 'file';
 
 // Opt-in Local AI Linguistic QA state
 let aiQaRunning = false;
@@ -197,8 +202,34 @@ function renderQaIdleState() {
     syncQaIssuesViewFilterOption(false);
 }
 
+function syncQaScopeBar() {
+    const bar = document.getElementById('qa-scope-bar');
+    if (!bar) return;
+    const files = getState('projectFiles') || [];
+    const isMulti = files.length >= 2;
+    bar.classList.toggle('is-hidden', !isMulti);
+    bar.hidden = !isMulti;
+    if (!isMulti && qaScope !== 'file') {
+        qaScope = 'file';
+    }
+    const curBtn = document.getElementById('qa-scope-current-btn');
+    const allBtn = document.getElementById('qa-scope-all-btn');
+    if (curBtn) {
+        const active = qaScope === 'file';
+        curBtn.classList.toggle('is-active', active);
+        curBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (allBtn) {
+        const active = qaScope === 'all';
+        allBtn.classList.toggle('is-active', active);
+        allBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        allBtn.textContent = t('editor_qa_scope_all', { count: files.length });
+    }
+}
+
 /** Renders the issue list from cached results. */
 function renderQaResults() {
+    syncQaScopeBar();
     const summaryEl = document.getElementById('qa-summary');
     const listEl = document.getElementById('qa-issue-list');
     if (!summaryEl || !listEl) {
@@ -227,8 +258,13 @@ function renderQaResults() {
         return;
     }
 
+    const fileCountInIssues = new Set(visibleIssues.map((i) => i.fileId).filter(Boolean)).size;
+    const summaryHtml = qaScope === 'all' && fileCountInIssues > 1
+        ? tp('editor_qa_issue_total_files', total, { count: total, files: fileCountInIssues })
+        : tp('editor_qa_issue_total', total);
+
     summaryEl.innerHTML = `
-      <p class="qa-summary-total">${escapeHtml(tp('editor_qa_issue_total', total))}</p>
+      <p class="qa-summary-total">${escapeHtml(summaryHtml)}</p>
       ${staleNote}
     `;
 
@@ -238,18 +274,23 @@ function renderQaResults() {
         grouped.get(issue.checkId).push(issue);
     });
 
+    const showFileTag = qaScope === 'all' && (getState('projectFiles') || []).length >= 2;
     listEl.innerHTML = [...grouped.entries()].map(([checkId, issues]) => `
       <section class="qa-issue-group" data-qa-check-id="${checkId}" aria-label="${escapeHtml(checkLabel(checkId))}">
         <h3 class="qa-issue-group-title">${escapeHtml(checkLabel(checkId))}: <span class="qa-issue-group-count">${issues.length}</span></h3>
         <ul class="qa-issue-group-list">
-          ${issues.map((issue) => `
+          ${issues.map((issue) => {
+            const filePrefix = showFileTag && issue.filePath ? `${issue.filePath} · ` : '';
+            const fileAttr = issue.fileId ? ` data-file-id="${issue.fileId}"` : '';
+            return `
             <li>
-              <button type="button" class="qa-issue-row" data-segment-id="${issue.segmentId}">
-                <span class="qa-issue-segment">${escapeHtml(segmentLabel(issue.segmentId))}</span>
+              <button type="button" class="qa-issue-row" data-segment-id="${issue.segmentId}"${fileAttr}>
+                <span class="qa-issue-segment">${escapeHtml(filePrefix + segmentLabel(issue.segmentId))}</span>
                 <span class="qa-issue-detail">${escapeHtml(formatQaIssueMessage(issue))}</span>
               </button>
             </li>
-          `).join('')}
+          `;
+          }).join('')}
         </ul>
       </section>
     `).join('');
@@ -663,28 +704,72 @@ export async function runQaChecksFull() {
     runBtn?.setAttribute('disabled', 'true');
 
     try {
-        const { currentProjectId } = getState();
+        const { currentProjectId, currentFileId } = getState();
         if (!currentProjectId) {
             clearQaState();
             renderQaResults();
             return [];
         }
 
-        const segments = await fetchProjectSegments(currentProjectId);
         const langPair = await resolveGlossaryLangPair();
         const glossaryEntries = filterGlossaryEntriesByLangPair(
             await fetchAllGlossaryEntries(),
             langPair
         );
+        const enabledChecks = loadQaPrefs();
 
-        const issues = runQaOnSegments(segments, {
-            tagProfile: getEditorTagProfile(),
-            glossaryEntries,
-            sourceLang: langPair.sourceLang,
-            enabledChecks: loadQaPrefs()
-        });
+        const files = await fetchProjectFiles(currentProjectId);
+        const runAll = qaScope === 'all' && files.length >= 2;
 
-        setQaRunResults(issues, segments);
+        if (!runAll) {
+            const segments = await fetchProjectSegments(currentProjectId, currentFileId ? { fileId: currentFileId } : {});
+            const issues = runQaOnSegments(segments, {
+                tagProfile: getEditorTagProfile(),
+                glossaryEntries,
+                sourceLang: langPair.sourceLang,
+                enabledChecks
+            }).map((issue) => ({
+                ...issue,
+                ...(currentFileId ? { fileId: Number(currentFileId) } : {})
+            }));
+            setQaRunResults(issues, segments, { scope: 'file' });
+            qaStale = false;
+            renderQaResults();
+            collapseQaChecksAfterRun();
+            if (document.getElementById('editor-view-filter')?.value === 'qa_issues') {
+                applyEditorFilters();
+            }
+            return issues;
+        }
+
+        const allIssues = [];
+        const allSegments = [];
+        const displayIndexById = new Map();
+
+        for (const file of files) {
+            const fileSegs = await fetchProjectSegments(currentProjectId, { fileId: file.id });
+            fileSegs.forEach((seg, idx) => {
+                allSegments.push(seg);
+                displayIndexById.set(Number(seg.id), idx + 1);
+            });
+            const filePath = file.relativePath || file.fileName || '';
+            const profile = getTagProfileForFormat(file.format);
+            const fileIssues = runQaOnSegments(fileSegs, {
+                tagProfile: profile,
+                glossaryEntries,
+                sourceLang: langPair.sourceLang,
+                enabledChecks
+            });
+            for (const issue of fileIssues) {
+                allIssues.push({
+                    ...issue,
+                    fileId: Number(file.id),
+                    filePath
+                });
+            }
+        }
+
+        setQaRunResults(allIssues, allSegments, { scope: 'all', displayIndexById });
         qaStale = false;
         renderQaResults();
         collapseQaChecksAfterRun();
@@ -692,7 +777,7 @@ export async function runQaChecksFull() {
         if (document.getElementById('editor-view-filter')?.value === 'qa_issues') {
             applyEditorFilters();
         }
-        return issues;
+        return allIssues;
     } finally {
         qaRunning = false;
         runBtn?.removeAttribute('disabled');
@@ -741,6 +826,14 @@ function saveQaChecksFromPanel() {
     renderCheckToggles();
     if (hasQaRun()) qaStale = true;
     renderQaResults();
+}
+
+/** Keeps cached `All files` QA results intact when switching files inside a project. */
+export function syncQaPanelForFileSwitch() {
+    syncQaScopeBar();
+    renderQaResults();
+    syncQaRowIndicators();
+    syncQaRunButtonState();
 }
 
 /** Clears cached QA and AI QA results (e.g. on new file load). */
@@ -881,11 +974,31 @@ export function initQaPanel() {
         saveQaChecksFromPanel();
     });
 
+    document.getElementById('qa-scope-current-btn')?.addEventListener('click', () => {
+        if (qaScope === 'file') return;
+        qaScope = 'file';
+        syncQaScopeBar();
+        if (hasQaRun()) void runQaChecksFull();
+    });
+
+    document.getElementById('qa-scope-all-btn')?.addEventListener('click', () => {
+        if (qaScope === 'all') return;
+        qaScope = 'all';
+        syncQaScopeBar();
+        if (hasQaRun()) void runQaChecksFull();
+    });
+
     document.getElementById('qa-issue-list')?.addEventListener('click', (event) => {
         const btn = event.target.closest?.('[data-segment-id]');
         if (!btn) return;
         const segmentId = Number(btn.getAttribute('data-segment-id'));
         if (!segmentId) return;
+        const fileId = Number(btn.getAttribute('data-file-id'));
+        const activeFileId = Number(getState('currentFileId'));
+        if (Number.isFinite(fileId) && fileId > 0 && fileId !== activeFileId) {
+            void switchProjectFile(fileId, { focusSegmentId: segmentId });
+            return;
+        }
         navigateToSegmentById(segmentId, { flash: true });
     });
 

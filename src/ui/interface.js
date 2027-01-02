@@ -347,6 +347,12 @@ export function setLanguage(lang) {
         });
     import('./projectRecents.js').then((mod) => mod.renderProjectRecents()).catch(() => {});
     import('./stats.js').then((mod) => mod.updateStatsDisplay()).catch(() => {});
+    import('./fileSwitcher.js').then((mod) => {
+        mod.refreshFileSwitcher?.();
+        mod.renderEndOfFileBar?.();
+    }).catch(() => {});
+    import('./export.js').then((mod) => mod.updateExportMenuState?.()).catch(() => {});
+    import('./editorFilter.js').then((mod) => mod.applyEditorFilters?.()).catch(() => {});
     import('./projectLangPairUi.js').then((mod) => mod.refreshDropLangAria()).catch(() => {});
     import('./resourceWindow.js').then((mod) => mod.refreshResourceWindowLanguage()).catch(() => {});
     document.dispatchEvent(new CustomEvent('algoloc-language-changed', { detail: { lang: resolvedId } }));

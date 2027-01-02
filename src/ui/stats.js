@@ -1,7 +1,8 @@
 // src/ui/stats.js
-import { getState } from '../core/state.js';
+import { getState, setState } from '../core/state.js';
 import { t, tp } from '../core/i18n.js';
 import { countWords } from '../core/utils/text.js';
+import { combineFileSummaries } from '../core/projectFileUtils.js';
 
 /**
  * Computes translation progress from document blocks.
@@ -118,8 +119,48 @@ function updateFilenameDisplay(el, filename) {
  * Reads directly from the Single Source of Truth (state.js).
  */
 export function updateStatsDisplay() {
-    const { documentBlocks, currentFileName } = getState();
-    const stats = calculateTranslationStats(documentBlocks);
+    const { documentBlocks, currentFileName, currentFileId, projectFiles } = getState();
+    const activeStats = calculateTranslationStats(documentBlocks);
+    let stats = activeStats;
+
+    if (Array.isArray(projectFiles) && projectFiles.length >= 2) {
+        const activeIdNum = Number(currentFileId);
+        let changed = false;
+        const updatedFiles = projectFiles.map((file) => {
+            if (Number(file.id) !== activeIdNum) return file;
+            if (
+                file.totalSegments !== activeStats.totalSegments ||
+                file.validatedSegments !== activeStats.translatedSegments ||
+                file.totalWords !== activeStats.totalWordsOriginal ||
+                file.validatedWords !== activeStats.totalWordsTranslated ||
+                file.percentage !== activeStats.percentage
+            ) {
+                changed = true;
+            }
+            return {
+                ...file,
+                totalSegments: activeStats.totalSegments,
+                validatedSegments: activeStats.translatedSegments,
+                totalWords: activeStats.totalWordsOriginal,
+                validatedWords: activeStats.totalWordsTranslated,
+                remainingWords: activeStats.remainingWords,
+                percentage: activeStats.percentage
+            };
+        });
+        if (changed) {
+            setState({ projectFiles: updatedFiles });
+        }
+        const combined = combineFileSummaries(updatedFiles);
+        stats = {
+            totalSegments: combined.totalSegments,
+            translatedSegments: combined.validatedSegments,
+            totalWordsOriginal: combined.totalWords,
+            totalWordsTranslated: combined.validatedWords,
+            remainingWords: combined.remainingWords,
+            percentage: combined.percentage
+        };
+    }
+
     const nf = getUiNumberFormatter();
 
     const statFilename = document.getElementById('stat-filename');
@@ -137,7 +178,15 @@ export function updateStatsDisplay() {
     setTextIfChanged(statWords, wordsText);
     setTextIfChanged(statPercentage, percentageText);
     if (statTrigger) {
-        if (stats.totalSegments > 0) {
+        const isMulti = Array.isArray(projectFiles) && projectFiles.length >= 2;
+        if (isMulti && stats.totalSegments > 0) {
+            statTrigger.setAttribute('data-tooltip', t('stats_open_tooltip_multifile', {
+                fileWords: formatStatPair(activeStats.totalWordsTranslated, activeStats.totalWordsOriginal, nf),
+                filePct: t('format_percent', { value: activeStats.percentage }),
+                projectWords: wordsText,
+                projectPct: percentageText
+            }));
+        } else if (stats.totalSegments > 0) {
             const wordsLeft = tp('stats_tooltip_words_left', stats.remainingWords, {
                 count: nf.format(stats.remainingWords)
             });
@@ -160,5 +209,6 @@ export function updateStatsDisplay() {
 
     void import('./projectLangPairUi.js').then((mod) => mod.refreshStatLangPairChip());
     import('./interface.js').then((module) => module.updateSaveButtonsState());
+    import('./fileSwitcher.js').then((module) => module.refreshFileSwitcher?.()).catch(() => {});
     import('./aiPanel.js').then((module) => module.syncAiBatchRewriteTrigger?.()).catch(() => {});
 }

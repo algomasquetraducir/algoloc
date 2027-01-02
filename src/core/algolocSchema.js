@@ -1,17 +1,46 @@
 // src/core/algolocSchema.js
-// .algoloc project.json schema version — shared by export + tests.
+// .algoloc project.json schema versions — shared by export + tests.
+// Reads both v3 (single-file legacy) and v4 (multi-file). Writes v3 for 1 file, v4 for 2+ files.
 
 import JSZip from 'jszip';
 
-/**
- * Current project schema. Older bundles (v1 / v2 / missing version) are not supported —
- * no migration path is required for this product stage.
- */
 export const ALGOLOC_VERSION = 3;
+export const ALGOLOC_VERSION_MULTI = 4;
+export const SUPPORTED_ALGOLOC_VERSIONS = [ALGOLOC_VERSION, ALGOLOC_VERSION_MULTI];
 
 /**
- * Verifies whether arbitrary ZIP bytes contain a genuine AlgoLoc project bundle
- * (root `project.json` matching `ALGOLOC_VERSION`, `project.format`, `segments[]`, and `documentBlocks[]`).
+ * Pure validation helper for parsed `project.json` objects (v3 single-file or v4 multi-file).
+ * @param {unknown} data
+ * @returns {boolean}
+ */
+export function isValidAlgolocSnapshot(data) {
+    if (!data || typeof data !== 'object') return false;
+    const version = Number(data.version);
+    if (!data.project || typeof data.project !== 'object') return false;
+
+    if (version === ALGOLOC_VERSION) {
+        if (typeof data.project.format !== 'string') return false;
+        if (!Array.isArray(data.segments) || !Array.isArray(data.documentBlocks)) return false;
+        return true;
+    }
+
+    if (version === ALGOLOC_VERSION_MULTI) {
+        if (!Array.isArray(data.files) || data.files.length === 0) return false;
+        return data.files.every((file) => (
+            file
+            && typeof file === 'object'
+            && typeof file.format === 'string'
+            && typeof file.fileName === 'string'
+            && Array.isArray(file.segments)
+            && Array.isArray(file.documentBlocks)
+        ));
+    }
+
+    return false;
+}
+
+/**
+ * Verifies whether arbitrary ZIP bytes contain a genuine AlgoLoc project bundle (v3 or v4).
  * Used so `.zip` bundles re-exported by external tools (which strip `.algoloc`) open safely
  * while unrelated `.zip` archives are cleanly rejected.
  * @param {ArrayBuffer|Uint8Array} bytes
@@ -25,12 +54,7 @@ export async function isValidAlgolocZipBytes(bytes) {
         if (!entry) return false;
         const raw = await entry.async('string');
         const data = JSON.parse(raw);
-        if (!data || typeof data !== 'object') return false;
-        if (Number(data.version) !== ALGOLOC_VERSION) return false;
-        if (!data.project || typeof data.project !== 'object') return false;
-        if (typeof data.project.format !== 'string') return false;
-        if (!Array.isArray(data.segments) || !Array.isArray(data.documentBlocks)) return false;
-        return true;
+        return isValidAlgolocSnapshot(data);
     } catch {
         return false;
     }

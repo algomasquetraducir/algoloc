@@ -158,12 +158,14 @@ function assignColumnRole(mapping, colIndex, nextRole) {
  *   sheets?: Array<{ name: string, rows: string[][], hidden?: boolean, hiddenCols?: number[] }>,
  *   sourceLang?: string,
  *   targetLang?: string,
- *   hiddenCols?: number[]
+ *   hiddenCols?: number[],
+ *   fileName?: string
  * }} [options]
  * @returns {Promise<{ sourceCol: number, targetCol: number, keyCol: number, maxCharsCol: number, maxLinesCol: number, contextCol: number, headerRow: boolean, includeHiddenSheets: boolean } | null>}
  */
 export function askSpreadsheetColumns(rows, options = {}) {
     const modal = document.getElementById('sheetColumnModal');
+    const titleEl = document.getElementById('sheetColumnTitle');
     const barEl = document.getElementById('sheetColumnBar');
     const sheetSwitchWrap = document.getElementById('sheetColumnSheetSwitchWrap');
     const sheetSwitchHost = document.getElementById('sheetColumnPreviewSheet');
@@ -472,6 +474,13 @@ export function askSpreadsheetColumns(rows, options = {}) {
 
     syncSheetDropdown();
 
+    const originalTitleText = titleEl?.textContent || '';
+    if (titleEl) {
+        titleEl.textContent = options.fileName
+            ? `${t('sheet_column_title')} · ${options.fileName}`
+            : t('sheet_column_title');
+    }
+
     return new Promise((resolve) => {
         const finish = (value) => {
             closeOpenRolePickers();
@@ -481,6 +490,7 @@ export function askSpreadsheetColumns(rows, options = {}) {
             cancelBtn.removeEventListener('click', onCancel);
             closeBtn?.removeEventListener('click', onCancel);
             document.removeEventListener('keydown', onKey);
+            if (titleEl) titleEl.textContent = originalTitleText || t('sheet_column_title');
             modal.classList.add('hidden');
             resolve(value);
         };

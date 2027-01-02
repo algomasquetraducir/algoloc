@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "2.10.0",
+      "softwareVersion": "3.0.0",
       "releaseNotes": "https://github.com/algomasquetraducir/algoloc/blob/main/CHANGELOG.md",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
@@ -121,7 +121,10 @@
                         <button type="button" class="menu-btn" id="editor-file-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="editor-file-menu" data-i18n="editor_file_menu">File</button>
                         <div class="dropdown-content" id="editor-file-menu" role="menu" aria-labelledby="editor-file-menu-btn">
                             <button type="button" class="menu-item" id="editor-load-file-btn" role="menuitem" tabindex="-1" data-i18n="editor_load_file">Open file</button>
+                            <button type="button" class="menu-item menu-item-disabled is-hidden" id="editor-add-files-btn" role="menuitem" tabindex="-1" aria-disabled="true" hidden data-i18n="editor_add_files_to_project">Add files to project…</button>
+                            <div class="dropdown-divider" role="separator"></div>
                             <button type="button" class="menu-item menu-item-disabled" id="editor-export-file-btn" role="menuitem" tabindex="-1" aria-disabled="true" data-i18n="editor_export_final_file">Export final file</button>
+                            <button type="button" class="menu-item menu-item-disabled is-hidden" id="editor-export-all-btn" role="menuitem" tabindex="-1" aria-disabled="true" hidden data-i18n="editor_export_all_files_zip">Export all files (.zip)</button>
                             <div class="dropdown-divider" role="separator"></div>
                             <button type="button" class="menu-item menu-item-disabled" id="editor-load-project-btn" role="menuitem" tabindex="-1" aria-disabled="true" data-i18n="editor_load_algoloc_project">Open AlgoLoc project</button>
                             <button type="button" class="menu-item menu-item-disabled" id="editor-save-project-btn" role="menuitem" tabindex="-1" aria-disabled="true" data-i18n="editor_save_algoloc_project">Save AlgoLoc project</button>
@@ -160,7 +163,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.10.0</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v3.0.0</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -168,6 +171,10 @@
                     <span class="stat-filename-wrap" id="stat-filename-wrap">
                         <span class="stat-filename" id="stat-filename">—</span>
                     </span>
+                    <div class="stat-file-switcher-wrap is-hidden" id="stat-file-switcher-wrap" hidden>
+                        <button type="button" class="stat-file-switcher" id="stat-file-switcher" aria-haspopup="dialog" aria-expanded="false" aria-controls="file-switcher-popover"></button>
+                        <div class="file-switcher-popover is-hidden" id="file-switcher-popover" hidden role="dialog" data-i18n-aria-label="editor_file_switcher_heading"></div>
+                    </div>
                     <button type="button" class="stat-lang-pair is-hidden" id="stat-lang-pair" hidden data-i18n-aria-label="project_lang_pair_chip_aria"></button>
                     <span class="stat-divider" aria-hidden="true">|</span>
                     <button type="button" class="stats-trigger" id="stat-summary-trigger" data-i18n-aria-label="stats_open_aria">
@@ -179,14 +186,14 @@
                     </button>
                 </div>
 
-                <div class="autosave-badge is-saved" id="autosave-badge" aria-live="polite" data-i18n-tooltip="editor_autosave_saved_hint">
+                <div class="autosave-badge is-saved" id="autosave-badge" aria-live="polite" data-i18n-aria-label="editor_autosave_saved" data-i18n-tooltip="editor_autosave_saved_hint">
                     <span class="autosave-state autosave-state-saving is-hidden" aria-hidden="true">
                         <svg class="autosave-spinner" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
                         <span data-i18n="editor_autosave_saving">Saving…</span>
                     </span>
                     <span class="autosave-state autosave-state-saved">
                         <span class="pulse-dot" aria-hidden="true"></span>
-                        <span data-i18n="editor_autosave_saved">Saved in this browser</span>
+                        <span data-i18n="editor_autosave_saved_short">Saved</span>
                     </span>
                 </div>
             </div>
@@ -195,128 +202,136 @@
         <main class="workspace">
             <div class="pane-left" id="pane-left">
                 <div class="drop-zone-container" id="drop-zone-container">
-                    <div class="drop-lang-preflight" id="drop-lang-preflight">
-                        <p class="drop-lang-label" data-i18n="project_lang_preflight_label">Your language combination:</p>
-                        <div class="drop-lang-row" id="drop-lang-row">
-                            <div id="drop-src-lang"></div>
-                            <span class="drop-lang-arrow" aria-hidden="true">→</span>
-                            <div id="drop-tgt-lang"></div>
+                    <div class="drop-desk-header">
+                        <h2 class="drop-desk-headline" id="drop-zone-headline" data-i18n="editor_drop_headline_files">Ready to translate.</h2>
+                        <div class="drop-mode-tabs" role="tablist" data-i18n-aria-label="editor_drop_tabs_aria">
+                            <button type="button" class="drop-mode-tab is-active" role="tab" id="drop-tab-files" data-drop-mode-tab="files" aria-selected="true" aria-controls="drop-mode-files" tabindex="0" data-i18n="editor_drop_tab_files">Translate files</button>
+                            <button type="button" class="drop-mode-tab" role="tab" id="drop-tab-lqa" data-drop-mode-tab="lqa" aria-selected="false" aria-controls="drop-mode-lqa" tabindex="-1" data-i18n="editor_drop_tab_lqa">Screenshot LQA</button>
                         </div>
                     </div>
                     <p id="drop-zone-live" class="visually-hidden" aria-live="polite"></p>
-                    <div id="drop-recents" class="drop-recents is-hidden" hidden></div>
-                    <div class="drop-zone welcome-drop" id="main-drop-zone" data-drop-mode="files">
-                        <div class="drop-mode-pane" id="drop-mode-files">
-                            <div class="drop-zone-hero" id="drop-zone-hero" role="button" tabindex="0">
-                                <div class="drop-icon-slot" aria-hidden="true">
-                                    <svg class="drop-icon-svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                                        <polyline points="17 8 12 3 7 8"/>
-                                        <line x1="12" y1="3" x2="12" y2="15"/>
-                                    </svg>
-                                </div>
-                                <div class="drop-zone-hero-fallback">
-                                    <h2 class="drop-title" data-i18n="editor_drop_title">Drop a file here, or click to choose one.</h2>
-                                    <p class="drop-desc" data-i18n="editor_drop_desc">Your files stay on this computer.</p>
+                    <div class="drop-adaptive-grid" id="drop-adaptive-grid">
+                        <div class="drop-desk-main">
+                            <div class="drop-lang-preflight" id="drop-lang-preflight">
+                                <p class="drop-lang-label" data-i18n="project_lang_preflight_label">Your language combination:</p>
+                                <div class="drop-lang-row" id="drop-lang-row">
+                                    <div id="drop-src-lang"></div>
+                                    <span class="drop-lang-arrow" aria-hidden="true">→</span>
+                                    <div id="drop-tgt-lang"></div>
                                 </div>
                             </div>
-                            <div class="drop-example-slot" id="drop-example-slot">
-                                <p class="drop-example-invite" id="drop-example-invite" data-i18n="editor_example_invite">You can try this example:</p>
-                                <button type="button" class="drop-example" id="drop-sample-link" data-i18n="editor_example_name">AlgoLoc mini-tour (HTML)</button>
-                            </div>
-                        <div class="format-block">
-                        <p class="format-rows-heading" id="drop-supported-heading" data-i18n="editor_drop_supported_heading">Supported files</p>
-                        <div class="format-groups" role="group" aria-labelledby="drop-supported-heading">
-                            <div class="format-chip" data-format-chip="documents">
-                                <button type="button" class="format-group" data-i18n="editor_format_documents" aria-expanded="false" aria-controls="format-note-documents">Documents</button>
-                                <div class="format-note" id="format-note-documents" hidden>
-                                    <p data-i18n="format_group_documents_tip">.docx, .xlsx, .pptx, .odt, .ods, .odp, .csv, .tsv, .txt, .md, .epub</p>
-                                    <div class="format-note-samples">
-                                        <button type="button" class="format-note-sample" data-format-sample="documents" data-i18n="editor_format_sample_docx" data-i18n-aria-label="editor_format_sample_docx">Open a sample .docx</button>
-                                        <button type="button" class="format-note-sample" data-format-sample="spreadsheet" data-i18n="editor_format_sample_xlsx" data-i18n-aria-label="editor_format_sample_xlsx">Open a game .xlsx (multi-column)</button>
+                            <div class="drop-zone welcome-drop" id="main-drop-zone" data-drop-mode="files">
+                                <div class="drop-mode-pane" id="drop-mode-files" role="tabpanel" aria-labelledby="drop-tab-files">
+                                    <div class="drop-zone-hero" id="drop-zone-hero" role="button" tabindex="0">
+                                        <div class="drop-icon-slot" aria-hidden="true">
+                                            <svg class="drop-icon-svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                                <polyline points="14 2 14 8 20 8"/>
+                                                <line x1="12" y1="18" x2="12" y2="12"/>
+                                                <polyline points="9.5 14.5 12 12 14.5 14.5"/>
+                                            </svg>
+                                        </div>
+                                        <div class="drop-zone-hero-fallback">
+                                            <h3 class="drop-title" data-i18n="editor_drop_title">Drop files or a folder here, or click to choose.</h3>
+                                            <p class="drop-desc" data-i18n="editor_drop_desc">Your files stay on this computer.</p>
+                                        </div>
+                                    </div>
+                                    <div class="drop-example-slot" id="drop-example-slot">
+                                        <p class="drop-example-invite" id="drop-example-invite" data-i18n="editor_example_invite">You can try this example:</p>
+                                        <button type="button" class="drop-example" id="drop-sample-link" data-i18n="editor_example_name">AlgoLoc mini-tour (HTML)</button>
+                                    </div>
+                                    <div class="format-block">
+                                        <p class="format-rows-heading" id="drop-supported-heading" data-i18n="editor_drop_supported_heading">Supported files</p>
+                                        <div class="format-groups" role="group" aria-labelledby="drop-supported-heading">
+                                            <div class="format-chip" data-format-chip="documents">
+                                                <button type="button" class="format-group" data-i18n="editor_format_documents" aria-expanded="false" aria-controls="format-note-documents">Documents</button>
+                                                <div class="format-note" id="format-note-documents" hidden>
+                                                    <p data-i18n="format_group_documents_tip">.docx, .xlsx, .pptx, .odt, .ods, .odp, .csv, .tsv, .txt, .md, .epub</p>
+                                                    <div class="format-note-samples">
+                                                        <button type="button" class="format-note-sample" data-format-sample="documents" data-i18n="editor_format_sample_docx" data-i18n-aria-label="editor_format_sample_docx">Open a sample .docx</button>
+                                                        <button type="button" class="format-note-sample" data-format-sample="spreadsheet" data-i18n="editor_format_sample_xlsx" data-i18n-aria-label="editor_format_sample_xlsx">Open a game .xlsx (multi-column)</button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="format-chip" data-format-chip="apps">
+                                                <button type="button" class="format-group" data-i18n="editor_format_software" aria-expanded="false" aria-controls="format-note-apps">Web, apps and code</button>
+                                                <div class="format-note" id="format-note-apps" hidden>
+                                                    <p data-i18n="format_group_apps_tip">.html, .po, .mo, .json, .properties, .resx, .wxl, .arb, .ts, .xml, .xcstrings, .strings, .yml, .ini, .lng, .toml, .ftl, .dita, .ditamap</p>
+                                                    <button type="button" class="format-note-sample" data-format-sample="apps" data-i18n="editor_format_sample_po" data-i18n-aria-label="editor_format_sample_po">Open a sample .po</button>
+                                                </div>
+                                            </div>
+                                            <div class="format-chip" data-format-chip="cat">
+                                                <button type="button" class="format-group" data-i18n="editor_format_translation_files" aria-expanded="false" aria-controls="format-note-cat">CAT and bilingual</button>
+                                                <div class="format-note" id="format-note-cat" hidden>
+                                                    <p data-i18n="format_group_cat_tip">.xlf, .xliff, .sdlxliff, .mxliff, .mqxliff, .mqxlz</p>
+                                                    <button type="button" class="format-note-sample" data-format-sample="cat" data-i18n="editor_format_sample_xliff" data-i18n-aria-label="editor_format_sample_xliff">Open a sample .xliff</button>
+                                                </div>
+                                            </div>
+                                            <div class="format-chip" data-format-chip="dtp">
+                                                <button type="button" class="format-group" data-i18n="editor_format_dtp" aria-expanded="false" aria-controls="format-note-dtp">DTP</button>
+                                                <div class="format-note" id="format-note-dtp" hidden>
+                                                    <p data-i18n="format_group_dtp_tip">.idml</p>
+                                                    <button type="button" class="format-note-sample" data-format-sample="dtp" data-i18n="editor_format_sample_idml" data-i18n-aria-label="editor_format_sample_idml">Open a sample .idml</button>
+                                                </div>
+                                            </div>
+                                            <div class="format-chip" data-format-chip="memories">
+                                                <button type="button" class="format-group" data-i18n="editor_format_memories" aria-expanded="false" aria-controls="format-note-memories">Memories</button>
+                                                <div class="format-note" id="format-note-memories" hidden>
+                                                    <p data-i18n="format_group_memories_tip">.tmx</p>
+                                                    <button type="button" class="format-note-sample" data-format-sample="memories" data-i18n="editor_format_sample_tmx" data-i18n-aria-label="editor_format_sample_tmx">Open a sample .tmx</button>
+                                                </div>
+                                            </div>
+                                            <div class="format-chip" data-format-chip="glossaries">
+                                                <button type="button" class="format-group" data-i18n="editor_format_glossaries" aria-expanded="false" aria-controls="format-note-glossaries">Glossaries</button>
+                                                <div class="format-note" id="format-note-glossaries" hidden>
+                                                    <p data-i18n="format_group_glossaries_tip">.tbx</p>
+                                                    <button type="button" class="format-note-sample" data-format-sample="glossaries" data-i18n="editor_format_sample_tbx" data-i18n-aria-label="editor_format_sample_tbx">Open a sample .tbx</button>
+                                                </div>
+                                            </div>
+                                            <div class="format-chip" data-format-chip="project">
+                                                <button type="button" class="format-group" data-i18n="editor_format_project" aria-expanded="false" aria-controls="format-note-project">AlgoLoc project</button>
+                                                <div class="format-note" id="format-note-project" hidden>
+                                                    <p data-i18n="format_group_project_tip">.algoloc</p>
+                                                    <button type="button" class="format-note-sample" data-format-sample="project" data-i18n="editor_format_sample_algoloc" data-i18n-aria-label="editor_format_sample_algoloc">Open the guided .algoloc tour</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="drop-mode-pane" id="drop-mode-lqa" role="tabpanel" aria-labelledby="drop-tab-lqa" hidden>
+                                    <div class="drop-zone-hero" id="drop-lqa-hero" role="button" tabindex="0">
+                                        <div class="drop-icon-slot" aria-hidden="true">
+                                            <svg class="drop-icon-svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                                                <rect x="3" y="4" width="18" height="16" rx="2"/>
+                                                <circle cx="9" cy="10" r="1.5"/>
+                                                <path d="M21 16l-5-5L5 20"/>
+                                            </svg>
+                                        </div>
+                                        <div class="drop-zone-hero-fallback">
+                                            <h3 class="drop-title" data-i18n="editor_drop_lqa_title">Drop screenshots or a folder here, or click to choose files.</h3>
+                                            <p class="drop-desc" data-i18n="editor_drop_lqa_desc">Compare original and translated screens side by side, pin issues, and export a report. Your files stay on this computer.</p>
+                                        </div>
+                                    </div>
+                                    <div class="drop-example-slot" id="drop-lqa-example-slot">
+                                        <p class="drop-example-invite" data-i18n="editor_example_invite">You can try this example:</p>
+                                        <button type="button" class="drop-example" id="drop-lqa-sample" data-format-sample="screenshots" data-i18n="shot_example">Sample screenshots</button>
+                                    </div>
+                                    <div class="drop-lqa-pairing">
+                                        <button type="button" class="drop-lqa-pairing-hint" id="drop-lqa-pairing-tip" data-i18n-tooltip="editor_drop_lqa_pairing_tip" data-i18n-aria-label="editor_drop_lqa_pairing_toggle" data-tooltip-wide>
+                                            <svg class="drop-lqa-pairing-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="12" cy="12" r="9"/>
+                                                <line x1="12" y1="11" x2="12" y2="16"/>
+                                                <circle cx="12" cy="8" r="0.75" fill="currentColor" stroke="none"/>
+                                            </svg>
+                                            <span data-i18n="editor_drop_lqa_pairing_toggle">How screenshots are paired</span>
+                                        </button>
                                     </div>
                                 </div>
                             </div>
-                            <div class="format-chip" data-format-chip="apps">
-                                <button type="button" class="format-group" data-i18n="editor_format_software" aria-expanded="false" aria-controls="format-note-apps">Web, apps and code</button>
-                                <div class="format-note" id="format-note-apps" hidden>
-                                    <p data-i18n="format_group_apps_tip">.html, .po, .mo, .json, .properties, .resx, .wxl, .arb, .ts, .xml, .xcstrings, .strings, .yml, .ini, .lng, .toml, .ftl, .dita, .ditamap</p>
-                                    <button type="button" class="format-note-sample" data-format-sample="apps" data-i18n="editor_format_sample_po" data-i18n-aria-label="editor_format_sample_po">Open a sample .po</button>
-                                </div>
-                            </div>
-                            <div class="format-chip" data-format-chip="cat">
-                                <button type="button" class="format-group" data-i18n="editor_format_translation_files" aria-expanded="false" aria-controls="format-note-cat">CAT and bilingual</button>
-                                <div class="format-note" id="format-note-cat" hidden>
-                                    <p data-i18n="format_group_cat_tip">.xlf, .xliff, .sdlxliff, .mxliff, .mqxliff, .mqxlz</p>
-                                    <button type="button" class="format-note-sample" data-format-sample="cat" data-i18n="editor_format_sample_xliff" data-i18n-aria-label="editor_format_sample_xliff">Open a sample .xliff</button>
-                                </div>
-                            </div>
-                            <div class="format-chip" data-format-chip="dtp">
-                                <button type="button" class="format-group" data-i18n="editor_format_dtp" aria-expanded="false" aria-controls="format-note-dtp">DTP</button>
-                                <div class="format-note" id="format-note-dtp" hidden>
-                                    <p data-i18n="format_group_dtp_tip">.idml</p>
-                                    <button type="button" class="format-note-sample" data-format-sample="dtp" data-i18n="editor_format_sample_idml" data-i18n-aria-label="editor_format_sample_idml">Open a sample .idml</button>
-                                </div>
-                            </div>
-                            <div class="format-chip" data-format-chip="memories">
-                                <button type="button" class="format-group" data-i18n="editor_format_memories" aria-expanded="false" aria-controls="format-note-memories">Memories</button>
-                                <div class="format-note" id="format-note-memories" hidden>
-                                    <p data-i18n="format_group_memories_tip">.tmx</p>
-                                    <button type="button" class="format-note-sample" data-format-sample="memories" data-i18n="editor_format_sample_tmx" data-i18n-aria-label="editor_format_sample_tmx">Open a sample .tmx</button>
-                                </div>
-                            </div>
-                            <div class="format-chip" data-format-chip="glossaries">
-                                <button type="button" class="format-group" data-i18n="editor_format_glossaries" aria-expanded="false" aria-controls="format-note-glossaries">Glossaries</button>
-                                <div class="format-note" id="format-note-glossaries" hidden>
-                                    <p data-i18n="format_group_glossaries_tip">.tbx</p>
-                                    <button type="button" class="format-note-sample" data-format-sample="glossaries" data-i18n="editor_format_sample_tbx" data-i18n-aria-label="editor_format_sample_tbx">Open a sample .tbx</button>
-                                </div>
-                            </div>
-                            <div class="format-chip" data-format-chip="project">
-                                <button type="button" class="format-group" data-i18n="editor_format_project" aria-expanded="false" aria-controls="format-note-project">AlgoLoc project</button>
-                                <div class="format-note" id="format-note-project" hidden>
-                                    <p data-i18n="format_group_project_tip">.algoloc</p>
-                                    <button type="button" class="format-note-sample" data-format-sample="project" data-i18n="editor_format_sample_algoloc" data-i18n-aria-label="editor_format_sample_algoloc">Open the guided .algoloc tour</button>
-                                </div>
-                            </div>
+                            <p class="drop-shot-note" id="drop-shot-note" hidden></p>
                         </div>
-                        </div>
-                        </div>
-                        <div class="drop-mode-pane" id="drop-mode-lqa" hidden>
-                            <div class="drop-zone-hero" id="drop-lqa-hero" role="button" tabindex="0">
-                                <div class="drop-icon-slot" aria-hidden="true">
-                                    <svg class="drop-icon-svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-                                        <rect x="3" y="4" width="18" height="16" rx="2"/>
-                                        <circle cx="9" cy="10" r="1.5"/>
-                                        <path d="M21 16l-5-5L5 20"/>
-                                    </svg>
-                                </div>
-                                <div class="drop-zone-hero-fallback">
-                                    <h2 class="drop-title" data-i18n="editor_drop_lqa_title">Drop screenshots or a folder here, or click to choose files.</h2>
-                                    <p class="drop-desc" data-i18n="editor_drop_lqa_desc">Compare original and translated screens side by side, pin issues, and export a report. Your files stay on this computer.</p>
-                                </div>
-                            </div>
-                            <div class="drop-example-slot" id="drop-lqa-example-slot">
-                                <p class="drop-example-invite" data-i18n="editor_example_invite">You can try this example:</p>
-                                <button type="button" class="drop-example" id="drop-lqa-sample" data-format-sample="screenshots" data-i18n="shot_example">Sample screenshots</button>
-                            </div>
-                            <div class="drop-lqa-pairing">
-                                <button type="button" class="drop-lqa-pairing-hint" id="drop-lqa-pairing-tip" data-i18n-tooltip="editor_drop_lqa_pairing_tip" data-i18n-aria-label="editor_drop_lqa_pairing_toggle" data-tooltip-wide>
-                                    <svg class="drop-lqa-pairing-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <circle cx="12" cy="12" r="9"/>
-                                        <line x1="12" y1="11" x2="12" y2="16"/>
-                                        <circle cx="12" cy="8" r="0.75" fill="currentColor" stroke="none"/>
-                                    </svg>
-                                    <span data-i18n="editor_drop_lqa_pairing_toggle">How screenshots are paired</span>
-                                </button>
-                            </div>
-                        </div>
+                        <aside id="drop-recents" class="drop-recents is-hidden" hidden></aside>
                     </div>
-                    <div class="drop-lqa-strip" id="drop-lqa-strip">
-                        <span class="drop-lqa-text" id="drop-mode-prompt" data-i18n="editor_drop_lqa_switch_prompt">Want to run a linguistic quality review (LQA) with screenshots?</span>
-                        <button type="button" class="drop-lqa-link" id="drop-mode-toggle" data-i18n="editor_drop_lqa_switch_cta">Review screenshots</button>
-                    </div>
-                    <p class="drop-shot-note" id="drop-shot-note" hidden></p>
                 </div>
 
                 <div class="editor-header-area is-hidden" id="editor-header-area">
@@ -343,6 +358,7 @@
                             <div class="sr-row replace-row" id="replace-row">
                                 <svg class="sr-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path><polyline points="13 6 19 12 13 18"></polyline></svg>
                                 <input type="text" id="editor-replace-input" data-i18n-placeholder="editor_sr_replace_placeholder" autocomplete="off">
+                                <label class="sr-all-files-toggle is-hidden" id="editor-replace-all-files-wrap" hidden><input type="checkbox" id="editor-replace-all-files"> <span id="editor-replace-all-files-label"></span></label>
                                 <button type="button" class="sr-ai-regex-btn is-hidden" id="editor-sr-ai-regex-btn" data-i18n="editor_sr_ai_regex_btn" aria-expanded="false" aria-controls="sr-ai-regex-row" hidden>Regex with AI</button>
                                 <button type="button" class="btn-sr-action" id="editor-replace-in-view-btn" data-i18n="editor_sr_replace_btn" data-i18n-tooltip="editor_sr_replace_in_view_tooltip" disabled>Replace…</button>
                             </div>
@@ -365,9 +381,15 @@
                             <span class="sr-visible-count is-hidden" id="editor-sr-visible-count" aria-live="polite"></span>
                         </div>
                     </div>
+                    <div class="editor-cross-file-strip is-hidden" id="editor-cross-file-strip" hidden>
+                        <span class="editor-cross-file-label" data-i18n="editor_sr_also_in">Also in</span>
+                        <div class="editor-cross-file-links" id="editor-cross-file-links"></div>
+                    </div>
                 </div>
 
                 <div class="editor-container is-hidden" id="editor-container"></div>
+
+                <nav class="editor-eof-bar is-hidden" id="editor-eof-bar" hidden data-i18n-aria-label="editor_file_switcher_aria"></nav>
 
                 <div class="resizer-h resizer-preview-h is-hidden" id="resizer-preview-h" role="separator" aria-orientation="horizontal" data-i18n-aria-label="preview_resizer_aria" aria-label="Resize preview panel"></div>
 
@@ -490,6 +512,10 @@
                 <div class="tab-content-area is-hidden" id="tab-qa" role="tabpanel" aria-labelledby="tab-btn-qa">
                     <div class="mode-panel qa-panel" id="qa-panel">
                         <div class="mode-panel-body qa-panel-body">
+                            <div class="qa-scope-bar is-hidden" id="qa-scope-bar" hidden role="group" data-i18n-aria-label="editor_qa_scope_label">
+                                <button type="button" class="qa-scope-btn is-active" id="qa-scope-current-btn" aria-pressed="true" data-i18n="editor_qa_scope_current">Current file</button>
+                                <button type="button" class="qa-scope-btn" id="qa-scope-all-btn" aria-pressed="false"></button>
+                            </div>
                             <div class="qa-checks-collapse is-expanded" id="qa-checks-collapse">
                                 <button type="button" class="qa-checks-toggle" id="qa-checks-toggle" aria-expanded="true" aria-controls="qa-checks-body">
                                     <span id="qa-checks-toggle-label">Checks: 0/0</span>
@@ -590,6 +616,7 @@
         </section>
 
         <input type="file" id="sourceFile" multiple accept=".po,.json,.html,.docx,.pptx,.xlsx,.odt,.ods,.odp,.csv,.tsv,.properties,.resx,.wxl,.arb,.ts,.mo,.xml,.xcstrings,.strings,.yml,.yaml,.ini,.cfg,.lng,.toml,.ftl,.md,.idml,.dita,.ditamap,.epub,.txt,.xlf,.xliff,.sdlxliff,.mxliff,.mqxliff,.mqxlz,.algoloc,.zip,.png,.jpg,.jpeg,.webp,.gif,.svg" class="visually-hidden">
+        <input type="file" id="addProjectFilesInput" multiple accept=".po,.json,.html,.docx,.pptx,.xlsx,.odt,.ods,.odp,.csv,.tsv,.properties,.resx,.wxl,.arb,.ts,.mo,.xml,.xcstrings,.strings,.yml,.yaml,.ini,.cfg,.lng,.toml,.ftl,.md,.idml,.dita,.ditamap,.epub,.txt,.xlf,.xliff,.sdlxliff,.mxliff,.mqxliff,.mqxlz,.tmx,.tbx" class="visually-hidden">
         <input type="file" id="screenshotFolderInput" class="visually-hidden" webkitdirectory directory multiple aria-hidden="true" tabindex="-1">
         <input type="file" id="screenshotFilesInput" class="visually-hidden" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.svg" aria-hidden="true" tabindex="-1">
         <input type="file" id="screenshotSetupAddInput" class="visually-hidden" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.svg" aria-hidden="true" tabindex="-1">
@@ -997,7 +1024,13 @@
                     <h2 id="projectStatsTitle" data-i18n="stats_modal_title">Project statistics</h2>
                     <button type="button" id="projectStatsCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
                 </div>
-                <p id="projectStatsMeta" class="project-stats-meta"></p>
+                <div class="project-stats-meta-row">
+                    <p id="projectStatsMeta" class="project-stats-meta"></p>
+                    <div id="projectStatsFilterBar" class="stats-filter-bar is-hidden" hidden>
+                        <button type="button" id="projectStatsResetAllBtn" class="ai-quiet-link"></button>
+                        <button type="button" id="projectStatsOpenFileBtn" class="ai-quiet-link" data-i18n="stats_open_in_editor">Open in editor →</button>
+                    </div>
+                </div>
                 <div id="projectStatsSummary" class="stats-summary-grid"></div>
                 <div class="stats-leverage-header">
                     <h3 id="projectStatsLeverageHeading" class="stats-section-heading" data-i18n="stats_leverage_heading">Translation memory and repetitions</h3>
@@ -1018,6 +1051,25 @@
                         <tbody id="projectStatsTableBody"></tbody>
                         <tfoot id="projectStatsTableFoot"></tfoot>
                     </table>
+                </div>
+                <div id="projectStatsFilesWrap" class="stats-files-wrap is-hidden" hidden>
+                    <div class="stats-leverage-header">
+                        <h3 class="stats-section-heading" data-i18n="stats_files_heading">Per-file breakdown</h3>
+                        <span class="stats-tm-count" data-i18n="stats_files_hint">Click a file to inspect it</span>
+                    </div>
+                    <div class="stats-table-wrap">
+                        <table class="stats-leverage-table stats-files-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col" data-i18n="stats_col_file">File</th>
+                                    <th scope="col" class="is-num" data-i18n="stats_col_segments">Segments</th>
+                                    <th scope="col" class="is-num" data-i18n="stats_col_words">Words</th>
+                                    <th scope="col" class="is-num" data-i18n="stats_col_progress">Progress</th>
+                                </tr>
+                            </thead>
+                            <tbody id="projectStatsFilesBody"></tbody>
+                        </table>
+                    </div>
                 </div>
                 <div class="modal-actions">
                     <button type="button" id="projectStatsCopyBtn" class="btn-modal-neutral" data-i18n="stats_copy_summary_btn">Copy summary</button>

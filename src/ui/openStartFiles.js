@@ -1,8 +1,9 @@
 // Start screen: a document opens the editor. A screenshot folder or pictures open the screenshot room.
 
-import { loadFile } from '../core/fileManager.js';
+import { loadFiles, detectFileType } from '../core/fileManager.js';
 import { isImageFile, screenshotDropPlan } from '../core/screenshotPairs.js';
 import { isTmImportFile } from '../core/resourceImport.js';
+import { isValidAlgolocZipBytes } from '../core/algolocSchema.js';
 import { t } from '../core/i18n.js';
 
 /**
@@ -165,6 +166,61 @@ export async function openStartFiles(fileList) {
         return;
     }
 
+    // Single .algoloc bundle (or .zip re-exported as .algoloc bundle)
+    if (others.length === 1) {
+        const single = others[0];
+        const lower = String(single.name || '').toLowerCase();
+        if (detectFileType(single.name) === 'algoloc') {
+            clearDropNote();
+            await loadFiles([single]);
+            return;
+        }
+        if (lower.endsWith('.zip')) {
+            try {
+                if (await isValidAlgolocZipBytes(await single.arrayBuffer())) {
+                    clearDropNote();
+                    await loadFiles([single]);
+                    return;
+                }
+            } catch {
+                /* fall through */
+            }
+        }
+    }
+
+    // Partition mixed drops: translatable source files + optional .tmx/.tbx + unsupported skips (incl. stray images).
+    const translatable = [];
+    const extraTmxFiles = [];
+    const extraTbxFiles = [];
+    const skippedNames = images.map((img) => img.name);
+
+    for (const file of others) {
+        const lower = String(file.name || '').toLowerCase();
+        if (isTmImportFile(file)) {
+            extraTmxFiles.push(file);
+            continue;
+        }
+        if (lower.endsWith('.tbx')) {
+            extraTbxFiles.push(file);
+            continue;
+        }
+        const detected = detectFileType(file.name);
+        if (detected && detected !== 'algoloc') {
+            translatable.push(file);
+        } else {
+            skippedNames.push(file.name);
+        }
+    }
+
     clearDropNote();
-    await loadFile(others[0]);
+    if (!translatable.length) {
+        await loadFiles(others);
+        return;
+    }
+
+    await loadFiles(translatable, {
+        extraTmxFiles,
+        extraTbxFiles,
+        skippedNames
+    });
 }

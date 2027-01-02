@@ -8,6 +8,8 @@ const state = {
     // 1. Current Project Data
     documentBlocks: [],
     currentProjectId: null,
+    currentFileId: null,
+    projectFiles: [],
     currentFileName: 'translations',
     currentFileType: null,
     currentRawHtml: '',
@@ -86,6 +88,8 @@ export function resetProjectState() {
     setState({
         documentBlocks: [],
         currentProjectId: null,
+        currentFileId: null,
+        projectFiles: [],
         currentFileName: 'translations',
         currentFileType: null,
         currentRawHtml: '',
