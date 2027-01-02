@@ -456,6 +456,7 @@ export function applyEditorFilters() {
         updateVisibleCount(visibleCount, storeSegments.length);
         syncReplaceButtonState();
         syncAiRegexHelperVisibility();
+        import('./qaPanel.js').then((mod) => mod.syncQaAiVisibility?.()).catch(() => {});
         syncClearFilterButton();
         syncSearchFieldsHint();
         return;
@@ -521,6 +522,7 @@ export function applyEditorFilters() {
     updateVisibleCount(visibleCount, rows.length);
     syncReplaceButtonState();
     syncAiRegexHelperVisibility();
+    import('./qaPanel.js').then((mod) => mod.syncQaAiVisibility?.()).catch(() => {});
     syncClearFilterButton();
     syncSearchFieldsHint();
 }

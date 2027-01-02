@@ -414,7 +414,6 @@ export function buildFeedbackReportHtml({
   <title>${escapeHtml(title)} · ${escapeHtml(projectName || 'project')}</title>
   <link rel="icon" type="image/svg+xml" href="${faviconSrc}">
   <link rel="apple-touch-icon" href="${faviconSrc}">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap">
   <style>
     :root {
       --bg: #f7f6f1;
@@ -554,7 +553,7 @@ export function buildFeedbackReportHtml({
       border-radius: 12px;
       padding: 1rem 1.1rem 1.05rem;
       margin-bottom: 1.35rem;
-      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.22);
+      box-shadow: 0 4px 6px rgba(22, 21, 19, 0.05);
     }
     .metrics {
       display: grid;
@@ -694,7 +693,7 @@ export function buildFeedbackReportHtml({
     .chip:hover {
       color: var(--text);
       border-color: var(--border);
-      background: rgba(255, 255, 255, 0.03);
+      background: var(--bg);
     }
     .chip:hover strong { color: var(--text); }
     .chip:focus-visible {
@@ -782,7 +781,7 @@ export function buildFeedbackReportHtml({
       border-radius: 10px;
       padding: 1rem 1.1rem;
       margin-bottom: 0.85rem;
-      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 4px 6px rgba(22, 21, 19, 0.05);
     }
     .seg[hidden] { display: none !important; }
     .seg.status-unchanged { opacity: 0.55; }
@@ -880,9 +879,25 @@ export function buildFeedbackReportHtml({
     .fb-item.severity-kudos { border-left-color: var(--kudos); }
     .fb-meta { font-size: 0.88rem; margin-bottom: 0.25rem; color: var(--muted); }
     .fb-meta strong { color: var(--text); font-weight: 600; }
-    .fb-comment { color: var(--text); }
+    .fb-comment {
+      font-family: inherit;
+      line-height: 1.55;
+      color: var(--text);
+    }
     .empty-msg { color: var(--muted); }
     .empty-msg[hidden] { display: none !important; }
+    @media print {
+      body { background: #ffffff; }
+      .filter-panel { display: none !important; }
+      .report-board, .seg {
+        box-shadow: none;
+        background: #ffffff;
+      }
+      .seg {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
   </style>
 </head>
 <body>

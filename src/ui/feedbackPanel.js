@@ -28,6 +28,11 @@ import { buildFeedbackReportHtml } from '../core/feedbackReport.js';
 import { buildReviewDiffHtml, escapeHtml } from '../core/feedbackDiff.js';
 import { downloadBlob, showConfirm } from '../core/fileManager.js';
 import { navigateToSegmentById } from './editor.js';
+import {
+    getActiveSegmentId as getStoreActiveSegmentId,
+    getAllEditorSegments,
+    flushMountedTargetToStore
+} from './editorStore.js';
 import { buildTipCharacterBlock } from './brandCharacters.js';
 import { createListPicker } from './listPicker.js';
 import { showFeedbackInlineError } from './inlineNotice.js';
@@ -69,6 +74,8 @@ export function isFeedbackTabActive() {
  * @returns {number|null}
  */
 function getActiveSegmentId() {
+    const storeId = getStoreActiveSegmentId();
+    if (Number.isFinite(storeId) && storeId > 0) return storeId;
     const row = document.querySelector('#editor-container .segment-row.state-active');
     const id = Number(row?.dataset.segmentId);
     return Number.isFinite(id) && id > 0 ? id : null;
@@ -884,11 +891,32 @@ async function handleExportReport() {
         return;
     }
 
-    const [project, segments, feedback] = await Promise.all([
+    flushMountedTargetToStore();
+
+    const [project, dbSegments, feedback] = await Promise.all([
         getDb().projects.get(currentProjectId),
         fetchProjectSegments(currentProjectId),
         fetchProjectFeedback(currentProjectId)
     ]);
+
+    const liveById = new Map(
+        getAllEditorSegments().map((seg) => [Number(seg.id), seg])
+    );
+    const segments = dbSegments.map((dbSeg) => {
+        const live = liveById.get(Number(dbSeg.id));
+        if (!live) return dbSeg;
+        const dbTarget = String(dbSeg.target ?? '');
+        const liveTarget = String(live.target ?? '');
+        if (liveTarget === dbTarget) return dbSeg;
+        const reviewPreviousTarget = hasCapturedReviewPrevious(dbSeg.reviewPreviousTarget)
+            ? dbSeg.reviewPreviousTarget
+            : dbTarget;
+        return {
+            ...dbSeg,
+            target: liveTarget,
+            reviewPreviousTarget
+        };
+    });
 
     downloadFeedbackReport(project, segments, feedback);
 }
@@ -955,11 +983,9 @@ async function onPanelClick(event) {
         const segmentId = Number(jumpBtn.getAttribute('data-segment-id'));
         if (!segmentId) return;
         const openCompose = jumpBtn.getAttribute('data-open-feedback') === '1';
-        if (openCompose) {
-            beginCompose(segmentId);
-        }
         navigateToSegmentById(segmentId, { flash: true });
         if (openCompose) {
+            beginCompose(segmentId);
             await refreshFeedbackPanel({ showForm: true, focusComment: true });
         }
     }
@@ -974,7 +1000,7 @@ async function onPanelSubmit(event) {
     event.preventDefault();
 
     const { currentProjectId } = getState();
-    const activeSegmentId = getActiveSegmentId();
+    const targetSegmentId = composeState?.segmentId || getActiveSegmentId();
     const editId = Number(form.dataset.editId) || 0;
     const categoryPicker = /** @type {HTMLElement & { value?: string }} */ (
         form.querySelector('[data-feedback-category]')
@@ -1014,7 +1040,7 @@ async function onPanelSubmit(event) {
         return;
     }
 
-    if (!activeSegmentId) {
+    if (!targetSegmentId) {
         showFeedbackInlineError(t('editor_feedback_need_segment_hint'));
         return;
     }
@@ -1038,7 +1064,7 @@ async function onPanelSubmit(event) {
 
     const id = await addFeedbackItem({
         projectId: currentProjectId,
-        segmentId: activeSegmentId,
+        segmentId: targetSegmentId,
         category,
         severity,
         comment

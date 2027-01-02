@@ -52,6 +52,8 @@ import {
     auditDocumentTagIntegrity,
     repairDocumentTagIntegrity
 } from './tags/tagIntegrity.js';
+import { getTagProfileForFormat } from './tags/tagProfiles.js';
+import { buildPseudoTranslatedBlocks, buildPseudoExportFilename } from './pseudoTranslate.js';
 import {
     ErrorContext,
     handleAppError,
@@ -1265,6 +1267,398 @@ export async function buildExportBlob({ manageOverlay = true } = {}) {
     } finally {
         if (manageOverlay) hideLoadingOverlay();
     }
+}
+
+/**
+ * Clones a JSZip archive so export reconstruction never mutates the live workspace copy.
+ * @param {import('jszip')} zip
+ * @returns {Promise<import('jszip')>}
+ */
+async function cloneZipArchive(zip) {
+    const { default: JSZip } = await import('jszip');
+    const bytes = await zip.generateAsync({ type: 'arraybuffer' });
+    return JSZip.loadAsync(bytes);
+}
+
+/**
+ * Re-parses raw HTML into fresh `{ htmlNodeMap, doc }` so live `state.htmlDoc` stays untouched.
+ * @param {string} rawHtml
+ * @returns {{ htmlNodeMap: Array<object>, doc: Document } | null}
+ */
+function parseFreshHtmlSnapshot(rawHtml) {
+    if (!rawHtml) return null;
+    const parsed = parseHtmlProject(rawHtml);
+    return parsed?.doc ? { htmlNodeMap: parsed.htmlNodeMap, doc: parsed.doc } : null;
+}
+
+/**
+ * Builds a pseudo-translated test export blob without mutating editor state,
+ * `documentBlocks`, `htmlDoc`, Dexie, TM, or any live `JSZip` archive.
+ * @param {{ expand?: boolean, brackets?: boolean, manageOverlay?: boolean }} [options]
+ * @returns {Promise<{ blob: Blob, filename: string }|null>}
+ */
+export async function buildPseudoExportBlob({ expand = true, brackets = true, manageOverlay = true } = {}) {
+    const { documentBlocks, currentFileType, currentFileName } = getState();
+    if (!Array.isArray(documentBlocks) || documentBlocks.length === 0) {
+        showMessage(t('no_translations_to_save'));
+        return null;
+    }
+
+    const profile = getTagProfileForFormat(currentFileType);
+    const pseudoBlocks = buildPseudoTranslatedBlocks(documentBlocks, { profile, expand, brackets });
+    const pseudoName = (ext) =>
+        buildPseudoExportFilename(
+            currentFileName.replace(/\.[^./\\]+$/, '') + (ext.startsWith('.') ? ext : `.${ext}`)
+        );
+
+    if (manageOverlay) showLoadingOverlay(t('saving_file'));
+    try {
+        if (currentFileType === 'po') {
+            return {
+                blob: new Blob([reconstructPo(pseudoBlocks)], { type: 'text/plain;charset=utf-8' }),
+                filename: pseudoName('.po')
+            };
+        }
+        if (currentFileType === 'json') {
+            return {
+                blob: new Blob([reconstructJson(pseudoBlocks)], { type: 'application/json;charset=utf-8' }),
+                filename: pseudoName('.json')
+            };
+        }
+        if (currentFileType === 'html') {
+            const rawHtml =
+                getState('currentRawHtml') ||
+                getState('htmlDoc')?.documentElement?.outerHTML ||
+                '';
+            const fresh = parseFreshHtmlSnapshot(rawHtml);
+            if (!fresh) return null;
+            return {
+                blob: new Blob([reconstructHtml(pseudoBlocks, fresh.htmlNodeMap, fresh.doc)], {
+                    type: 'text/html;charset=utf-8'
+                }),
+                filename: pseudoName('.html')
+            };
+        }
+        if (currentFileType === 'xliff') {
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
+            return {
+                blob: new Blob(
+                    [reconstructXliff(pseudoBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')],
+                    { type: 'application/xml;charset=utf-8' }
+                ),
+                filename: pseudoName('.xliff')
+            };
+        }
+        if (currentFileType === 'xliff2') {
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
+            const ext = /\.xlf$/i.test(currentFileName) ? '.xlf' : '.xliff';
+            return {
+                blob: new Blob(
+                    [reconstructXliff2(pseudoBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')],
+                    { type: 'application/xml;charset=utf-8' }
+                ),
+                filename: pseudoName(ext)
+            };
+        }
+        if (currentFileType === 'csv') {
+            return {
+                blob: new Blob([reconstructCsv(pseudoBlocks, getState('spreadsheetGrid'))], {
+                    type: 'text/csv;charset=utf-8'
+                }),
+                filename: pseudoName('.csv')
+            };
+        }
+        if (currentFileType === 'tsv') {
+            return {
+                blob: new Blob([reconstructTsv(pseudoBlocks, getState('spreadsheetGrid'))], {
+                    type: 'text/tab-separated-values;charset=utf-8'
+                }),
+                filename: pseudoName('.tsv')
+            };
+        }
+        if (currentFileType === 'android_xml') {
+            return {
+                blob: new Blob([reconstructAndroidXml(pseudoBlocks, getState('rawSourceContent') || '')], {
+                    type: 'application/xml;charset=utf-8'
+                }),
+                filename: pseudoName('.xml')
+            };
+        }
+        if (currentFileType === 'xcstrings') {
+            return {
+                blob: new Blob(
+                    [reconstructXcstrings(pseudoBlocks, getState('rawSourceContent') || '', getState('xliffTargetLang') || 'es')],
+                    { type: 'application/json;charset=utf-8' }
+                ),
+                filename: pseudoName('.xcstrings')
+            };
+        }
+        if (currentFileType === 'strings') {
+            return {
+                blob: new Blob([reconstructAppleStrings(pseudoBlocks, getState('rawSourceContent') || '')], {
+                    type: 'text/plain;charset=utf-8'
+                }),
+                filename: pseudoName('.strings')
+            };
+        }
+        if (currentFileType === 'yaml') {
+            const ext = /\.yaml$/i.test(currentFileName) ? '.yaml' : '.yml';
+            return {
+                blob: new Blob([reconstructYaml(pseudoBlocks, getState('rawSourceContent') || '')], {
+                    type: 'application/yaml;charset=utf-8'
+                }),
+                filename: pseudoName(ext)
+            };
+        }
+        if (currentFileType === 'ini') {
+            const ext = /\.cfg$/i.test(currentFileName) ? '.cfg' : '.ini';
+            return {
+                blob: new Blob([reconstructIni(pseudoBlocks, getState('rawSourceContent') || '')], {
+                    type: 'text/plain;charset=utf-8'
+                }),
+                filename: pseudoName(ext)
+            };
+        }
+        if (currentFileType === 'lng') {
+            return {
+                blob: new Blob([reconstructLng(pseudoBlocks, getState('rawSourceContent') || '')], {
+                    type: 'text/plain;charset=utf-8'
+                }),
+                filename: pseudoName('.lng')
+            };
+        }
+        if (currentFileType === 'toml') {
+            return {
+                blob: new Blob([reconstructToml(pseudoBlocks, getState('rawSourceContent') || '')], {
+                    type: 'text/plain;charset=utf-8'
+                }),
+                filename: pseudoName('.toml')
+            };
+        }
+        if (currentFileType === 'ftl') {
+            return {
+                blob: new Blob([reconstructFtl(pseudoBlocks, getState('rawSourceContent') || '')], {
+                    type: 'text/plain;charset=utf-8'
+                }),
+                filename: pseudoName('.ftl')
+            };
+        }
+        if (currentFileType === 'properties') {
+            return {
+                blob: new Blob([reconstructProperties(pseudoBlocks)], { type: 'text/plain;charset=utf-8' }),
+                filename: pseudoName('.properties')
+            };
+        }
+        if (currentFileType === 'resx') {
+            return {
+                blob: new Blob([reconstructResx(pseudoBlocks)], { type: 'application/xml;charset=utf-8' }),
+                filename: pseudoName('.resx')
+            };
+        }
+        if (currentFileType === 'wxl') {
+            return {
+                blob: new Blob([reconstructWxl(pseudoBlocks)], { type: 'application/xml;charset=utf-8' }),
+                filename: pseudoName('.wxl')
+            };
+        }
+        if (currentFileType === 'arb') {
+            return {
+                blob: new Blob([reconstructArb(pseudoBlocks)], { type: 'application/json;charset=utf-8' }),
+                filename: pseudoName('.arb')
+            };
+        }
+        if (currentFileType === 'ts') {
+            return {
+                blob: new Blob([reconstructQtTs(pseudoBlocks)], { type: 'application/xml;charset=utf-8' }),
+                filename: pseudoName('.ts')
+            };
+        }
+        if (currentFileType === 'mqxlz') {
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
+            const buf = await reconstructMqxlfz(pseudoBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '');
+            return {
+                blob: new Blob([buf], { type: 'application/octet-stream' }),
+                filename: pseudoName('.mqxlz')
+            };
+        }
+        if (currentFileType === 'md') {
+            return {
+                blob: new Blob([reconstructMd(pseudoBlocks, getState('mdOriginalContent') || '')], {
+                    type: 'text/markdown;charset=utf-8'
+                }),
+                filename: pseudoName('.md')
+            };
+        }
+        if (currentFileType === 'idml') {
+            if (_idmlBuffer) {
+                const clonedBuf = _idmlBuffer.slice(0);
+                const blob = await reconstructIdmlZip(pseudoBlocks, clonedBuf);
+                return { blob, filename: pseudoName('.idml') };
+            }
+            return {
+                blob: new Blob([reconstructIdml(pseudoBlocks, getState('idmlOriginalContent') || '')], {
+                    type: 'application/xml;charset=utf-8'
+                }),
+                filename: pseudoName('.idml')
+            };
+        }
+        if (currentFileType === 'dita' || currentFileType === 'ditamap') {
+            const ext = currentFileType === 'ditamap' ? '.ditamap' : '.dita';
+            return {
+                blob: new Blob([reconstructDita(pseudoBlocks, getState('ditaOriginalContent') || '')], {
+                    type: 'application/xml;charset=utf-8'
+                }),
+                filename: pseudoName(ext)
+            };
+        }
+        if (currentFileType === 'mo') {
+            const poContent = reconstructPo(pseudoBlocks);
+            const messages = parsePoForMo(poContent);
+            const moArrayBuffer = compileMo(messages);
+            return {
+                blob: new Blob([moArrayBuffer], { type: 'application/octet-stream' }),
+                filename: pseudoName('.mo')
+            };
+        }
+        if (currentFileType === 'sdlxliff') {
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
+            return {
+                blob: new Blob(
+                    [reconstructSdlXliff(pseudoBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')],
+                    { type: 'application/xml;charset=utf-8' }
+                ),
+                filename: pseudoName('.sdlxliff')
+            };
+        }
+        if (currentFileType === 'mxliff') {
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
+            return {
+                blob: new Blob(
+                    [reconstructMxliff(pseudoBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')],
+                    { type: 'application/xml;charset=utf-8' }
+                ),
+                filename: pseudoName('.mxliff')
+            };
+        }
+        if (currentFileType === 'mqxliff') {
+            const { xliffSourceLang, xliffTargetLang, xliffOriginalXml } = getState();
+            return {
+                blob: new Blob(
+                    [reconstructMqxlf(pseudoBlocks, xliffSourceLang || 'en', xliffTargetLang || '', xliffOriginalXml || '')],
+                    { type: 'application/xml;charset=utf-8' }
+                ),
+                filename: pseudoName('.mqxliff')
+            };
+        }
+        if (currentFileType === 'txt') {
+            return {
+                blob: new Blob([reconstructTxt(pseudoBlocks, getState('txtOriginalContent') || '')], {
+                    type: 'text/plain;charset=utf-8'
+                }),
+                filename: pseudoName('.txt')
+            };
+        }
+        if (currentFileType === 'pptx') {
+            if (!_pptxZip) {
+                showMessage(t('no_pptx_to_save'));
+                return null;
+            }
+            const clonedZip = await cloneZipArchive(_pptxZip);
+            const blob = await reconstructPptx(pseudoBlocks, clonedZip);
+            return { blob, filename: pseudoName('.pptx') };
+        }
+        if (currentFileType === 'docx') {
+            const { docxNodeMap, docxOriginalXml, docxHeaderFooterData } = getState();
+            if (!docxOriginalXml || !_docxZip) {
+                showMessage(t('no_docx_to_save'));
+                return null;
+            }
+            const clonedZip = await cloneZipArchive(_docxZip);
+            const blob = await reconstructDocx(pseudoBlocks, docxNodeMap, docxOriginalXml, clonedZip, docxHeaderFooterData);
+            return { blob, filename: pseudoName('.docx') };
+        }
+        if (currentFileType === 'xlsx') {
+            const { xlsxOriginalXml, xlsxInlineData } = getState();
+            const columnMode = pseudoBlocks.some((entry) => entry?.targetCellRef && entry?.sheetPath);
+            if (!_xlsxZip || (!xlsxOriginalXml && !columnMode)) {
+                showMessage(t('no_xlsx_to_save'));
+                return null;
+            }
+            const clonedZip = await cloneZipArchive(_xlsxZip);
+            const blob = await reconstructXlsx(pseudoBlocks, xlsxOriginalXml, clonedZip, xlsxInlineData);
+            return { blob, filename: pseudoName('.xlsx') };
+        }
+        if (currentFileType === 'odt') {
+            const { odtOriginalXml } = getState();
+            if (!odtOriginalXml || !_odtZip) {
+                showMessage(t('no_odt_to_save'));
+                return null;
+            }
+            const clonedZip = await cloneZipArchive(_odtZip);
+            const blob = await reconstructOdt(pseudoBlocks, odtOriginalXml, clonedZip);
+            return { blob, filename: pseudoName('.odt') };
+        }
+        if (currentFileType === 'ods') {
+            const { odsOriginalXml } = getState();
+            if (!odsOriginalXml || !_odsZip) {
+                showMessage(t('no_ods_to_save'));
+                return null;
+            }
+            const clonedZip = await cloneZipArchive(_odsZip);
+            const blob = await reconstructOds(pseudoBlocks, odsOriginalXml, clonedZip);
+            return { blob, filename: pseudoName('.ods') };
+        }
+        if (currentFileType === 'odp') {
+            const { odpOriginalXml } = getState();
+            if (!odpOriginalXml || !_odpZip) {
+                showMessage(t('no_odp_to_save'));
+                return null;
+            }
+            const clonedZip = await cloneZipArchive(_odpZip);
+            const blob = await reconstructOdp(pseudoBlocks, odpOriginalXml, clonedZip);
+            return { blob, filename: pseudoName('.odp') };
+        }
+        if (currentFileType === 'epub') {
+            const { epubXhtmlMap, epubFiles } = getState();
+            if (!epubXhtmlMap || !_epubZip) {
+                showMessage(t('no_epub_to_save'));
+                return null;
+            }
+            const clonedZip = await cloneZipArchive(_epubZip);
+            const freshMap = [];
+            for (const item of epubXhtmlMap) {
+                const fileEntry = clonedZip.file(item.file);
+                if (!fileEntry) continue;
+                const rawChapter = await fileEntry.async('string');
+                const parsed = parseHtmlProject(rawChapter);
+                if (parsed?.doc) {
+                    freshMap.push({ file: item.file, htmlNodeMap: parsed.htmlNodeMap, doc: parsed.doc });
+                }
+            }
+            const blob = await reconstructEpub(pseudoBlocks, freshMap, clonedZip, Array.isArray(epubFiles) ? epubFiles.slice() : []);
+            return { blob, filename: pseudoName('.epub') };
+        }
+
+        showMessage(t('no_translations_to_save'));
+        return null;
+    } catch (error) {
+        await handleAppError(error, ErrorContext.EXPORT);
+        return null;
+    } finally {
+        if (manageOverlay) hideLoadingOverlay();
+    }
+}
+
+/**
+ * Generates and downloads a pseudo-translated test file without altering the active project.
+ * @param {{ expand?: boolean, brackets?: boolean }} [options]
+ * @returns {Promise<boolean>}
+ */
+export async function exportPseudoTranslatedFile(options = {}) {
+    const result = await buildPseudoExportBlob(options);
+    if (!result) return false;
+    downloadBlob(result.blob, result.filename);
+    return true;
 }
 
 /**

@@ -134,12 +134,9 @@ const oneLetterBeforeTag = buildReviewDiffHtml(
     'supuesto <color=purple>X</color>',
     'supuesta <color=purple>X</color>'
 );
-assert(oneLetterBeforeTag.includes('<del class="diff-del">o</del>'), 'char-level delete before tag');
-assert(oneLetterBeforeTag.includes('<ins class="diff-ins">a</ins>'), 'char-level insert before tag');
-assert(
-    !oneLetterBeforeTag.includes('<del class="diff-del">supuesto </del>'),
-    'does not replace the whole pre-tag run'
-);
+assert(oneLetterBeforeTag.includes('<del class="diff-del">supuesto</del>'), 'word-level delete before tag');
+assert(oneLetterBeforeTag.includes('<ins class="diff-ins">supuesta</ins>'), 'word-level insert before tag');
+assert(oneLetterBeforeTag.includes('&lt;color=purple&gt;'), 'keeps tag intact in word-level diff');
 
 console.log('\nfeedback — report statuses');
 assertEqual(

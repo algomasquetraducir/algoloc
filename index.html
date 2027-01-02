@@ -35,7 +35,7 @@
       "@type": "SoftwareApplication",
       "name": "AlgoLoc",
       "url": "https://algoloc.algomasquetraducir.com/",
-      "softwareVersion": "2.9.0",
+      "softwareVersion": "2.10.0",
       "releaseNotes": "https://github.com/algomasquetraducir/algoloc/blob/main/CHANGELOG.md",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser (Windows, macOS, Linux, ChromeOS)",
@@ -160,7 +160,7 @@
                 <button type="button" class="header-btn" data-theme-toggle>Dark mode</button>
                 <button type="button" class="header-btn" id="workspace-about-btn" data-i18n="workspace_about_btn" data-i18n-tooltip="workspace_about_tooltip">About</button>
                 <button type="button" class="header-btn" id="workspace-changelog-btn" data-i18n="workspace_changelog_btn" data-i18n-aria-label="workspace_changelog_btn" data-i18n-tooltip="workspace_changelog_tooltip">Changelog</button>
-                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.9.0</button>
+                <button type="button" class="header-version" id="workspace-version-btn" data-i18n="workspace_version" data-i18n-tooltip="workspace_changelog_tooltip">v2.10.0</button>
             </div>
 
             <div class="header-right is-hidden" id="top-stats-area">
@@ -504,8 +504,28 @@
                             <div class="qa-run-actions">
                                 <button type="button" class="btn-primary qa-run-btn" id="qa-run-btn" data-i18n="editor_qa_run_btn" disabled>Run QA checks</button>
                             </div>
+                            <div class="qa-ai-section is-hidden" id="qa-ai-section" hidden>
+                                <button type="button" class="btn-secondary qa-ai-run-btn" id="qa-ai-run-btn" data-i18n="editor_qa_ai_run_btn" disabled>Check translation with local AI</button>
+                                <div class="qa-ai-scope is-hidden" id="qa-ai-scope-wrap" hidden>
+                                    <label class="qa-check-item" for="qa-ai-only-filtered">
+                                        <input type="checkbox" id="qa-ai-only-filtered" checked>
+                                        <span id="qa-ai-scope-label"></span>
+                                    </label>
+                                </div>
+                                <div class="qa-ai-progress is-hidden" id="qa-ai-progress" aria-live="polite" hidden>
+                                    <span class="inline-spinner" aria-hidden="true"></span>
+                                    <span id="qa-ai-progress-text" class="qa-ai-progress-text"></span>
+                                    <button type="button" class="ai-quiet-link qa-ai-stop-btn" id="qa-ai-stop-btn" data-i18n="ai_job_stop">Stop</button>
+                                </div>
+                            </div>
                             <div id="qa-summary" class="qa-summary"></div>
-                            <div id="qa-issue-list" class="qa-issue-list"></div>
+                            <div class="qa-results-scroll" id="qa-results-scroll">
+                                <div id="qa-issue-list" class="qa-issue-list"></div>
+                                <div id="qa-ai-results" class="qa-ai-results is-hidden" hidden></div>
+                            </div>
+                            <div class="qa-panel-footer">
+                                <button type="button" class="ai-quiet-link qa-pseudo-link" id="qa-pseudo-export-btn" data-i18n="editor_qa_pseudo_link" data-i18n-tooltip="editor_qa_pseudo_tooltip" disabled>Export pseudo-translation…</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1002,6 +1022,34 @@
                 <div class="modal-actions">
                     <button type="button" id="projectStatsCopyBtn" class="btn-modal-neutral" data-i18n="stats_copy_summary_btn">Copy summary</button>
                     <button type="button" id="projectStatsExportCsvBtn" class="btn-modal-primary" data-i18n="stats_export_csv_btn">Export CSV</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="pseudoExportModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pseudoExportTitle">
+            <div class="modal-content pseudo-modal-content">
+                <div class="modal-header-row">
+                    <h2 id="pseudoExportTitle" data-i18n="pseudo_modal_title">Export pseudo-translated file</h2>
+                    <button type="button" id="pseudoExportCloseBtn" class="btn-modal-close" data-i18n-aria-label="close_btn" aria-label="Close">&times;</button>
+                </div>
+                <p id="pseudoExportDesc" class="pseudo-modal-desc"></p>
+                <div class="pseudo-modal-options">
+                    <label class="pseudo-modal-check" for="pseudoOptExpand">
+                        <input type="checkbox" id="pseudoOptExpand" checked>
+                        <span data-i18n="pseudo_opt_expand">Expand length (~30 %)</span>
+                    </label>
+                    <label class="pseudo-modal-check" for="pseudoOptBrackets">
+                        <input type="checkbox" id="pseudoOptBrackets" checked>
+                        <span data-i18n="pseudo_opt_brackets">Wrap in [brackets]</span>
+                    </label>
+                </div>
+                <div class="pseudo-modal-preview-wrap">
+                    <span class="pseudo-modal-preview-label" data-i18n="pseudo_modal_preview_label">Preview</span>
+                    <div id="pseudoExportPreview" class="pseudo-modal-preview" aria-live="polite"></div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="pseudoExportCancelBtn" class="btn-modal-neutral" data-i18n="cancel_button">Cancel</button>
+                    <button type="button" id="pseudoExportConfirmBtn" class="btn-modal-primary" data-i18n="pseudo_modal_export_btn">Export</button>
                 </div>
             </div>
         </div>

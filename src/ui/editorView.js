@@ -284,7 +284,7 @@ export async function onEditorProjectReady() {
         syncDocumentTitle();
         setTimeout(() => {
             void import('./qaPanel.js')
-                .then(({ runQaChecksFull }) => runQaChecksFull())
+                .then(({ syncQaRunButtonState }) => syncQaRunButtonState())
                 .catch(() => {});
         }, 0);
     }, ErrorContext.RENDER);

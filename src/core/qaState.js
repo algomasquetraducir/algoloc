@@ -12,6 +12,9 @@ let segmentIdsWithQaIssues = new Set();
 /** @type {Map<number, object>} */
 let segmentById = new Map();
 
+/** @type {Map<number, number>} */
+let segmentDisplayIndexById = new Map();
+
 /** True after the user (or QA issues filter) has run checks at least once this session. */
 let qaHasRun = false;
 
@@ -30,7 +33,19 @@ export function setQaRunResults(issues, segments = []) {
     segmentIdsWithQaIssues = new Set(issues.map((issue) => issue.segmentId));
     if (segments.length) {
         segmentById = new Map(segments.map((seg) => [seg.id, seg]));
+        segmentDisplayIndexById = new Map(
+            segments.map((seg, idx) => [Number(seg.id), idx + 1])
+        );
     }
+}
+
+/**
+ * Returns the 1-based document display index for a segment from the last QA run.
+ * @param {number} segmentId
+ * @returns {number|undefined}
+ */
+export function getQaSegmentDisplayIndex(segmentId) {
+    return segmentDisplayIndexById.get(Number(segmentId));
 }
 
 /** @returns {import('./qaChecks.js').QaIssue[]} */
@@ -71,4 +86,5 @@ export function clearQaState() {
     lastQaIssues = [];
     segmentIdsWithQaIssues = new Set();
     segmentById = new Map();
+    segmentDisplayIndexById = new Map();
 }

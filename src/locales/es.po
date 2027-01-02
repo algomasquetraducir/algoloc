@@ -124,7 +124,7 @@ msgstr "Figtree y Fraunces (SIL Open Font License 1.1): tipografía."
 #. App shell and start screen header: label or message.
 msgctxt "workspace_version"
 msgid "v2.4.0"
-msgstr "v2.9.0"
+msgstr "v2.10.0"
 
 #. App shell and start screen header: button label.
 msgctxt "workspace_changelog_btn"
@@ -2941,8 +2941,8 @@ msgstr "No hay contenido ODP para guardar."
 
 #. QA checks panel and segment issue markers: label or message.
 msgctxt "editor_qa_idle_bubble"
-msgid "These checks do not replace a read-through."
-msgstr "Estas comprobaciones no sustituyen una lectura."
+msgid "These checks do not replace a final read-through."
+msgstr "Estas comprobaciones no sustituyen una lectura final."
 
 #. Constructive Review feedback panel and HTML report: label or message.
 msgctxt "editor_feedback_idle_bubble_no_project"
@@ -6477,3 +6477,149 @@ msgstr "Los archivos .ppt antiguos no son compatibles. Guárdalo primero como .p
 msgctxt "editor_drop_legacy_rtf"
 msgid "Rich Text (.rtf) files are not supported yet. Save it as .docx or .odt first, then open it here."
 msgstr "Los archivos de texto enriquecido (.rtf) aún no son compatibles. Guárdalo primero como .docx o .odt y ábrelo aquí."
+
+#. Secondary button in the QA tab when View > Local AI is on and connected.
+msgctxt "editor_qa_ai_run_btn"
+msgid "Check translation with local AI"
+msgstr "Revisar traducción con IA local"
+
+#. Scope checkbox shown under Check translation with local AI when an editor filter is active.
+msgctxt "editor_qa_ai_only_filtered"
+msgid "Only filtered segment ({count})"
+msgid_plural "Only filtered segments ({count})"
+msgstr[0] "Solo el segmento filtrado ({count})"
+msgstr[1] "Solo los segmentos filtrados ({count})"
+
+#. Live progress label while local AI translation QA scans segments.
+msgctxt "editor_qa_ai_progress"
+msgid "Segment {processed} of {total}"
+msgstr "Segmento {processed} de {total}"
+
+#. Note shown when the user stops local AI translation QA partway through.
+msgctxt "editor_qa_ai_stopped_note"
+msgid "Stopped at {processed} of {total}"
+msgstr "Detenido en {processed} de {total}"
+
+#. Note shown when local AI translation QA skipped unparseable or failed responses.
+msgctxt "editor_qa_ai_skipped_note"
+msgid "{count} segment could not be checked"
+msgid_plural "{count} segments could not be checked"
+msgstr[0] "No se pudo revisar {count} segmento"
+msgstr[1] "No se pudieron revisar {count} segmentos"
+
+#. Section heading showing how many local AI translation QA findings were flagged.
+msgctxt "editor_qa_ai_findings_count"
+msgid "Translation check (local AI): {count}"
+msgid_plural "Translation check (local AI): {count}"
+msgstr[0] "Revisión de traducción (IA local): {count}"
+msgstr[1] "Revisión de traducción (IA local): {count}"
+
+#. Message when local AI translation QA finishes with no issues.
+msgctxt "editor_qa_ai_nothing_flagged"
+msgid "No translation issues found."
+msgstr "No se encontraron problemas en la traducción."
+
+#. Default status line for local AI translation QA while running.
+msgctxt "editor_qa_ai_heading"
+msgid "Checking translation…"
+msgstr "Revisando traducción…"
+
+#. Quiet button to clear local AI translation QA findings.
+msgctxt "editor_qa_ai_clear_btn"
+msgid "Clear"
+msgstr "Limpiar"
+
+#. Compact button to apply a tag-validated drop-in suggestion from a translation QA finding.
+msgctxt "editor_qa_ai_apply_btn"
+msgid "Apply"
+msgstr "Aplicar"
+
+#. Accessible label for the dismiss button on a translation QA finding card.
+msgctxt "editor_qa_ai_dismiss_aria"
+msgid "Dismiss note"
+msgstr "Descartar aviso"
+
+#. Notice when Check translation with local AI is clicked with no translated segments in scope.
+msgctxt "editor_qa_ai_no_translated"
+msgid "Translate at least one segment before checking the translation."
+msgstr "Traduce al menos un segmento antes de revisar la traducción."
+
+#. Category label for spelling, grammar, or repeated-word errors in local AI language QA.
+msgctxt "qa_ai_cat_spelling"
+msgid "Spelling"
+msgstr "Ortografía"
+
+#. Category label for omissions or additions in local AI language QA.
+msgctxt "qa_ai_cat_omission"
+msgid "Omission"
+msgstr "Omisión"
+
+#. Category label for mistranslations or false friends in local AI language QA.
+msgctxt "qa_ai_cat_meaning"
+msgid "Meaning"
+msgstr "Sentido"
+
+#. Category label for register or regional dialect slips in local AI language QA.
+msgctxt "qa_ai_cat_register"
+msgid "Register"
+msgstr "Registro"
+
+#. Category label for glossary mismatches or awkward calques in local AI language QA.
+msgctxt "qa_ai_cat_terminology"
+msgid "Terminology"
+msgstr "Terminología"
+
+#. QA check checkbox label for identical source segments with different targets.
+msgctxt "qa_check_inconsistency"
+msgid "Inconsistent translations"
+msgstr "Traducciones incoherentes"
+
+#. QA issue message when identical source text is translated differently in the file.
+msgctxt "qa_issue_inconsistency"
+msgid "Translated in {count} different ways across the file"
+msgstr "Traducido de {count} formas distintas en el archivo"
+
+#. Quiet footer link at the bottom of the QA tab opening pseudo-translation export.
+msgctxt "editor_qa_pseudo_link"
+msgid "Export pseudo-translation…"
+msgstr "Exportar pseudotraducción…"
+
+#. Tooltip on the Export pseudo-translation footer link in the QA tab.
+msgctxt "editor_qa_pseudo_tooltip"
+msgid "Download a pseudo-translated test copy in the same format to check layout, encoding, and tags."
+msgstr "Descarga una copia de prueba pseudotraducida en el mismo formato para comprobar el diseño, la codificación y las etiquetas."
+
+#. Title of the pseudo-translation test export dialog.
+msgctxt "pseudo_modal_title"
+msgid "Export pseudo-translated file"
+msgstr "Exportar archivo pseudotraducido"
+
+#. Description inside the pseudo-translation test export dialog.
+msgctxt "pseudo_modal_desc"
+msgid "Downloads a test copy in the same format ({filename}) with accented characters so you can check layout, text expansion, encoding, and tags. Your project and translation memory stay untouched."
+msgstr "Descarga una copia de prueba en el mismo formato ({filename}) con caracteres acentuados para comprobar el diseño, la expansión de texto, la codificación y las etiquetas. Tu proyecto y tu memoria de traducción no cambian."
+
+#. Checkbox label enabling ~30 percent length expansion in pseudo-translation.
+msgctxt "pseudo_opt_expand"
+msgid "Expand length (~30 %)"
+msgstr "Ampliar longitud (~30 %)"
+
+#. Checkbox label enabling [bracket] wrappers in pseudo-translation.
+msgctxt "pseudo_opt_brackets"
+msgid "Wrap in [brackets]"
+msgstr "Envolver entre [corchetes]"
+
+#. Label above the live sample line in the pseudo-translation dialog.
+msgctxt "pseudo_modal_preview_label"
+msgid "Preview"
+msgstr "Vista previa"
+
+#. Short sample phrase previewed inside the pseudo-translation dialog.
+msgctxt "pseudo_modal_sample_source"
+msgid "Save changes for {name}"
+msgstr "Guardar cambios para {name}"
+
+#. Primary button inside the pseudo-translation test export dialog.
+msgctxt "pseudo_modal_export_btn"
+msgid "Export"
+msgstr "Exportar"

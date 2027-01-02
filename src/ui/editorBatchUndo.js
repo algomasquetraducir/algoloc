@@ -2,6 +2,7 @@
 
 import { extractPlainTextFromElement, getEditorTagProfile } from '../core/inlineTokens.js';
 import { notePlainWithoutUndo, recordBatchEdit } from '../core/segmentUndo.js';
+import { getEditorSegmentById } from './editorStore.js';
 
 /**
  * @param {HTMLElement} row
@@ -11,11 +12,16 @@ export function captureSegmentUndoSnap(row) {
     const plain = targetBox
         ? extractPlainTextFromElement(targetBox, getEditorTagProfile())
         : (row?.dataset.targetPlain || '');
+    const segId = Number(row?.dataset.segmentId);
+    const rec = Number.isFinite(segId) && segId > 0 ? getEditorSegmentById(segId) : null;
+    const aiDraft = row?.dataset.aiDraft === 'true';
     return {
         plain,
         validated: row?.dataset.validated === 'true',
         propagatedFrom: row?.dataset.propagatedFrom || '',
-        propagationLocked: row?.dataset.propagationLocked === 'true'
+        propagationLocked: row?.dataset.propagationLocked === 'true',
+        aiDraft,
+        aiMeta: aiDraft && rec?.aiMeta ? { ...rec.aiMeta } : null
     };
 }
 
@@ -24,11 +30,14 @@ export function captureSegmentUndoSnap(row) {
  * @param {object} seg
  */
 export function captureSegmentUndoSnapFromRecord(seg) {
+    const aiDraft = Boolean(seg?.aiDraft);
     return {
         plain: String(seg?.target ?? ''),
         validated: Boolean(seg?.validated),
         propagatedFrom: String(seg?.propagatedFrom || ''),
-        propagationLocked: Boolean(seg?.propagationLocked)
+        propagationLocked: Boolean(seg?.propagationLocked),
+        aiDraft,
+        aiMeta: aiDraft && seg?.aiMeta ? { ...seg.aiMeta } : null
     };
 }
 
@@ -47,6 +56,7 @@ export function rememberChangedRows(pairs) {
             && before.validated === after.validated
             && before.propagatedFrom === after.propagatedFrom
             && before.propagationLocked === after.propagationLocked
+            && before.aiDraft === after.aiDraft
         ) {
             continue;
         }
@@ -78,6 +88,7 @@ export function rememberChangedRecords(items) {
             && before.validated === after.validated
             && before.propagatedFrom === after.propagatedFrom
             && before.propagationLocked === after.propagationLocked
+            && before.aiDraft === after.aiDraft
         ) {
             continue;
         }

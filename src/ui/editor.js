@@ -60,6 +60,7 @@ import {
     updateEditorSegmentRecord,
     setActiveSegmentId,
     getActiveSegmentId,
+    getActiveEditorSegment,
     updateEditorSegmentAi,
     flushMountedTargetToStore
 } from './editorStore.js';
@@ -1816,6 +1817,10 @@ async function restoreBatchEdit(batch, side) {
             `#editor-container .segment-row[data-segment-id="${segmentId}"]`
         );
 
+        const hasAiSnap = snap.aiDraft !== undefined;
+        const restoredAiDraft = Boolean(snap.aiDraft);
+        const restoredAiMeta = restoredAiDraft ? (snap.aiMeta ?? null) : null;
+
         if (rec) {
             updateEditorSegmentRecord(segmentId, {
                 target: snap.plain,
@@ -1825,6 +1830,9 @@ async function restoreBatchEdit(batch, side) {
                 propagatedFrom: snap.propagatedFrom,
                 propagationLocked: snap.propagationLocked
             });
+            if (hasAiSnap) {
+                updateEditorSegmentAi(segmentId, restoredAiDraft, restoredAiMeta);
+            }
             writeTargetToDocumentBlocks(blocks, rec.blockId, rec.sentenceIndex, snap.plain, {
                 validated: snap.validated
             });
@@ -1841,6 +1849,16 @@ async function restoreBatchEdit(batch, side) {
             else row.dataset.validatedTargetPlain = snap.plain;
 
             await writeTargetToSegmentRow(row, snap.plain, { propagatedFrom: snap.propagatedFrom });
+            if (hasAiSnap) {
+                applyAiDraftDatasets(row, restoredAiDraft, restoredAiMeta);
+                refreshAiDraftBadge(row);
+                await updateSegmentTarget(segmentId, snap.plain, {
+                    validated: snap.validated,
+                    aiDraft: restoredAiDraft,
+                    aiMeta: restoredAiMeta,
+                    silent: true
+                });
+            }
             row.dataset.propagationLocked = snap.propagationLocked ? 'true' : 'false';
             await updateSegmentValidated(segmentId, snap.validated);
             await updateSegmentPropagation(segmentId, {
@@ -1856,7 +1874,11 @@ async function restoreBatchEdit(batch, side) {
                 setCanonicalCaretOffset(targetBox, snap.plain.length, getEditorTagProfile());
             }
         } else {
-            await updateSegmentTarget(segmentId, snap.plain, { validated: snap.validated, silent: true });
+            await updateSegmentTarget(segmentId, snap.plain, {
+                validated: snap.validated,
+                ...(hasAiSnap ? { aiDraft: restoredAiDraft, aiMeta: restoredAiMeta } : {}),
+                silent: true
+            });
             await updateSegmentPropagation(segmentId, {
                 propagatedFrom: snap.propagatedFrom,
                 propagationLocked: snap.propagationLocked,
@@ -2353,6 +2375,10 @@ export function getFirstEditableSegment() {
  * @returns {boolean} True when a segment is (or was already) active.
  */
 export function ensureFirstSegmentActive() {
+    const currentActiveId = getActiveSegmentId();
+    if (currentActiveId && getEditorSegmentById(currentActiveId)) {
+        return true;
+    }
     if (document.querySelector('#editor-container .segment-row.state-active')) {
         return true;
     }
@@ -2374,6 +2400,11 @@ export function ensureFirstSegmentActive() {
  * @returns {{ entryIndex: number, segmentIndex: number } | null}
  */
 export function getCurrentFocusedSegment() {
+    const activeRec = getActiveEditorSegment();
+    if (activeRec) {
+        const entryIndex = getEntryIndexForBlockId(getState('documentBlocks'), activeRec.blockId);
+        if (entryIndex >= 0) return { entryIndex, segmentIndex: activeRec.sentenceIndex };
+    }
     const active = document.querySelector('#editor-container .segment-row.state-active');
     if (!active) return null;
 
