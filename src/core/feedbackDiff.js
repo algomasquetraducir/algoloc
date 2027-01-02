@@ -219,23 +219,12 @@ export function buildSplitWordDiffHtml(previous, current) {
 }
 
 /**
- * Builds HTML highlighting changes from previous → current without shattering tags.
+ * Builds HTML highlighting word-level changes from previous → current without shattering tags.
+ * Shared across Constructive Review cards, HTML review reports, AI edit comparisons, and QA cards.
  * @param {string} previous
  * @param {string} current
  * @returns {string}
  */
 export function buildReviewDiffHtml(previous, current) {
-    const prev = String(previous ?? '');
-    const next = String(current ?? '');
-
-    if (prev === next) {
-        return escapeHtml(next);
-    }
-
-    if (textHasInlineMarkup(prev) || textHasInlineMarkup(next)) {
-        const parts = diffArrays(tokenizeForReviewDiff(prev), tokenizeForReviewDiff(next));
-        return partsToHtml(refineTaggedDiffParts(parts));
-    }
-
-    return partsToHtml(diffChars(prev, next));
+    return buildWordDiffHtml(previous, current);
 }

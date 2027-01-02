@@ -166,5 +166,28 @@ console.log('\nrunQaOnSegments aggregation');
     assert(ids.has(20) && !ids.has(21), 'segment id set');
 }
 
+console.log('\ninconsistency');
+{
+    const consistent = runQaOnSegments([
+        segment(30, 'Save', 'Guardar'),
+        segment(31, 'Save', 'Guardar')
+    ], { enabledChecks: checksOnly('inconsistency') });
+    assertEqual(consistent.length, 0, 'identical source with identical targets passes');
+
+    const inconsistent = runQaOnSegments([
+        segment(32, 'Save', 'Guardar'),
+        segment(33, 'Save', 'Almacenar'),
+        segment(34, 'Save', '')
+    ], { enabledChecks: checksOnly('inconsistency') });
+    assertEqual(inconsistent.length, 2, 'empty target ignored; both non-empty conflicting rows flagged');
+    assertEqual(inconsistent[0].messageVars?.count, '2', 'reports distinct target count');
+
+    const disabled = runQaOnSegments([
+        segment(35, 'Save', 'Guardar'),
+        segment(36, 'Save', 'Almacenar')
+    ], { enabledChecks: checksOnly('double_space') });
+    assertEqual(disabled.length, 0, 'disabling inconsistency suppresses warnings');
+}
+
 console.log(`\nqaChecks: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

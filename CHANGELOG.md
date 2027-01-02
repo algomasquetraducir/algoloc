@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.10.0 · Optional local AI QA, consistency check, and pseudo-translation · January 2, 2027
+
+- **Instant inconsistent translations check:** Added an `Inconsistent translations` check inside `QA` that flags identical source segments translated differently across the same file, enabled by default and toggleable with the rest of your checks.
+- **Optional local AI translation QA:** When `View > Local AI` is enabled and a local model is connected, the `QA` tab offers a conservative `Check translation with local AI` pass covering spelling, grammar, duplicated words, omissions, mistranslations, register or dialect slips, and glossary mismatches. Results render natively with `Stop` support, dismiss and clear actions, and optional tag-checked `Apply` suggestions.
+- **Reliable virtualized Constructive Review and QA:** Fixed active-segment tracking, compose persistence, jump-to-segment, report export flushing, and QA segment numbering when working on segments scrolled off-screen in large files. Constructive Review stays human-only and independent of local AI.
+- **Clearer pseudo-translation test export:** Added `Export pseudo-translation…` at the bottom of the `QA` tab, opening a compact dialog that shows your exact output filename and exports a tag-safe accented test copy (`Expand length (~30 %)` and `Wrap in [brackets]`) without modifying your project, segments, or translation memory.
+
 ## v2.9.0 · Smooth large files, smarter spreadsheets, and quiet column hiding · January 1, 2027
 
 - **Smooth editing on large files:** The editor now virtualizes off-screen segments so multi-thousand-segment SDLXLIFF, MXLIFF, and spreadsheet files scroll, type, filter, propagate, and undo smoothly without freezing the browser tab, and clearing search keeps your place on the active segment.

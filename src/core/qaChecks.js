@@ -292,7 +292,40 @@ export function runQaOnSegment(segment, context = {}) {
  */
 export function runQaOnSegments(segments, context = {}) {
     if (!Array.isArray(segments)) return [];
-    return segments.flatMap((segment) => runQaOnSegment(segment, context));
+    const issues = segments.flatMap((segment) => runQaOnSegment(segment, context));
+    const enabled = context.enabledChecks ?? loadQaPrefs();
+
+    if (isCheckEnabled('inconsistency', enabled)) {
+        /** @type {Map<string, { segments: QaSegmentInput[], targets: Set<string> }>} */
+        const bySource = new Map();
+        for (const seg of segments) {
+            const src = String(seg?.source ?? '').trim();
+            const tgt = String(seg?.target ?? '').trim();
+            if (!src || !tgt) continue;
+            let group = bySource.get(src);
+            if (!group) {
+                group = { segments: [], targets: new Set() };
+                bySource.set(src, group);
+            }
+            group.segments.push(seg);
+            group.targets.add(tgt);
+        }
+        for (const group of bySource.values()) {
+            if (group.targets.size < 2) continue;
+            const count = String(group.targets.size);
+            for (const seg of group.segments) {
+                issues.push({
+                    checkId: 'inconsistency',
+                    severity: 'warning',
+                    segmentId: seg.id,
+                    messageKey: 'qa_issue_inconsistency',
+                    messageVars: { count }
+                });
+            }
+        }
+    }
+
+    return issues;
 }
 
 /**

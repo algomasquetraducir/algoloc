@@ -170,6 +170,7 @@ export function refreshAiPanel() {
     body.removeAttribute('hidden');
 
     syncAiSuggestionTriggers(isAiReady());
+    import('./qaPanel.js').then((mod) => mod.syncQaAiVisibility?.()).catch(() => {});
     refreshEditorShortcutTooltips();
 
     if (!isAiReady() || switchingModel) {
@@ -789,6 +790,7 @@ async function handleDisconnectAi() {
     setAiConnected(false);
     closeSuggestionBox();
     syncAiSuggestionTriggers(false);
+    import('./qaPanel.js').then((mod) => mod.syncQaAiVisibility?.()).catch(() => {});
     document.dispatchEvent(new CustomEvent('algoloc:ai-connected-change'));
     refreshAiPanel();
 }

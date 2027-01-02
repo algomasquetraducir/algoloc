@@ -99,6 +99,7 @@ export function applyViewChrome() {
     import('./editorFilter.js').then((mod) => mod.refreshViewFilterOptions()).catch(() => {});
     import('./feedbackPanel.js').then((mod) => mod.syncFeedbackRowIndicators()).catch(() => {});
     import('./aiSuggestionBox.js').then((mod) => mod.syncAiSuggestionTriggers()).catch(() => {});
+    import('./qaPanel.js').then((mod) => mod.syncQaAiVisibility?.()).catch(() => {});
     import('./previewPanel.js').then((mod) => mod.syncPreviewChromeFromViewMenu()).catch(() => {});
     document.dispatchEvent(new CustomEvent('algoloc:view-ai-change', { detail: { enabled: aiOn } }));
 }
